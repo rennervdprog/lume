@@ -3,6 +3,7 @@ package app.lume.ui.editor
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -195,14 +196,14 @@ internal fun CropOverlay(
             Modifier.pointerInput(edge, fitW, fitH, aspectLock, imageAspect) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
-                    val startRect = currentCrop.value
+                    val startRect = currentCrop
                     var totalDx = 0f
                     var totalDy = 0f
                     // Últimas posições do dedo (tempo, posição
                     // normalizada na foto) para projetar a soltura.
                     val recent = ArrayDeque<Pair<Long, Offset>>()
                     fun record(change: PointerInputChange) {
-                        val box = handleBoxOffset(edge, currentFrame.value)
+                        val box = handleBoxOffset(edge, currentFrame)
                         val finger = Offset(
                             box.x + with(density) { change.position.x.toDp().value },
                             box.y + with(density) { change.position.y.toDp().value }
@@ -238,7 +239,7 @@ internal fun CropOverlay(
                             } / fitH
                             totalDx += dx
                             totalDy += dy
-                            val clamped = currentCrop.value.adjusted(
+                            val clamped = currentCrop.adjusted(
                                 edge, dx, dy, aspectLock, imageAspect
                             )
                             currentOnCropChange(clamped)
@@ -247,15 +248,17 @@ internal fun CropOverlay(
                             // menos o clampado, com resistência — só
                             // o visual ultrapassa a borda.
                             val expected = startRect.moved(edge, totalDx, totalDy)
-                            overshootAnim.snapTo(
-                                overshootFor(edge, expected, clamped, fitW, fitH)
-                            )
+                            scope.launch {
+                                overshootAnim.snapTo(
+                                    overshootFor(edge, expected, clamped, fitW, fitH)
+                                )
+                            }
                         }
                     }
                     // Soltura: projeta o retângulo pela velocidade do
                     // dedo e encaixa na borda ou no centro, com vibração.
                     val velocity = recentVelocity(recent)
-                    val rect = currentCrop.value
+                    val rect = currentCrop
                     val projected = CropRect(
                         left = rect.left + velocity.x * SNAP_PROJECTION_SECONDS,
                         top = rect.top + velocity.y * SNAP_PROJECTION_SECONDS,

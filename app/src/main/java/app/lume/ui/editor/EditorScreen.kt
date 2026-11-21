@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -85,6 +86,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -117,7 +119,9 @@ import app.lume.ui.components.ShowMessageAsSnackbar
 import app.lume.ui.components.SupportingText
 import app.lume.ui.components.rememberPhotoPickerLauncher
 import app.lume.ui.theme.LumeSpacing
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -362,12 +366,16 @@ private fun Modifier.holdRepeatAction(
     onRepeat: () -> Unit,
     onLongHold: () -> Unit
 ): Modifier = pointerInput(onTap, onRepeat, onLongHold) {
+    // PointerInputScope não é CoroutineScope: os dois jobs do gesto
+    // nascem do contexto da própria corrotina do pointerInput (e
+    // morrem com ela); o cancelamento explícito no fim do gesto segue.
+    val gestureScope = CoroutineScope(currentCoroutineContext())
     while (true) {
         awaitEachGesture {
             awaitFirstDown()
             var repeated = false
             var longHoldFired = false
-            val repeatJob = launch {
+            val repeatJob = gestureScope.launch {
                 delay(400)
                 while (true) {
                     repeated = true
@@ -375,7 +383,7 @@ private fun Modifier.holdRepeatAction(
                     delay(120)
                 }
             }
-            val longJob = launch {
+            val longJob = gestureScope.launch {
                 delay(1000)
                 longHoldFired = true
                 repeatJob.cancel()
@@ -564,49 +572,6 @@ fun EditorScreen(
         }
     }
 
-    // O gesto na foto ignora toques nestas duas pílulas (elas têm o
-    // próprio gesto). Os limites são lidos via rememberUpdatedState
-    // dentro do loop (a área da foto só é medida depois da 1ª
-    // composição). Chip: canto inferior esquerdo, 136×40dp. Dica:
-    // topo central, abaixo dos botões, 280×36dp.
-    val histogramChipBounds: Rect? =
-        if (state.histogram.isNotEmpty() && chromeVisible &&
-            photoAreaSize != IntSize.Zero
-        ) {
-            val left = with(density) { 8.dp.toPx() }
-            val top = photoAreaSize.height - with(density) { 48.dp.toPx() }
-            Rect(
-                left, top,
-                left + with(density) { 136.dp.toPx() },
-                photoAreaSize.height - with(density) { 8.dp.toPx() }
-            )
-        } else {
-            null
-        }
-    val hintPillBounds: Rect? =
-        if (!state.originalHintShown && chromeVisible && photoAreaSize != IntSize.Zero) {
-            val width = with(density) { 280.dp.toPx() }
-            val height = with(density) { 36.dp.toPx() }
-            val left = (photoAreaSize.width - width) / 2f
-            val top = with(density) { 56.dp.toPx() }
-            Rect(left, top, left + width, top + height)
-        } else {
-            null
-        }
-    val latestHistogramChipBounds by rememberUpdatedState(histogramChipBounds)
-    val latestHintPillBounds by rememberUpdatedState(hintPillBounds)
-    val latestIsOnText by rememberUpdatedState(isOnText)
-
-    // A moldura do Cortar só existe com o painel aberto na aba CORTAR:
-    // o render suspende o corte e a moldura mostra o corte sobre a
-    // foto cheia. Fora daqui, o render aplica a geometria completa.
-    // Na foto cheia a moldura também some.
-    val cropOverlayVisible = selectedTool == EditorTool.CROP &&
-        cropTab == CropTab.CROP && chromeVisible && state.preview != null
-    LaunchedEffect(cropOverlayVisible) {
-        viewModel.setCropPreviewMode(cropOverlayVisible)
-    }
-
     // Dimensões da foto já girada (o espaço onde o corte vive), para
     // a moldura, as proporções e o resumo da pilha de edição.
     val previewBitmap = state.preview
@@ -731,6 +696,49 @@ fun EditorScreen(
         bounds != null && bounds.contains(pos)
     }
 
+    // O gesto na foto ignora toques nestas duas pílulas (elas têm o
+    // próprio gesto). Os limites são lidos via rememberUpdatedState
+    // dentro do loop (a área da foto só é medida depois da 1ª
+    // composição). Chip: canto inferior esquerdo, 136×40dp. Dica:
+    // topo central, abaixo dos botões, 280×36dp.
+    val histogramChipBounds: Rect? =
+        if (state.histogram.isNotEmpty() && chromeVisible &&
+            photoAreaSize != IntSize.Zero
+        ) {
+            val left = with(density) { 8.dp.toPx() }
+            val top = photoAreaSize.height - with(density) { 48.dp.toPx() }
+            Rect(
+                left, top,
+                left + with(density) { 136.dp.toPx() },
+                photoAreaSize.height - with(density) { 8.dp.toPx() }
+            )
+        } else {
+            null
+        }
+    val hintPillBounds: Rect? =
+        if (!state.originalHintShown && chromeVisible && photoAreaSize != IntSize.Zero) {
+            val width = with(density) { 280.dp.toPx() }
+            val height = with(density) { 36.dp.toPx() }
+            val left = (photoAreaSize.width - width) / 2f
+            val top = with(density) { 56.dp.toPx() }
+            Rect(left, top, left + width, top + height)
+        } else {
+            null
+        }
+    val latestHistogramChipBounds by rememberUpdatedState(histogramChipBounds)
+    val latestHintPillBounds by rememberUpdatedState(hintPillBounds)
+    val latestIsOnText by rememberUpdatedState(isOnText)
+
+    // A moldura do Cortar só existe com o painel aberto na aba CORTAR:
+    // o render suspende o corte e a moldura mostra o corte sobre a
+    // foto cheia. Fora daqui, o render aplica a geometria completa.
+    // Na foto cheia a moldura também some.
+    val cropOverlayVisible = selectedTool == EditorTool.CROP &&
+        cropTab == CropTab.CROP && chromeVisible && state.preview != null
+    LaunchedEffect(cropOverlayVisible) {
+        viewModel.setCropPreviewMode(cropOverlayVisible)
+    }
+
     val onConfirmPanel: () -> Unit = {
         viewModel.confirmPanelSession()
         panelVisible = false
@@ -816,7 +824,6 @@ fun EditorScreen(
                                 // A moldura é dona dos gestos na foto.
                                 return@pointerInput
                             }
-                            val pointerScope = this
                             val slopPx = with(density) { 8.dp.toPx() }
                             val doubleTapSlopPx = with(density) { 48.dp.toPx() }
                             val toolSwitchPx = with(density) { 48.dp.toPx() }
@@ -832,16 +839,16 @@ fun EditorScreen(
                                     var activeId = down.id
                                     // Toques no texto são do texto
                                     // (arrastar/pinça) — a foto ignora.
-                                    if (latestIsOnText.value(downPos)) {
+                                    if (latestIsOnText(downPos)) {
                                         return@awaitEachGesture
                                     }
-                                    val chipBounds = latestHistogramChipBounds.value
+                                    val chipBounds = latestHistogramChipBounds
                                     if (chipBounds != null &&
                                         chipBounds.contains(downPos)
                                     ) {
                                         return@awaitEachGesture
                                     }
-                                    val hintBounds = latestHintPillBounds.value
+                                    val hintBounds = latestHintPillBounds
                                     if (hintBounds != null &&
                                         hintBounds.contains(downPos)
                                     ) {
@@ -862,7 +869,7 @@ fun EditorScreen(
                                     if (!isDoubleTapCandidate && !textToolActive &&
                                         !splitMode
                                     ) {
-                                        pressJob = pointerScope.launch {
+                                        pressJob = scope.launch {
                                             delay(120)
                                             showOriginal = true
                                             originalShown = true
@@ -1019,13 +1026,13 @@ fun EditorScreen(
                                                         splitMode ->
                                                             PhotoGestureMode.SPLIT
                                                         selectedTool == EditorTool.ADJUST &&
-                                                            latestSpec.value != null -> {
+                                                            latestSpec != null -> {
                                                             val dx = change.position.x -
                                                                 downPos.x
                                                             val dy = change.position.y -
                                                                 downPos.y
                                                             if (abs(dx) >= abs(dy)) {
-                                                                dragSpec = latestSpec.value
+                                                                dragSpec = latestSpec
                                                                 dragValue =
                                                                     dragSpec?.value ?: 0f
                                                                 lastValueTime =
@@ -1090,7 +1097,7 @@ fun EditorScreen(
                                                 if (abs(toolAccumY) >= toolSwitchPx) {
                                                     val direction =
                                                         if (toolAccumY > 0) 1 else -1
-                                                    val next = latestNextTool.value(
+                                                    val next = latestNextTool(
                                                         adjustSub, direction
                                                     )
                                                     if (next != adjustSub) {
@@ -1347,7 +1354,6 @@ fun EditorScreen(
                                     )
                                     .pointerInput(textToolActive, displayedSize) {
                                         if (!textToolActive) return@pointerInput
-                                        val textScope = this
                                         while (true) {
                                             awaitEachGesture {
                                                 val down = awaitFirstDown()
@@ -1359,7 +1365,7 @@ fun EditorScreen(
                                                     displayedOffset.x.toFloat(),
                                                     displayedOffset.y.toFloat()
                                                 )
-                                                if (!latestIsOnText.value(downInPhoto)) {
+                                                if (!latestIsOnText(downInPhoto)) {
                                                     return@awaitEachGesture
                                                 }
                                                 var unclampedX = textCenterX
@@ -1373,8 +1379,21 @@ fun EditorScreen(
                                                         it.pressed
                                                     }
                                                     if (pressed.isEmpty()) break
-                                                    suspend fun moveBy(dx: Float, dy: Float) {
-                                                        val zoom = latestZoom.value
+                                                    // moveBy é extensão do
+                                                    // escopo restrito do gesto
+                                                    // (AwaitPointerEventScope):
+                                                    // a função suspensa local
+                                                    // pura não pode ser chamada
+                                                    // de dentro do
+                                                    // awaitEachGesture. O corpo
+                                                    // continua restrito, então
+                                                    // o snapTo (membro do
+                                                    // Animatable, não do
+                                                    // escopo) vai no
+                                                    // scope.launch, como o
+                                                    // animateTo da soltura.
+                                                    suspend fun AwaitPointerEventScope.moveBy(dx: Float, dy: Float) {
+                                                        val zoom = latestZoom
                                                             .coerceAtLeast(1f)
                                                         unclampedX += dx /
                                                             displayedSize.width / zoom
@@ -1395,7 +1414,9 @@ fun EditorScreen(
                                                             displayedSize.width * 0.35f
                                                         val oy = (unclampedY - cy) *
                                                             displayedSize.height * 0.35f
-                                                        textOvershoot.snapTo(Offset(ox, oy))
+                                                        scope.launch {
+                                                            textOvershoot.snapTo(Offset(ox, oy))
+                                                        }
                                                     }
                                                     if (pressed.size == 1) {
                                                         val c = pressed[0]
@@ -1436,7 +1457,7 @@ fun EditorScreen(
                                                     pressed.forEach { it.consume() }
                                                 }
                                             }
-                                            textScope.launch {
+                                            scope.launch {
                                                 textOvershoot.animateTo(
                                                     Offset.Zero, spring()
                                                 )

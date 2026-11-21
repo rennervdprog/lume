@@ -1,6 +1,7 @@
 package app.lume.ui.editor
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -53,6 +54,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -103,6 +105,7 @@ import app.lume.ui.theme.LumeSpacing
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Formata valores de slider com sinal: "+12", "-5", "0". */
@@ -1445,6 +1448,7 @@ private fun HistoryStepRow(
     modifier: Modifier = Modifier
 ) {
     val offset = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
+    val scope = rememberCoroutineScope()
     var rowWidthPx by remember { mutableIntStateOf(0) }
     val latestOnClear by rememberUpdatedState(onClear)
     Row(
@@ -1474,7 +1478,9 @@ private fun HistoryStepRow(
                         if (!change.pressed) break
                         tracker.addPosition(change.uptimeMillis, change.position)
                         change.consume()
-                        offset.snapTo(Offset(change.position.x - down.position.x, 0f))
+                        scope.launch {
+                            offset.snapTo(Offset(change.position.x - down.position.x, 0f))
+                        }
                     }
                     val velocity = tracker.calculateVelocity().x
                     val projected = offset.value.x + velocity * 0.15f
@@ -1485,10 +1491,12 @@ private fun HistoryStepRow(
                         } else {
                             -rowWidthPx.toFloat()
                         }
-                        offset.animateTo(Offset(target, 0f), animationSpec = spring())
-                        latestOnClear()
+                        scope.launch {
+                            offset.animateTo(Offset(target, 0f), animationSpec = spring())
+                            latestOnClear()
+                        }
                     } else {
-                        offset.animateTo(Offset.Zero, animationSpec = spring())
+                        scope.launch { offset.animateTo(Offset.Zero, animationSpec = spring()) }
                     }
                 }
             },
