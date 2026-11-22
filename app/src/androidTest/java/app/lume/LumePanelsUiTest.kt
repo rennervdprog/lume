@@ -3,6 +3,7 @@ package app.lume
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyDescendant
@@ -356,9 +357,13 @@ class LumePanelsUiTest {
         composeRule.onNodeWithText("Limpar tudo").assertIsDisplayed()
         // Tocar na linha "Exposição" limpa só a exposição: o clique
         // vive na Row (os Textos filhos não têm ação de clique), por
-        // isso o seletor mira o nó clicável que contém o rótulo.
+        // isso o seletor mira o nó clicável que contém o rótulo. A
+        // Row só existe na árvore não-mesclada (o erro do CI diz
+        // que ela está lá) — sem useUnmergedTree o seletor não acha
+        // nada.
         composeRule.onNode(
-            hasClickAction() and hasAnyDescendant(hasText("Exposição"))
+            hasClickAction() and hasAnyDescendant(hasText("Exposição")),
+            useUnmergedTree = true
         ).performClick()
         Assert.assertEquals(1, cleared.size)
         Assert.assertEquals(0f, cleared.single().exposure, 0f)
@@ -487,6 +492,13 @@ class LumePanelsUiTest {
 
     @Test
     fun painelMistura_mostraModosEOpacidade() {
+        // A prévia da segunda foto é o que faz o cartão mostrar
+        // "Trocar segunda foto": sem ela o cartão mostra "Escolher
+        // segunda foto" (é o que o teste do painel travado prova).
+        // O erro do CI era na linha do "Trocar segunda foto", não
+        // na da "Opacidade" — o rótulo nem estava composto, então
+        // rolar não resolveria: faltava a prévia, não a rolagem.
+        val blendPreview = ImageBitmap(100, 100)
         composeRule.setContent {
             LumeTheme {
                 BlendPanel(
@@ -499,7 +511,8 @@ class LumePanelsUiTest {
                     onBlendOpacityChange = {},
                     onBlendOpacityFinished = {},
                     onRequestPaywall = {},
-                    onCompareChange = {}
+                    onCompareChange = {},
+                    blendPreview = blendPreview
                 )
             }
         }
@@ -695,6 +708,10 @@ class LumePanelsUiTest {
 
     @Test
     fun painelFiltro_mostraLinhaRecentes() {
+        // Um só setContent dirigido por estado: setContent não pode
+        // ser chamado 2x no mesmo teste (o erro do CI) — a segunda
+        // fase muda o estado e espera a recomposição.
+        var recentPresets by mutableStateOf(listOf(BuiltInPresets.all.first()))
         composeRule.setContent {
             LumeTheme {
                 FilterPanel(
@@ -710,7 +727,7 @@ class LumePanelsUiTest {
                     onSharePresetClick = {},
                     onShuffleClick = {},
                     onCompareChange = {},
-                    recentPresets = listOf(BuiltInPresets.all.first())
+                    recentPresets = recentPresets
                 )
             }
         }
@@ -718,25 +735,8 @@ class LumePanelsUiTest {
         // tira de presets.
         composeRule.onNodeWithText("Recentes").assertIsDisplayed()
         // Sem recentes, a linha não existe.
-        composeRule.setContent {
-            LumeTheme {
-                FilterPanel(
-                    presets = BuiltInPresets.all,
-                    preview = null,
-                    appliedPresetName = null,
-                    presetIntensity = 1f,
-                    onApplyPreset = {},
-                    onClearPreset = {},
-                    onIntensityChange = {},
-                    onIntensityFinished = {},
-                    onSavePresetClick = {},
-                    onSharePresetClick = {},
-                    onShuffleClick = {},
-                    onCompareChange = {},
-                    recentPresets = emptyList()
-                )
-            }
-        }
+        recentPresets = emptyList()
+        composeRule.waitForIdle()
         Assert.assertTrue(
             "sem recentes a linha Recentes não deveria existir",
             composeRule.onAllNodesWithText("Recentes")
