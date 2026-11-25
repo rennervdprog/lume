@@ -482,6 +482,26 @@ fun EditorScreen(
         centerX = textCenterX,
         centerY = textCenterY
     )
+    // Persistência do texto (0.15.7): a tela continua dona das 6 vars
+    // (giro de tela via rememberSaveable); o rascunho do banco é a
+    // persistência de verdade (fechar o app). A ida persiste cada
+    // mudança (tecla, arrasto, pinça); a volta aplica o restaurado ao
+    // reabrir — e só copia quando difere, para não brigar com a
+    // digitação: o eco da ida volta igual e o efeito não faz nada.
+    LaunchedEffect(textOverlay) {
+        viewModel.updateTextOverlay(textOverlay)
+    }
+    LaunchedEffect(state.textOverlay) {
+        val restored = state.textOverlay
+        if (restored != textOverlay) {
+            textOverlayText = restored.text
+            textFont = restored.font
+            textSizeFraction = restored.sizeFraction
+            textColorArgb = restored.colorArgb
+            textCenterX = restored.centerX
+            textCenterY = restored.centerY
+        }
+    }
     // Tamanho da área da foto em pixels: a foto exibida (Fit) vive
     // dentro dela com letterbox — o texto é posicionado sobre o
     // retângulo exibido, não sobre a área cheia.
@@ -2035,6 +2055,7 @@ fun EditorScreen(
                             onReset = {
                                 val beforeRecipe = state.recipe
                                 val beforeGeometry = state.geometry
+                                val beforeText = state.textOverlay
                                 val beforeName = state.appliedPresetName
                                 val beforeIntensity = state.presetIntensity
                                 val preset =
@@ -2049,6 +2070,7 @@ fun EditorScreen(
                                         viewModel.updateRecipeDraft(beforeRecipe)
                                         viewModel.commitRecipe()
                                         viewModel.updateGeometry(beforeGeometry)
+                                        viewModel.updateTextOverlay(beforeText)
                                         if (preset != null) {
                                             viewModel.applyPreset(preset)
                                             if (beforeIntensity != 1f) {

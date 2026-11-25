@@ -18,8 +18,8 @@ import kotlin.math.sin
  * já girada — por isso a moldura da tela e o arquivo exportado
  * concordam.
  *
- * Puro (sem Android): testável em JVM. A persistência em rascunhos
- * chega depois — por enquanto a geometria vive só na sessão.
+ * Puro (sem Android): testável em JVM. Desde a 0.15.7 o rascunho
+ * guarda a geometria (migração v1→v2) e restaura ao reabrir.
  */
 @Serializable
 data class Geometry(

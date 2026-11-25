@@ -38,6 +38,7 @@ import app.lume.imaging.PhotoExporter
 import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -54,6 +55,8 @@ data class EditorUiState(
     val editedPreview: ImageBitmap? = null,
     val recipe: Recipe = Recipe.IDENTITY,
     val geometry: Geometry = Geometry.IDENTITY,
+    /** Texto sobre a foto (0.15.7): guardado no rascunho, restaurado ao reabrir. */
+    val textOverlay: TextOverlay = TextOverlay(),
     val presets: List<Preset> = emptyList(),
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
@@ -96,11 +99,22 @@ class EditorViewModel(
     private var appliedPreset: Preset? = null
 
     /**
-     * Geometria atual. Vive só na sessão: rascunhos guardam só a
-     * receita (a persistência da geometria chega com a migração do
-     * banco). A exportação aplica a geometria da sessão.
+     * Geometria atual. Vive na sessão e no rascunho (0.15.7): o
+     * rascunho guarda o corte + giro + endireitar e restaura ao
+     * reabrir. A exportação aplica a geometria da sessão.
      */
     private var currentGeometry: Geometry = Geometry.IDENTITY
+
+    /**
+     * Texto sobre a foto (0.15.7): a tela é dona das vars (giro de
+     * tela via rememberSaveable), mas cada mudança vem parar aqui
+     * para entrar no rascunho. Sem histórico próprio — como a
+     * geometria. A exportação recebe o overlay da tela.
+     */
+    private var currentTextOverlay: TextOverlay = TextOverlay()
+
+    /** Persistência adiada do rascunho (arrasto de corte/tecla de texto). */
+    private var deferredPersistJob: Job? = null
 
     /**
      * Segunda foto da mistura (dupla exposição). Vive só na sessão,
@@ -519,11 +533,16 @@ class EditorViewModel(
             // sessão atual continua funcionando com a permissão temporária.
         }
         renderJob?.cancel()
+        // Uma persistência adiada da foto anterior não pode disparar
+        // depois da troca — ela salvaria o estado novo com valores velhos.
+        deferredPersistJob?.cancel()
+        deferredPersistJob = null
         recyclePreview()
         history.reset()
         appliedPreset = null
         presetBaseRecipe = null
         currentGeometry = Geometry.IDENTITY
+        currentTextOverlay = TextOverlay()
         cropPreviewMode = false
         panelBaseline = null
         clearCompareOverride()
@@ -534,6 +553,7 @@ class EditorViewModel(
                 editedPreview = null,
                 recipe = Recipe.IDENTITY,
                 geometry = Geometry.IDENTITY,
+                textOverlay = TextOverlay(),
                 canUndo = false,
                 canRedo = false,
                 isLoadingPhoto = true,
@@ -546,9 +566,11 @@ class EditorViewModel(
             )
         }
         viewModelScope.launch {
-            val draftRecipe = draftRepository.drafts.first()
+            val draft = draftRepository.drafts.first()
                 .firstOrNull { it.photoUri == uri.toString() }
-                ?.recipe
+            val draftRecipe = draft?.recipe
+            val draftGeometry = draft?.geometry ?: Geometry.IDENTITY
+            val draftTextOverlay = draft?.textOverlay ?: TextOverlay()
             val bitmap = withContext(Dispatchers.Default) {
                 BitmapLoader.decodePreview(appContext, uri)
             }
@@ -564,10 +586,14 @@ class EditorViewModel(
             previewBitmap = bitmap
             val startRecipe = (draftRecipe ?: Recipe.IDENTITY).clamped()
             history.reset(startRecipe)
+            currentGeometry = draftGeometry.clamped()
+            currentTextOverlay = draftTextOverlay.clamped()
             _uiState.update {
                 it.copy(
                     preview = bitmap.asImageBitmap(),
                     recipe = startRecipe,
+                    geometry = currentGeometry,
+                    textOverlay = currentTextOverlay,
                     isLoadingPhoto = false
                 )
             }
@@ -647,12 +673,14 @@ class EditorViewModel(
         clearAppliedPresetTracking()
         clearCompareOverride()
         currentGeometry = Geometry.IDENTITY
+        currentTextOverlay = TextOverlay()
         clearBlendBitmap()
-        persistDraft()
+        persistDraftNow()
         _uiState.update {
             it.copy(
                 recipe = Recipe.IDENTITY,
                 geometry = Geometry.IDENTITY,
+                textOverlay = TextOverlay(),
                 canUndo = history.canUndo,
                 canRedo = history.canRedo,
                 appliedPresetName = null,
@@ -672,6 +700,43 @@ class EditorViewModel(
         clearCompareOverride()
         _uiState.update { it.copy(geometry = currentGeometry) }
         refreshRender()
+        scheduleDraftPersist()
+    }
+
+    /**
+     * Texto sobre a foto (0.15.7): a tela chama a cada mudança (tecla,
+     * arrasto, pinça) e o rascunho acompanha. Sem efeito quando nada
+     * mudou — o efeito da tela dispara também na primeira composição.
+     */
+    fun updateTextOverlay(overlay: TextOverlay) {
+        val clamped = overlay.clamped()
+        if (clamped == currentTextOverlay) return
+        currentTextOverlay = clamped
+        _uiState.update { it.copy(textOverlay = clamped) }
+        scheduleDraftPersist()
+    }
+
+    /**
+     * Agenda a persistência do rascunho para 400ms depois da última
+     * mudança. Arrasto de corte e digitação disparam dezenas de vezes
+     * por segundo — persistir em cada uma enfileiraria escritas
+     * concorrentes no mesmo arquivo de miniatura. Ações discretas
+     * (✓, desfazer, receita) persistem na hora via [persistDraftNow].
+     */
+    private fun scheduleDraftPersist() {
+        deferredPersistJob?.cancel()
+        deferredPersistJob = viewModelScope.launch {
+            delay(400)
+            deferredPersistJob = null
+            persistDraft()
+        }
+    }
+
+    /** Persiste o rascunho agora; cancela qualquer persistência adiada pendente. */
+    private fun persistDraftNow() {
+        deferredPersistJob?.cancel()
+        deferredPersistJob = null
+        persistDraft()
     }
 
     /** Proporção pronta: corte centralizado de maior área sobre a foto girada. */
@@ -734,17 +799,20 @@ class EditorViewModel(
     /**
      * ✕ — volta à receita + geometria da abertura da ferramenta. A
      * volta da receita entra no desfazer (é reversível); a geometria
-     * não tem histórico próprio.
+     * não tem histórico próprio. O texto não entra na sessão: o ✕
+     * nunca apagou o texto digitado, e continua sem apagar.
      */
     fun discardPanelSession() {
         val baseline = panelBaseline ?: return
         val (baselineRecipe, baselineGeometry) = baseline
-        if (baselineRecipe != history.current) {
+        val recipeChanged = baselineRecipe != history.current
+        val geometryChanged = baselineGeometry != currentGeometry
+        if (recipeChanged) {
             history.commit(baselineRecipe)
             clearAppliedPresetTracking()
             clearCompareOverride()
-            persistDraft()
         }
+        if (recipeChanged || geometryChanged) persistDraftNow()
         currentGeometry = baselineGeometry
         _uiState.update {
             it.copy(
@@ -760,6 +828,7 @@ class EditorViewModel(
     /** ✓ — confirma: a base da ferramenta passa a ser o estado atual. */
     fun confirmPanelSession() {
         panelBaseline = history.current to currentGeometry
+        persistDraftNow()
     }
 
     fun applyPreset(preset: Preset) {
@@ -937,10 +1006,12 @@ class EditorViewModel(
     private fun persistDraft() {
         val uri = _uiState.value.photoUri ?: return
         val recipe = history.current
+        val geometry = currentGeometry
+        val textOverlay = currentTextOverlay
         val bitmap = previewBitmap
         viewModelScope.launch {
             try {
-                draftRepository.saveDraft(uri.toString(), recipe)
+                draftRepository.saveDraft(uri.toString(), recipe, geometry, textOverlay)
             } catch (e: Exception) {
                 // Rascunho é conveniência: falhar aqui nunca pode quebrar
                 // a edição. A exportação não depende do rascunho.

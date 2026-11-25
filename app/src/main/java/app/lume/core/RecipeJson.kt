@@ -29,6 +29,28 @@ object RecipeJson {
         }
     }
 
+    fun encodeGeometry(geometry: Geometry): String = json.encodeToString(geometry)
+
+    fun decodeGeometry(raw: String?): Geometry? {
+        if (raw.isNullOrBlank()) return null
+        return try {
+            json.decodeFromString<Geometry>(raw).clamped()
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    fun encodeTextOverlay(overlay: TextOverlay): String = json.encodeToString(overlay)
+
+    fun decodeTextOverlay(raw: String?): TextOverlay? {
+        if (raw.isNullOrBlank()) return null
+        return try {
+            json.decodeFromString<TextOverlay>(raw).clamped()
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     fun encodePreset(preset: Preset): String = json.encodeToString(preset)
 
     fun decodePreset(raw: String?): Preset? {

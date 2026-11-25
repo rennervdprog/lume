@@ -1,24 +1,43 @@
 package app.lume.data
 
+import app.lume.core.Geometry
 import app.lume.core.Recipe
 import app.lume.core.RecipeJson
+import app.lume.core.TextOverlay
 import app.lume.data.local.DraftDao
 import app.lume.data.local.DraftEntity
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-/** Rascunho = URI da foto + receita. A foto original fica na galeria. */
+/**
+ * Rascunho = URI da foto + receita + geometria + texto. A foto
+ * original fica na galeria; a mistura guarda modo e opacidade na
+ * receita, mas a segunda foto vive só na sessão (nunca no rascunho).
+ */
 data class Draft(
     val id: String,
     val photoUri: String,
     val recipe: Recipe,
+    val geometry: Geometry = Geometry.IDENTITY,
+    val textOverlay: TextOverlay = TextOverlay(),
     val updatedAtMillis: Long
 )
 
 interface DraftRepository {
     val drafts: Flow<List<Draft>>
-    suspend fun saveDraft(photoUri: String, recipe: Recipe): Draft
+    /**
+     * Salva (ou atualiza) o rascunho da foto. [geometry] e
+     * [textOverlay] null = mantém o que já estava guardado (é o caso
+     * de colar uma edição copiada: só a receita muda). Para zerar,
+     * passe os valores identidade explicitamente.
+     */
+    suspend fun saveDraft(
+        photoUri: String,
+        recipe: Recipe,
+        geometry: Geometry? = null,
+        textOverlay: TextOverlay? = null
+    ): Draft
     suspend fun getDraft(id: String): Draft?
     suspend fun deleteDraft(id: String)
     suspend fun deleteAllDrafts()
@@ -31,13 +50,22 @@ class LocalDraftRepository(
     override val drafts: Flow<List<Draft>> = draftDao.observeAll()
         .map { entities -> entities.mapNotNull { it.toDraft() } }
 
-    override suspend fun saveDraft(photoUri: String, recipe: Recipe): Draft {
+    override suspend fun saveDraft(
+        photoUri: String,
+        recipe: Recipe,
+        geometry: Geometry?,
+        textOverlay: TextOverlay?
+    ): Draft {
         val existing = draftDao.getByPhotoUri(photoUri)
         val now = System.currentTimeMillis()
         val entity = DraftEntity(
             id = existing?.id ?: UUID.randomUUID().toString(),
             photoUri = photoUri,
             recipeJson = RecipeJson.encodeRecipe(recipe.clamped()),
+            geometryJson = geometry?.let { RecipeJson.encodeGeometry(it.clamped()) }
+                ?: existing?.geometryJson,
+            textOverlayJson = textOverlay?.let { RecipeJson.encodeTextOverlay(it.clamped()) }
+                ?: existing?.textOverlayJson,
             updatedAtMillis = now
         )
         draftDao.upsert(entity)
@@ -45,6 +73,12 @@ class LocalDraftRepository(
             id = entity.id,
             photoUri = photoUri,
             recipe = recipe.clamped(),
+            geometry = geometry?.clamped()
+                ?: RecipeJson.decodeGeometry(existing?.geometryJson)
+                ?: Geometry.IDENTITY,
+            textOverlay = textOverlay?.clamped()
+                ?: RecipeJson.decodeTextOverlay(existing?.textOverlayJson)
+                ?: TextOverlay(),
             updatedAtMillis = now
         )
     }
@@ -66,6 +100,8 @@ class LocalDraftRepository(
             id = id,
             photoUri = photoUri,
             recipe = recipe,
+            geometry = RecipeJson.decodeGeometry(geometryJson) ?: Geometry.IDENTITY,
+            textOverlay = RecipeJson.decodeTextOverlay(textOverlayJson) ?: TextOverlay(),
             updatedAtMillis = updatedAtMillis
         )
     }

@@ -14,9 +14,9 @@ import kotlinx.coroutines.flow.Flow
  * Banco local (Room). Guarda receitas e rascunhos — nunca a foto
  * original (ela fica na galeria do usuário; o rascunho guarda só a URI).
  *
- * Versão 1. Migrações futuras devem ser escritas explicitamente; o
- * fallback destrutivo usado na Fase 0 (ver AppContainer) é aceitável
- * APENAS antes do lançamento e deve sair antes da Play Store.
+ * Versão 2 (0.15.7): o rascunho guarda geometria e texto
+ * ([MIGRATION_1_2]). Migrações futuras devem ser escritas
+ * explicitamente; NUNCA fallback destrutivo — apagaria os rascunhos.
  */
 
 @Entity(tableName = "presets")
@@ -35,6 +35,10 @@ data class DraftEntity(
     @PrimaryKey val id: String,
     val photoUri: String,
     val recipeJson: String,
+    /** Geometria (corte + giro + endireitar) em JSON; null = rascunho pré-0.15.7. */
+    val geometryJson: String? = null,
+    /** Texto sobre a foto em JSON; null = rascunho pré-0.15.7. */
+    val textOverlayJson: String? = null,
     val updatedAtMillis: Long
 )
 
@@ -82,7 +86,7 @@ interface DraftDao {
 
 @Database(
     entities = [PresetEntity::class, DraftEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class LumeDatabase : RoomDatabase() {

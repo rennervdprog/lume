@@ -12,6 +12,7 @@ import app.lume.data.PresetRepository
 import app.lume.data.auth.AuthRepository
 import app.lume.data.auth.LocalGuestAuthRepository
 import app.lume.data.local.LumeDatabase
+import app.lume.data.local.MIGRATION_1_2
 import app.lume.data.local.appDataStore
 import app.lume.data.pro.EntitlementRepository
 import app.lume.data.pro.LocalEntitlementRepository
@@ -38,10 +39,10 @@ class AppContainer(private val context: Context) {
 
     private val database: LumeDatabase by lazy {
         Room.databaseBuilder(context, LumeDatabase::class.java, "lume.db")
-            // Fase 0, pré-lançamento: sem usuários reais, migração
-            // destrutiva é aceitável. ANTES da Play Store, escrever
-            // migrações explícitas e remover esta linha.
-            .fallbackToDestructiveMigration()
+            // Migrações explícitas, sem fallback destrutivo: apagar o
+            // banco apagaria os rascunhos do usuário. Sem migração para
+            // um salto de versão, o app quebra em vez de apagar dados.
+            .addMigrations(MIGRATION_1_2)
             .build()
     }
 

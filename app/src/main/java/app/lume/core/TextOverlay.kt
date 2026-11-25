@@ -1,6 +1,7 @@
 package app.lume.core
 
 import app.lume.R
+import kotlinx.serialization.Serializable
 
 /**
  * Fontes do Texto na foto (Fase 1): as 5 do Google Fonts, todas
@@ -9,7 +10,10 @@ import app.lume.R
  * não tinha nenhuma fonte embutida antes desta versão (o Manrope
  * via Compose resources era do Constância, não daqui), então ele
  * veio junto com as outras 4 do repositório google/fonts.
+ *
+ * Serializa pelo nome (0.15.7): o rascunho guarda a fonte do texto.
  */
+@Serializable
 enum class TextFont(val displayName: String, val fontRes: Int) {
     BEBAS_NEUE("Bebas Neue", R.font.bebas_neue),
     PLAYFAIR_DISPLAY("Playfair Display", R.font.playfair_display),
@@ -19,8 +23,10 @@ enum class TextFont(val displayName: String, val fontRes: Int) {
 }
 
 /**
- * Texto sobre a foto (Fase 1). Vive só na sessão do Editor
- * (rememberSaveable): não entra na receita nem no rascunho.
+ * Texto sobre a foto (Fase 1). A tela guarda as vars em
+ * rememberSaveable (giro de tela); o rascunho guarda o overlay
+ * inteiro desde a 0.15.7 (fechar o app e reabrir restaura).
+ * Não entra na receita: preset nenhum carrega um texto.
  *
  * A posição é o CENTRO do texto em frações da foto final
  * (geometria aplicada): 0..1 nos dois eixos. Fração, e não
@@ -28,7 +34,11 @@ enum class TextFont(val displayName: String, val fontRes: Int) {
  * sobre o preview e a exportação sobre o bitmap final, que têm
  * tamanhos diferentes. O tamanho também é fração: da largura
  * da foto final.
+ *
+ * Persistência (0.15.7): o rascunho guarda o overlay inteiro
+ * (ver [RecipeJson]); ao reabrir, o texto volta como estava.
  */
+@Serializable
 data class TextOverlay(
     val text: String = "",
     val font: TextFont = TextFont.DANCING_SCRIPT,
@@ -39,6 +49,13 @@ data class TextOverlay(
     val centerY: Float = DEFAULT_CENTER_Y
 ) {
     val isEmpty: Boolean get() = text.isBlank()
+
+    /** Prende tamanho e posição nos limites válidos. */
+    fun clamped(): TextOverlay = copy(
+        sizeFraction = sizeFraction.coerceIn(MIN_SIZE_FRACTION, MAX_SIZE_FRACTION),
+        centerX = centerX.coerceIn(0f, 1f),
+        centerY = centerY.coerceIn(0f, 1f)
+    )
 
     companion object {
         /** Tamanho padrão: 8% da largura da foto. */
