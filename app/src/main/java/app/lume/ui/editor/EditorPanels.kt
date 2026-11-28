@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -36,10 +37,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Compare
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.QrCode2
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.FilterChip
@@ -257,15 +260,17 @@ internal fun EditorToolRail(
 }
 
 /**
- * Painel Ajustar (v4, sem seletor desde 0.14.1; compacto desde
- * 0.15.6): sem título, sem histograma e sem paleta — o trilho de
- * baixo já mostra onde você está. As 23 ferramentas viram 4 grupos
- * (Luz/Cor/Tom/Efeito): o chip do grupo abre o grupo e o trilho
- * mostra só ele. Só o que é Pro de verdade leva o selo ★: Níveis,
- * Balanço, Névoa, Gama, Giro de cor, Desfoque e Pele travam no
- * toque (paywall); o HSL leva o selo porque 4 canais dentro dele
- * são Pro, mas o toque abre a seção (os 4 canais grátis funcionam).
- * RGB e Curva são grátis e não levam selo, como a tabela aprovada.
+ * Painel Ajustar (0.15.9, layout elegante): sem título, sem
+ * histograma e sem paleta — o trilho de baixo já mostra onde você
+ * está. Os 4 grupos (Luz/Cor/Tom/Efeito) são abas de texto
+ * sublinhadas; cada aba empilha TODAS as ferramentas do grupo
+ * (sliders em linha, seções inline) — não há mais tira só-ícone de
+ * sub-ferramentas. "Redefinir" no topo do painel zera só o grupo
+ * atual, só quando há mudança, num só passo do desfazer. A Curva
+ * vira uma linha ("Curva de tons ›") que abre a seção. Ferramenta
+ * Pro travada vira linha com selo ★ e o toque abre o paywall. O
+ * painel aplica ao vivo (sem X/✓): cada gesto confirmado é um
+ * passo do desfazer ([onCommit]).
  */
 @Composable
 internal fun AdjustPanel(
@@ -280,343 +285,389 @@ internal fun AdjustPanel(
     onDraft: (Recipe) -> Unit,
     onCommit: () -> Unit,
     onRequestPaywall: () -> Unit,
-    onCompareChange: (Boolean) -> Unit,
-    /** Comparar com escopo (Níveis/Balanço/RGB): a receita com os 3 campos zerados, ou null ao soltar. */
-    onScopedCompare: (Recipe?) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    // Trilho único: as 23 ferramentas sobre a MESMA receita, sempre
-    // visíveis. Os Pro levam o selo ★ e o toque abre o paywall —
-    // nada some atrás de modo. O RGB é grátis (CURVES_BASIC): sem
-    // selo, como a tabela aprovada. O HSL leva selo sem travar
-    // (proInside): os 4 canais grátis abrem, os 4 Pro travam dentro.
     val adjustProLocked = !ProPolicy.isUnlocked(Feature.ADJUST_PRO, isPro)
     val blurSkinLocked = !ProPolicy.isUnlocked(Feature.BLUR_SKIN, isPro)
-    val hslHasProInside = !ProPolicy.isUnlocked(Feature.HSL_FULL, isPro)
-    val options = listOf(
-        IconSubOption("exposure", "Exposição", SolarizeIcons.Exposure),
-        IconSubOption("contrast", "Contraste", SolarizeIcons.Contrast),
-        IconSubOption("highlights", "Realces", SolarizeIcons.Highlights),
-        IconSubOption("shadows", "Sombras", SolarizeIcons.Shadows),
-        IconSubOption("whites", "Brancos", SolarizeIcons.Whites),
-        IconSubOption("blacks", "Pretos", SolarizeIcons.Blacks),
-        IconSubOption("temperature", "Temperatura", SolarizeIcons.Temperature),
-        IconSubOption("tint", "Matiz", SolarizeIcons.Tint),
-        IconSubOption("vibrance", "Vibração", SolarizeIcons.Vibrance),
-        IconSubOption("saturation", "Saturação", SolarizeIcons.Saturation),
-        IconSubOption("clarity", "Claridade", SolarizeIcons.Clarity),
-        IconSubOption("vignette", "Vinheta", SolarizeIcons.Vignette),
-        IconSubOption("fade", "Desbotado", SolarizeIcons.Fade),
-        IconSubOption("hsl", "HSL", SolarizeIcons.Hsl, proInside = hslHasProInside),
-        IconSubOption("curve", "Curva", SolarizeIcons.Curve),
-        IconSubOption("levels", "Níveis", SolarizeIcons.Levels, adjustProLocked),
-        IconSubOption("balance", "Balanço", SolarizeIcons.Balance, adjustProLocked),
-        IconSubOption("rgb", "RGB", SolarizeIcons.Rgb),
-        IconSubOption("haze", "Névoa", SolarizeIcons.Haze, adjustProLocked),
-        IconSubOption("gamma", "Gama", SolarizeIcons.Gamma, adjustProLocked),
-        IconSubOption("hueShift", "Giro de cor", SolarizeIcons.HueShift, adjustProLocked),
-        IconSubOption("blur", "Desfoque", SolarizeIcons.Blur, blurSkinLocked),
-        IconSubOption("smooth", "Pele", SolarizeIcons.Smooth, blurSkinLocked)
-    )
-    val effectiveSub = if (options.any { it.id == selectedSub }) {
-        selectedSub
-    } else {
-        options.first().id
-    }
+    val effectiveSub = if (selectedSub in ADJUST_TOOL_ORDER) selectedSub else "exposure"
+    val currentGroup = adjustGroupOf(effectiveSub)
+    var curveExpanded by remember { mutableStateOf(false) }
+    // "Redefinir" só aparece quando o grupo atual difere da
+    // identidade — e zera só ele, num só passo do desfazer.
+    val groupChanged = recipe.withGroupReset(currentGroup) != recipe
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = LumeSpacing.md),
         verticalArrangement = Arrangement.spacedBy(LumeSpacing.xs)
     ) {
-        when (effectiveSub) {
-            "hsl" -> HslSection(
-                recipe = recipe,
-                isPro = isPro,
-                selectedChannel = hslChannel,
-                onChannelSelect = onHslChannelSelect,
-                selectedAttr = hslAttr,
-                onAttrSelect = onHslAttrSelect,
-                onDraft = onDraft,
-                onCommit = onCommit,
-                onRequestPaywall = onRequestPaywall,
-                onCompareChange = onCompareChange
-            )
-            "curve" -> CurveSection(
-                recipe = recipe,
-                onDraft = onDraft,
-                onCommit = onCommit
-            )
-            "exposure" -> SlimSliderRow(
-                value = recipe.exposure,
-                valueRange = -2f..2f,
-                onValueChange = { onDraft(recipe.copy(exposure = it)) },
-                onValueChangeFinished = onCommit,
-                formatValue = ::formatExposure,
-                onReset = { onDraft(recipe.copy(exposure = 0f)); onCommit() },
-                onCompareChange = onCompareChange
-            )
-            "contrast" -> SlimSliderRow(
-                value = recipe.contrast,
-                valueRange = -100f..100f,
-                onValueChange = { onDraft(recipe.copy(contrast = it)) },
-                onValueChangeFinished = onCommit,
-                formatValue = ::formatSigned,
-                onReset = { onDraft(recipe.copy(contrast = 0f)); onCommit() },
-                onCompareChange = onCompareChange
-            )
-            "highlights" -> SlimSliderRow(
-                value = recipe.highlights,
-                valueRange = -100f..100f,
-                onValueChange = { onDraft(recipe.copy(highlights = it)) },
-                onValueChangeFinished = onCommit,
-                formatValue = ::formatSigned,
-                onReset = { onDraft(recipe.copy(highlights = 0f)); onCommit() },
-                onCompareChange = onCompareChange
-            )
-            "shadows" -> SlimSliderRow(
-                value = recipe.shadows,
-                valueRange = -100f..100f,
-                onValueChange = { onDraft(recipe.copy(shadows = it)) },
-                onValueChangeFinished = onCommit,
-                formatValue = ::formatSigned,
-                onReset = { onDraft(recipe.copy(shadows = 0f)); onCommit() },
-                onCompareChange = onCompareChange
-            )
-            "whites" -> SlimSliderRow(
-                value = recipe.whites,
-                valueRange = -100f..100f,
-                onValueChange = { onDraft(recipe.copy(whites = it)) },
-                onValueChangeFinished = onCommit,
-                formatValue = ::formatSigned,
-                onReset = { onDraft(recipe.copy(whites = 0f)); onCommit() },
-                onCompareChange = onCompareChange
-            )
-            "blacks" -> SlimSliderRow(
-                value = recipe.blacks,
-                valueRange = -100f..100f,
-                onValueChange = { onDraft(recipe.copy(blacks = it)) },
-                onValueChangeFinished = onCommit,
-                formatValue = ::formatSigned,
-                onReset = { onDraft(recipe.copy(blacks = 0f)); onCommit() },
-                onCompareChange = onCompareChange
-            )
-            "temperature" -> SlimSliderRow(
-                value = recipe.temperature,
-                valueRange = -100f..100f,
-                onValueChange = { onDraft(recipe.copy(temperature = it)) },
-                onValueChangeFinished = onCommit,
-                formatValue = ::formatSigned,
-                onReset = { onDraft(recipe.copy(temperature = 0f)); onCommit() },
-                onCompareChange = onCompareChange
-            )
-            "tint" -> SlimSliderRow(
-                value = recipe.tint,
-                valueRange = -100f..100f,
-                onValueChange = { onDraft(recipe.copy(tint = it)) },
-                onValueChangeFinished = onCommit,
-                formatValue = ::formatSigned,
-                onReset = { onDraft(recipe.copy(tint = 0f)); onCommit() },
-                onCompareChange = onCompareChange
-            )
-            "vibrance" -> SlimSliderRow(
-                value = recipe.vibrance,
-                valueRange = -100f..100f,
-                onValueChange = { onDraft(recipe.copy(vibrance = it)) },
-                onValueChangeFinished = onCommit,
-                formatValue = ::formatSigned,
-                onReset = { onDraft(recipe.copy(vibrance = 0f)); onCommit() },
-                onCompareChange = onCompareChange
-            )
-            "saturation" -> SlimSliderRow(
-                value = recipe.saturation,
-                valueRange = -100f..100f,
-                onValueChange = { onDraft(recipe.copy(saturation = it)) },
-                onValueChangeFinished = onCommit,
-                formatValue = ::formatSigned,
-                onReset = { onDraft(recipe.copy(saturation = 0f)); onCommit() },
-                onCompareChange = onCompareChange
-            )
-            "clarity" -> SlimSliderRow(
-                value = recipe.clarity,
-                valueRange = -100f..100f,
-                onValueChange = { onDraft(recipe.copy(clarity = it)) },
-                onValueChangeFinished = onCommit,
-                formatValue = ::formatSigned,
-                onReset = { onDraft(recipe.copy(clarity = 0f)); onCommit() },
-                onCompareChange = onCompareChange
-            )
-            // Vinheta 0..100: o filtro da GPUImage só escurece os
-            // cantos — negativo seria um slider que não faz nada.
-            "vignette" -> SlimSliderRow(
-                value = recipe.vignette.coerceAtLeast(0f),
-                valueRange = 0f..100f,
-                onValueChange = { onDraft(recipe.copy(vignette = it)) },
-                onValueChangeFinished = onCommit,
-                formatValue = ::formatSigned,
-                onReset = { onDraft(recipe.copy(vignette = 0f)); onCommit() },
-                onCompareChange = onCompareChange
-            )
-            "fade" -> SlimSliderRow(
-                value = recipe.fade,
-                valueRange = -100f..100f,
-                onValueChange = { onDraft(recipe.copy(fade = it)) },
-                onValueChangeFinished = onCommit,
-                formatValue = ::formatSigned,
-                onReset = { onDraft(recipe.copy(fade = 0f)); onCommit() },
-                onCompareChange = onCompareChange
-            )
-            "levels" -> LevelsSection(
-                recipe = recipe,
-                onDraft = onDraft,
-                onCommit = onCommit,
-                onScopedCompare = onScopedCompare
-            )
-            "balance" -> BalanceSection(
-                recipe = recipe,
-                onDraft = onDraft,
-                onCommit = onCommit,
-                onScopedCompare = onScopedCompare
-            )
-            "rgb" -> RgbSection(
-                recipe = recipe,
-                onDraft = onDraft,
-                onCommit = onCommit,
-                onScopedCompare = onScopedCompare
-            )
-            // Névoa: + desembaça, - adiciona névoa (ver o motor).
-            "haze" -> SlimSliderRow(
-                value = recipe.haze,
-                valueRange = -100f..100f,
-                onValueChange = { onDraft(recipe.copy(haze = it)) },
-                onValueChangeFinished = onCommit,
-                formatValue = ::formatSigned,
-                onReset = { onDraft(recipe.copy(haze = 0f)); onCommit() },
-                onCompareChange = onCompareChange
-            )
-            // Gama: + clareia os meios-tons, - escurece.
-            "gamma" -> SlimSliderRow(
-                value = recipe.gamma,
-                valueRange = -100f..100f,
-                onValueChange = { onDraft(recipe.copy(gamma = it)) },
-                onValueChangeFinished = onCommit,
-                formatValue = ::formatSigned,
-                onReset = { onDraft(recipe.copy(gamma = 0f)); onCommit() },
-                onCompareChange = onCompareChange
-            )
-            // Giro de cor global: ±100 = ±180° de matiz.
-            "hueShift" -> SlimSliderRow(
-                value = recipe.hueShift,
-                valueRange = -100f..100f,
-                onValueChange = { onDraft(recipe.copy(hueShift = it)) },
-                onValueChangeFinished = onCommit,
-                formatValue = ::formatSigned,
-                onReset = { onDraft(recipe.copy(hueShift = 0f)); onCommit() },
-                onCompareChange = onCompareChange
-            )
-            "blur" -> SlimSliderRow(
-                value = recipe.blur,
-                valueRange = 0f..100f,
-                onValueChange = { onDraft(recipe.copy(blur = it)) },
-                onValueChangeFinished = onCommit,
-                formatValue = { "${it.roundToInt()}%" },
-                onReset = { onDraft(recipe.copy(blur = 0f)); onCommit() },
-                onCompareChange = onCompareChange
-            )
-            "smooth" -> SlimSliderRow(
-                value = recipe.smoothSkin,
-                valueRange = 0f..100f,
-                onValueChange = { onDraft(recipe.copy(smoothSkin = it)) },
-                onValueChangeFinished = onCommit,
-                formatValue = { "${it.roundToInt()}%" },
-                onReset = { onDraft(recipe.copy(smoothSkin = 0f)); onCommit() },
-                onCompareChange = onCompareChange
-            )
-        }
-        // Grupos (parte 1, item 4): 4 chips acima do trilho; o trilho
-        // mostra só as ferramentas do grupo aberto.
-        val currentGroup = adjustGroupOf(effectiveSub)
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LumeSpacing.xs)
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            ADJUST_GROUP_ORDER.forEach { group ->
-                val firstId = options.first { adjustGroupOf(it.id) == group }.id
-                FilterChip(
-                    selected = group == currentGroup,
-                    onClick = { onSubSelect(firstId) },
-                    label = { Text(group) },
-                    modifier = Modifier.heightIn(min = 48.dp)
-                )
-            }
-        }
-        IconSubRail(
-            options = options.filter { adjustGroupOf(it.id) == currentGroup },
-            selectedId = effectiveSub,
-            onSelect = onSubSelect,
-            onLockedSelect = { onRequestPaywall() }
-        )
-    }
-}
-
-/**
- * Zerar + comparar de uma seção (Níveis/Balanço/RGB): dois botões
- * circulares de 48dp no topo da seção. O comparar segura mostra só
- * a seção zerada (comparação com escopo, via [onScopedCompare]).
- */
-@Composable
-private fun SectionResetCompareRow(
-    onReset: () -> Unit,
-    onComparePress: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val latestOnComparePress by rememberUpdatedState(onComparePress)
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LumeSpacing.xs, Alignment.End)
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                .clickable(onClick = onReset)
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Refresh,
-                contentDescription = "Zerar seção",
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(22.dp)
-            )
-        }
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                .pointerInput(Unit) {
-                    detectTapGestures(
-                        onPress = {
-                            latestOnComparePress(true)
-                            try {
-                                awaitRelease()
-                            } finally {
-                                latestOnComparePress(false)
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(LumeSpacing.md)
+            ) {
+                ADJUST_GROUP_ORDER.forEach { group ->
+                    TextTab(
+                        label = group,
+                        selected = group == currentGroup,
+                        onClick = {
+                            val firstId = ADJUST_TOOL_ORDER.first {
+                                adjustGroupOf(it) == group
                             }
+                            onSubSelect(firstId)
                         }
                     )
                 }
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Compare,
-                contentDescription = "Segure para comparar a seção",
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(22.dp)
-            )
+            }
+            if (groupChanged) {
+                TextButton(
+                    onClick = {
+                        onDraft(recipe.withGroupReset(currentGroup))
+                        onCommit()
+                    }
+                ) {
+                    Text(
+                        text = "Redefinir",
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+        when (currentGroup) {
+            "Luz" -> {
+                AdjustSliderRow(
+                    id = "exposure", label = "Exposição", value = recipe.exposure,
+                    valueRange = -2f..2f, formatValue = ::formatExposure,
+                    recipe = recipe, onSubSelect = onSubSelect,
+                    onDraft = onDraft, onCommit = onCommit,
+                    update = { r, v -> r.copy(exposure = v) }
+                )
+                AdjustSliderRow(
+                    id = "contrast", label = "Contraste", value = recipe.contrast,
+                    valueRange = -100f..100f, formatValue = ::formatSigned,
+                    recipe = recipe, onSubSelect = onSubSelect,
+                    onDraft = onDraft, onCommit = onCommit,
+                    update = { r, v -> r.copy(contrast = v) }
+                )
+                AdjustSliderRow(
+                    id = "highlights", label = "Realces", value = recipe.highlights,
+                    valueRange = -100f..100f, formatValue = ::formatSigned,
+                    recipe = recipe, onSubSelect = onSubSelect,
+                    onDraft = onDraft, onCommit = onCommit,
+                    update = { r, v -> r.copy(highlights = v) }
+                )
+                AdjustSliderRow(
+                    id = "shadows", label = "Sombras", value = recipe.shadows,
+                    valueRange = -100f..100f, formatValue = ::formatSigned,
+                    recipe = recipe, onSubSelect = onSubSelect,
+                    onDraft = onDraft, onCommit = onCommit,
+                    update = { r, v -> r.copy(shadows = v) }
+                )
+                AdjustSliderRow(
+                    id = "whites", label = "Brancos", value = recipe.whites,
+                    valueRange = -100f..100f, formatValue = ::formatSigned,
+                    recipe = recipe, onSubSelect = onSubSelect,
+                    onDraft = onDraft, onCommit = onCommit,
+                    update = { r, v -> r.copy(whites = v) }
+                )
+                AdjustSliderRow(
+                    id = "blacks", label = "Pretos", value = recipe.blacks,
+                    valueRange = -100f..100f, formatValue = ::formatSigned,
+                    recipe = recipe, onSubSelect = onSubSelect,
+                    onDraft = onDraft, onCommit = onCommit,
+                    update = { r, v -> r.copy(blacks = v) }
+                )
+            }
+            "Cor" -> {
+                AdjustSliderRow(
+                    id = "temperature", label = "Temperatura",
+                    value = recipe.temperature,
+                    valueRange = -100f..100f, formatValue = ::formatSigned,
+                    recipe = recipe, onSubSelect = onSubSelect,
+                    onDraft = onDraft, onCommit = onCommit,
+                    update = { r, v -> r.copy(temperature = v) }
+                )
+                AdjustSliderRow(
+                    id = "tint", label = "Matiz", value = recipe.tint,
+                    valueRange = -100f..100f, formatValue = ::formatSigned,
+                    recipe = recipe, onSubSelect = onSubSelect,
+                    onDraft = onDraft, onCommit = onCommit,
+                    update = { r, v -> r.copy(tint = v) }
+                )
+                AdjustSliderRow(
+                    id = "vibrance", label = "Vibração", value = recipe.vibrance,
+                    valueRange = -100f..100f, formatValue = ::formatSigned,
+                    recipe = recipe, onSubSelect = onSubSelect,
+                    onDraft = onDraft, onCommit = onCommit,
+                    update = { r, v -> r.copy(vibrance = v) }
+                )
+                AdjustSliderRow(
+                    id = "saturation", label = "Saturação",
+                    value = recipe.saturation,
+                    valueRange = -100f..100f, formatValue = ::formatSigned,
+                    recipe = recipe, onSubSelect = onSubSelect,
+                    onDraft = onDraft, onCommit = onCommit,
+                    update = { r, v -> r.copy(saturation = v) }
+                )
+                HslSection(
+                    recipe = recipe,
+                    isPro = isPro,
+                    selectedChannel = hslChannel,
+                    onChannelSelect = onHslChannelSelect,
+                    selectedAttr = hslAttr,
+                    onAttrSelect = onHslAttrSelect,
+                    onDraft = onDraft,
+                    onCommit = onCommit,
+                    onRequestPaywall = onRequestPaywall,
+                    onSelect = { onSubSelect("hsl") }
+                )
+                RgbSection(
+                    recipe = recipe,
+                    onDraft = onDraft,
+                    onCommit = onCommit,
+                    onSelect = { onSubSelect("rgb") }
+                )
+                if (adjustProLocked) {
+                    LockedAdjustRow(
+                        label = "Balanço",
+                        onRequestPaywall = onRequestPaywall
+                    )
+                } else {
+                    BalanceSection(
+                        recipe = recipe,
+                        onDraft = onDraft,
+                        onCommit = onCommit,
+                        onSelect = { onSubSelect("balance") }
+                    )
+                }
+            }
+            "Tom" -> {
+                val curveName =
+                    ToneCurve.presetNameFor(recipe.curve.master) ?: "Personalizada"
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable {
+                            curveExpanded = !curveExpanded
+                            onSubSelect("curve")
+                        },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Curva de tons",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = curveName,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Icon(
+                        imageVector = if (curveExpanded) {
+                            Icons.Filled.KeyboardArrowDown
+                        } else {
+                            Icons.Filled.ChevronRight
+                        },
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (curveExpanded) {
+                    CurveSection(
+                        recipe = recipe,
+                        onDraft = onDraft,
+                        onCommit = onCommit,
+                        onSelect = { onSubSelect("curve") }
+                    )
+                }
+                if (adjustProLocked) {
+                    LockedAdjustRow(
+                        label = "Níveis",
+                        onRequestPaywall = onRequestPaywall
+                    )
+                } else {
+                    LevelsSection(
+                        recipe = recipe,
+                        onDraft = onDraft,
+                        onCommit = onCommit,
+                        onSelect = { onSubSelect("levels") }
+                    )
+                }
+                if (adjustProLocked) {
+                    LockedAdjustRow(
+                        label = "Névoa",
+                        onRequestPaywall = onRequestPaywall
+                    )
+                    LockedAdjustRow(
+                        label = "Gama",
+                        onRequestPaywall = onRequestPaywall
+                    )
+                    LockedAdjustRow(
+                        label = "Giro de cor",
+                        onRequestPaywall = onRequestPaywall
+                    )
+                } else {
+                    AdjustSliderRow(
+                        id = "haze", label = "Névoa", value = recipe.haze,
+                        valueRange = -100f..100f, formatValue = ::formatSigned,
+                        recipe = recipe, onSubSelect = onSubSelect,
+                        onDraft = onDraft, onCommit = onCommit,
+                        update = { r, v -> r.copy(haze = v) }
+                    )
+                    AdjustSliderRow(
+                        id = "gamma", label = "Gama", value = recipe.gamma,
+                        valueRange = -100f..100f, formatValue = ::formatSigned,
+                        recipe = recipe, onSubSelect = onSubSelect,
+                        onDraft = onDraft, onCommit = onCommit,
+                        update = { r, v -> r.copy(gamma = v) }
+                    )
+                    AdjustSliderRow(
+                        id = "hueShift", label = "Giro de cor",
+                        value = recipe.hueShift,
+                        valueRange = -100f..100f, formatValue = ::formatSigned,
+                        recipe = recipe, onSubSelect = onSubSelect,
+                        onDraft = onDraft, onCommit = onCommit,
+                        update = { r, v -> r.copy(hueShift = v) }
+                    )
+                }
+            }
+            else -> {
+                AdjustSliderRow(
+                    id = "clarity", label = "Claridade", value = recipe.clarity,
+                    valueRange = -100f..100f, formatValue = ::formatSigned,
+                    recipe = recipe, onSubSelect = onSubSelect,
+                    onDraft = onDraft, onCommit = onCommit,
+                    update = { r, v -> r.copy(clarity = v) }
+                )
+                AdjustSliderRow(
+                    id = "vignette", label = "Vinheta",
+                    value = recipe.vignette.coerceAtLeast(0f),
+                    valueRange = 0f..100f, formatValue = ::formatSigned,
+                    recipe = recipe, onSubSelect = onSubSelect,
+                    onDraft = onDraft, onCommit = onCommit,
+                    update = { r, v -> r.copy(vignette = v) }
+                )
+                AdjustSliderRow(
+                    id = "fade", label = "Desbotado", value = recipe.fade,
+                    valueRange = -100f..100f, formatValue = ::formatSigned,
+                    recipe = recipe, onSubSelect = onSubSelect,
+                    onDraft = onDraft, onCommit = onCommit,
+                    update = { r, v -> r.copy(fade = v) }
+                )
+                if (blurSkinLocked) {
+                    LockedAdjustRow(
+                        label = "Desfoque",
+                        onRequestPaywall = onRequestPaywall
+                    )
+                    LockedAdjustRow(
+                        label = "Pele",
+                        onRequestPaywall = onRequestPaywall
+                    )
+                } else {
+                    AdjustSliderRow(
+                        id = "blur", label = "Desfoque", value = recipe.blur,
+                        valueRange = 0f..100f,
+                        formatValue = { "${it.roundToInt()}%" },
+                        recipe = recipe, onSubSelect = onSubSelect,
+                        onDraft = onDraft, onCommit = onCommit,
+                        update = { r, v -> r.copy(blur = v) }
+                    )
+                    AdjustSliderRow(
+                        id = "smooth", label = "Pele", value = recipe.smoothSkin,
+                        valueRange = 0f..100f,
+                        formatValue = { "${it.roundToInt()}%" },
+                        recipe = recipe, onSubSelect = onSubSelect,
+                        onDraft = onDraft, onCommit = onCommit,
+                        update = { r, v -> r.copy(smoothSkin = v) }
+                    )
+                }
+            }
         }
     }
+}
+
+/** Um slider do Ajustar empilhado: rótulo + valor + trilho. */
+@Composable
+private fun AdjustSliderRow(
+    id: String,
+    label: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    formatValue: (Float) -> String,
+    recipe: Recipe,
+    onSubSelect: (String) -> Unit,
+    onDraft: (Recipe) -> Unit,
+    onCommit: () -> Unit,
+    update: (Recipe, Float) -> Recipe,
+    modifier: Modifier = Modifier,
+    fillColor: Color = MaterialTheme.colorScheme.primary
+) {
+    SlimSliderRow(
+        caption = label,
+        value = value,
+        valueRange = valueRange,
+        onValueChange = { onDraft(update(recipe, it)) },
+        onValueChangeFinished = onCommit,
+        formatValue = formatValue,
+        onSelect = { onSubSelect(id) },
+        fillColor = fillColor,
+        modifier = modifier
+    )
+}
+
+/** Ferramenta Pro travada no grupo empilhado: linha com selo ★. */
+@Composable
+private fun LockedAdjustRow(
+    label: String,
+    onRequestPaywall: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onRequestPaywall),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(LumeSpacing.xs)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
+        ProSealBadge(size = 14.dp)
+    }
+}
+
+/** Receita com os campos do grupo zerados (o resto intacto). */
+private fun Recipe.withGroupReset(group: String): Recipe = when (group) {
+    "Luz" -> copy(
+        exposure = 0f, contrast = 0f, highlights = 0f,
+        shadows = 0f, whites = 0f, blacks = 0f
+    )
+    "Cor" -> copy(
+        temperature = 0f, tint = 0f, vibrance = 0f, saturation = 0f,
+        hsl = List(HslChannels.COUNT) { HslChannel() },
+        rgbR = 0f, rgbG = 0f, rgbB = 0f,
+        cbShadows = 0f, cbMidtones = 0f, cbHighlights = 0f
+    )
+    "Tom" -> copy(
+        curve = ToneCurve(),
+        levelsBlack = 0f, levelsMid = 0f, levelsWhite = 0f,
+        haze = 0f, gamma = 0f, hueShift = 0f
+    )
+    else -> copy(
+        clarity = 0f, vignette = 0f, fade = 0f, blur = 0f, smoothSkin = 0f
+    )
 }
 
 /**
@@ -630,25 +681,21 @@ private fun LevelsSection(
     recipe: Recipe,
     onDraft: (Recipe) -> Unit,
     onCommit: () -> Unit,
-    onScopedCompare: (Recipe?) -> Unit,
+    onSelect: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val zeroed = recipe.copy(levelsBlack = 0f, levelsMid = 0f, levelsWhite = 0f)
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(LumeSpacing.xs)
     ) {
-        SectionResetCompareRow(
-            onReset = { onDraft(zeroed); onCommit() },
-            onComparePress = { pressing -> onScopedCompare(if (pressing) zeroed else null) }
-        )
         SlimSliderRow(
             caption = "Ponto preto",
             value = recipe.levelsBlack,
             valueRange = 0f..100f,
             onValueChange = { onDraft(recipe.copy(levelsBlack = it)) },
             onValueChangeFinished = onCommit,
-            formatValue = { "${it.roundToInt()}%" }
+            formatValue = { "${it.roundToInt()}%" },
+            onSelect = onSelect,
         )
         SlimSliderRow(
             caption = "Meio-tom",
@@ -656,7 +703,8 @@ private fun LevelsSection(
             valueRange = -100f..100f,
             onValueChange = { onDraft(recipe.copy(levelsMid = it)) },
             onValueChangeFinished = onCommit,
-            formatValue = ::formatSigned
+            formatValue = ::formatSigned,
+            onSelect = onSelect
         )
         SlimSliderRow(
             caption = "Ponto branco",
@@ -664,7 +712,8 @@ private fun LevelsSection(
             valueRange = 0f..100f,
             onValueChange = { onDraft(recipe.copy(levelsWhite = it)) },
             onValueChangeFinished = onCommit,
-            formatValue = { "${it.roundToInt()}%" }
+            formatValue = { "${it.roundToInt()}%" },
+            onSelect = onSelect,
         )
     }
 }
@@ -681,18 +730,13 @@ private fun BalanceSection(
     recipe: Recipe,
     onDraft: (Recipe) -> Unit,
     onCommit: () -> Unit,
-    onScopedCompare: (Recipe?) -> Unit,
+    onSelect: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val zeroed = recipe.copy(cbShadows = 0f, cbMidtones = 0f, cbHighlights = 0f)
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(LumeSpacing.xs)
     ) {
-        SectionResetCompareRow(
-            onReset = { onDraft(zeroed); onCommit() },
-            onComparePress = { pressing -> onScopedCompare(if (pressing) zeroed else null) }
-        )
         SlimSliderRow(
             caption = "Sombras",
             value = recipe.cbShadows,
@@ -700,7 +744,7 @@ private fun BalanceSection(
             onValueChange = { onDraft(recipe.copy(cbShadows = it)) },
             onValueChangeFinished = onCommit,
             formatValue = ::formatSigned,
-            showValueColumn = true
+            onSelect = onSelect
         )
         SlimSliderRow(
             caption = "Meios-tons",
@@ -709,7 +753,7 @@ private fun BalanceSection(
             onValueChange = { onDraft(recipe.copy(cbMidtones = it)) },
             onValueChangeFinished = onCommit,
             formatValue = ::formatSigned,
-            showValueColumn = true
+            onSelect = onSelect
         )
         SlimSliderRow(
             caption = "Realces",
@@ -718,7 +762,7 @@ private fun BalanceSection(
             onValueChange = { onDraft(recipe.copy(cbHighlights = it)) },
             onValueChangeFinished = onCommit,
             formatValue = ::formatSigned,
-            showValueColumn = true
+            onSelect = onSelect
         )
     }
 }
@@ -734,18 +778,13 @@ private fun RgbSection(
     recipe: Recipe,
     onDraft: (Recipe) -> Unit,
     onCommit: () -> Unit,
-    onScopedCompare: (Recipe?) -> Unit,
+    onSelect: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val zeroed = recipe.copy(rgbR = 0f, rgbG = 0f, rgbB = 0f)
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(LumeSpacing.xs)
     ) {
-        SectionResetCompareRow(
-            onReset = { onDraft(zeroed); onCommit() },
-            onComparePress = { pressing -> onScopedCompare(if (pressing) zeroed else null) }
-        )
         SlimSliderRow(
             caption = "Vermelho",
             value = recipe.rgbR,
@@ -753,7 +792,8 @@ private fun RgbSection(
             onValueChange = { onDraft(recipe.copy(rgbR = it)) },
             onValueChangeFinished = onCommit,
             formatValue = ::formatSigned,
-            fillColor = Color(0xFFF44336)
+            fillColor = Color(0xFFF44336),
+            onSelect = onSelect
         )
         SlimSliderRow(
             caption = "Verde",
@@ -762,7 +802,8 @@ private fun RgbSection(
             onValueChange = { onDraft(recipe.copy(rgbG = it)) },
             onValueChangeFinished = onCommit,
             formatValue = ::formatSigned,
-            fillColor = Color(0xFF4CAF50)
+            fillColor = Color(0xFF4CAF50),
+            onSelect = onSelect
         )
         SlimSliderRow(
             caption = "Azul",
@@ -771,7 +812,8 @@ private fun RgbSection(
             onValueChange = { onDraft(recipe.copy(rgbB = it)) },
             onValueChangeFinished = onCommit,
             formatValue = ::formatSigned,
-            fillColor = Color(0xFF2196F3)
+            fillColor = Color(0xFF2196F3),
+            onSelect = onSelect
         )
     }
 }
@@ -791,6 +833,7 @@ internal fun CurveSection(
     recipe: Recipe,
     onDraft: (Recipe) -> Unit,
     onCommit: () -> Unit,
+    onSelect: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val masterPoints = recipe.curve.master
@@ -804,6 +847,7 @@ internal fun CurveSection(
     val latestRecipe by rememberUpdatedState(recipe)
     val latestOnDraft by rememberUpdatedState(onDraft)
     val latestOnCommit by rememberUpdatedState(onCommit)
+    val latestOnSelect by rememberUpdatedState(onSelect)
     val lut = remember(points) { ToneCurveLut.build(points) }
     val curveChips = listOf(
         "Linear" to ToneCurve.PRESET_LINEAR,
@@ -827,6 +871,7 @@ internal fun CurveSection(
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
+                        latestOnSelect?.invoke()
                         val paddingPx = 8.dp.toPx()
                         val plotWidth = size.width - paddingPx * 2
                         val plotHeight = size.height - paddingPx * 2
@@ -1021,6 +1066,7 @@ internal fun CurveSection(
                 FilterChip(
                     selected = selectedName == name,
                     onClick = {
+                        latestOnSelect?.invoke()
                         onDraft(recipe.copy(curve = recipe.curve.copy(master = points)))
                         onCommit()
                     },
@@ -1076,7 +1122,7 @@ internal fun HslSection(
     onDraft: (Recipe) -> Unit,
     onCommit: () -> Unit,
     onRequestPaywall: () -> Unit,
-    onCompareChange: (Boolean) -> Unit,
+    onSelect: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val channels = HslChannels.normalize(recipe.hsl)
@@ -1219,8 +1265,7 @@ internal fun HslSection(
             onValueChange = { onDraft(attrUpdate(it)) },
             onValueChangeFinished = onCommit,
             formatValue = ::formatSigned,
-            onReset = { onDraft(attrUpdate(0f)); onCommit() },
-            onCompareChange = onCompareChange
+            onSelect = onSelect
         )
     }
 }
@@ -1274,7 +1319,6 @@ internal fun BlendPanel(
     onBlendOpacityChange: (Float) -> Unit,
     onBlendOpacityFinished: () -> Unit,
     onRequestPaywall: () -> Unit,
-    onCompareChange: (Boolean) -> Unit,
     preview: ImageBitmap? = null,
     blendPreview: ImageBitmap? = null,
     modifier: Modifier = Modifier
@@ -1422,11 +1466,6 @@ internal fun BlendPanel(
             onValueChange = { onBlendOpacityChange(it / 100f) },
             onValueChangeFinished = onBlendOpacityFinished,
             formatValue = { "${it.roundToInt()}%" },
-            onReset = {
-                onBlendOpacityChange(1f)
-                onBlendOpacityFinished()
-            },
-            onCompareChange = onCompareChange,
             enabled = recipe.blendMode != null,
             onDoubleTap = {
                 onBlendOpacityChange(1f)
@@ -1818,6 +1857,7 @@ internal fun HistoryPanel(
 /** Abas do painel Filtro: presets (Todos + coleções), LUTs e efeitos artísticos. */
 sealed interface FilterTab {
     data object All : FilterTab
+    data object Categories : FilterTab
     data object Luts : FilterTab
     data object MyLuts : FilterTab
     data object Effects : FilterTab
@@ -1837,7 +1877,6 @@ internal fun FilterPanel(
     onSavePresetClick: () -> Unit,
     onSharePresetClick: (Preset) -> Unit,
     onShuffleClick: () -> Unit,
-    onCompareChange: (Boolean) -> Unit,
     userLuts: List<UserLut> = emptyList(),
     selectedLutId: String? = null,
     lutIntensity: Float = 1f,
@@ -1903,16 +1942,17 @@ internal fun FilterPanel(
             }
             item {
                 TextTab(
+                    label = "Categorias",
+                    selected = selectedTab == FilterTab.Categories ||
+                        selectedTab is FilterTab.Collection,
+                    onClick = { selectedTab = FilterTab.Categories }
+                )
+            }
+            item {
+                TextTab(
                     label = "Efeitos",
                     selected = selectedTab == FilterTab.Effects,
                     onClick = { selectedTab = FilterTab.Effects }
-                )
-            }
-            items(collections) { collection ->
-                TextTab(
-                    label = collection,
-                    selected = selectedTab == FilterTab.Collection(collection),
-                    onClick = { selectedTab = FilterTab.Collection(collection) }
                 )
             }
         }
@@ -1944,7 +1984,13 @@ internal fun FilterPanel(
                 }
             }
         }
-        when (selectedTab) {
+        when (val tab = selectedTab) {
+            is FilterTab.Categories -> CollectionRows(
+                collections = collections,
+                presets = presets,
+                preview = preview,
+                onCollectionSelect = { selectedTab = FilterTab.Collection(it) }
+            )
             is FilterTab.Luts -> LutFilmstrip(
                 preview = preview,
                 selectedLutId = selectedLutId,
@@ -1968,16 +2014,41 @@ internal fun FilterPanel(
                 onApplyArtistic = onApplyArtistic,
                 onRequestPaywall = onRequestPaywall
             )
-            else -> PresetFilmstrip(
-                presets = visiblePresets,
-                preview = preview,
-                appliedPresetName = appliedPresetName,
-                onApplyPreset = onApplyPreset,
-                onClearPreset = onClearPreset,
-                onPeekPreset = onPeekPreset,
-                scrollToPresetName = scrollToPresetName,
-                shuffleNonce = shuffleNonce
-            )
+            else -> {
+                if (tab is FilterTab.Collection) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { selectedTab = FilterTab.Categories }
+                            .padding(
+                                horizontal = LumeSpacing.md,
+                                vertical = LumeSpacing.xs
+                            )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ChevronLeft,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "Todas as categorias",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+                PresetRows(
+                    presets = visiblePresets,
+                    preview = preview,
+                    appliedPresetName = appliedPresetName,
+                    onApplyPreset = onApplyPreset,
+                    onClearPreset = onClearPreset,
+                    onPeekPreset = onPeekPreset,
+                    scrollToPresetName = scrollToPresetName,
+                    shuffleNonce = shuffleNonce
+                )
+            }
         }
         // Ações na própria linha, sempre no mesmo lugar: o QR fica
         // desativado (não some) sem preset aplicado.
@@ -2049,11 +2120,6 @@ internal fun FilterPanel(
             onValueChange = { onIntensityChange(it / 100f) },
             onValueChangeFinished = onIntensityFinished,
             formatValue = { "${it.roundToInt()}%" },
-            onReset = {
-                onIntensityChange(1f)
-                onIntensityFinished()
-            },
-            onCompareChange = onCompareChange,
             enabled = appliedPreset != null,
             onDoubleTap = {
                 onIntensityChange(1f)
@@ -2068,11 +2134,6 @@ internal fun FilterPanel(
             onValueChange = { onLutIntensityChange(it / 100f) },
             onValueChangeFinished = onLutIntensityFinished,
             formatValue = { "${it.roundToInt()}%" },
-            onReset = {
-                onLutIntensityChange(1f)
-                onLutIntensityFinished()
-            },
-            onCompareChange = onCompareChange,
             enabled = selectedLutId != null,
             onDoubleTap = {
                 onLutIntensityChange(1f)
@@ -2092,11 +2153,6 @@ internal fun FilterPanel(
                 onValueChange = { onArtisticIntensityChange(it / 100f) },
                 onValueChangeFinished = onArtisticIntensityFinished,
                 formatValue = { "${it.roundToInt()}%" },
-                onReset = {
-                    onArtisticIntensityChange(1f)
-                    onArtisticIntensityFinished()
-                },
-                onCompareChange = onCompareChange,
                 enabled = selectedEffect != null,
                 onDoubleTap = {
                     onArtisticIntensityChange(1f)
@@ -2108,17 +2164,18 @@ internal fun FilterPanel(
     }
 }
 
-/** Tira de presets (aba Todos ou uma coleção): miniaturas do motor. */
+/** Linhas de presets (0.15.9, aba Todos ou uma coleção): miniatura 48dp + nome inteiro. */
 @Composable
-private fun PresetFilmstrip(
+private fun PresetRows(
     presets: List<Preset>,
     preview: ImageBitmap?,
     appliedPresetName: String?,
     onApplyPreset: (Preset) -> Unit,
     onClearPreset: () -> Unit,
-    onPeekPreset: (Preset, Boolean) -> Unit = { _, _ -> },
+    onPeekPreset: (Preset, Boolean) -> Unit,
     scrollToPresetName: String? = null,
-    shuffleNonce: Int = 0
+    shuffleNonce: Int = 0,
+    modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
     LaunchedEffect(scrollToPresetName, shuffleNonce) {
@@ -2126,16 +2183,18 @@ private fun PresetFilmstrip(
         val index = presets.indexOfFirst { it.name == name }
         if (index >= 0) listState.animateScrollToItem(index + 1)
     }
-    LazyRow(
+    LazyColumn(
         state = listState,
-        contentPadding = PaddingValues(horizontal = LumeSpacing.md),
-        horizontalArrangement = Arrangement.spacedBy(LumeSpacing.sm)
+        modifier = modifier
+            .fillMaxWidth()
+            .height(240.dp)
     ) {
         item {
-            PresetThumbSquare(
+            PresetRow(
                 label = "Original",
                 selected = appliedPresetName == null,
-                onClick = onClearPreset
+                onClick = onClearPreset,
+                onPeek = null
             ) {
                 if (preview != null) {
                     Image(
@@ -2148,14 +2207,151 @@ private fun PresetFilmstrip(
             }
         }
         items(items = presets, key = { it.id }) { preset ->
-            PresetThumbItem(
-                preset = preset,
-                preview = preview,
-                appliedPresetName = appliedPresetName,
-                onApplyPreset = onApplyPreset,
-                onClearPreset = onClearPreset,
-                onPeekPreset = onPeekPreset
+            val selected = preset.name == appliedPresetName
+            PresetRow(
+                label = preset.name,
+                selected = selected,
+                onClick = {
+                    if (selected) onClearPreset() else onApplyPreset(preset)
+                },
+                onPeek = { peeking -> onPeekPreset(preset, peeking) }
+            ) {
+                PresetRowThumb(preset = preset, preview = preview)
+            }
+        }
+    }
+}
+
+/**
+ * Uma linha de preset: miniatura 48dp + nome inteiro + ✓ quando
+ * aplicado. O toque aplica (ou tira, se já aplicado); segurar
+ * espreita o preset na foto, como na tira antiga.
+ */
+@Composable
+private fun PresetRow(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onPeek: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    thumbnail: @Composable () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .then(holdPeekModifier(onClick, onPeek))
+            .padding(horizontal = LumeSpacing.md, vertical = 6.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+        ) {
+            thumbnail()
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
+            maxLines = 1,
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = LumeSpacing.sm)
+        )
+        if (selected) {
+            Icon(
+                imageVector = Icons.Filled.Check,
+                contentDescription = "Aplicado",
+                tint = MaterialTheme.colorScheme.primary
             )
+        }
+    }
+}
+
+/** Miniatura de preset na linha: o motor, ou a prévia com a matriz como reserva. */
+@Composable
+private fun PresetRowThumb(preset: Preset, preview: ImageBitmap?) {
+    val engineThumb = rememberPresetThumb(preview, preset)
+    val filter = remember(preset.recipe) {
+        ColorFilter.colorMatrix(
+            ColorMatrix(RecipeColorMatrix.values(preset.recipe))
+        )
+    }
+    if (engineThumb != null) {
+        Image(
+            bitmap = engineThumb,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+    } else if (preview != null) {
+        Image(
+            bitmap = preview,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            colorFilter = filter,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
+/** Linhas de coleção (aba Categorias): miniatura 48dp + nome inteiro + contador + seta. */
+@Composable
+private fun CollectionRows(
+    collections: List<String>,
+    presets: List<Preset>,
+    preview: ImageBitmap?,
+    onCollectionSelect: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        collections.forEach { collection ->
+            val count = presets.count { it.collection == collection }
+            val first = presets.firstOrNull { it.collection == collection }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onCollectionSelect(collection) }
+                    .padding(horizontal = LumeSpacing.md, vertical = 6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                ) {
+                    if (first != null) {
+                        PresetRowThumb(preset = first, preview = preview)
+                    }
+                }
+                Text(
+                    text = collection,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = LumeSpacing.sm)
+                )
+                Text(
+                    text = "$count",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Icon(
+                    imageVector = Icons.Filled.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = LumeSpacing.xs)
+                )
+            }
         }
     }
 }

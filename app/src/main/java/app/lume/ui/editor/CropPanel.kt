@@ -69,7 +69,6 @@ internal fun CropPanel(
     onRatioSelect: (CropRatio) -> Unit,
     onRotate: (Int) -> Unit,
     onFlip: (Boolean) -> Unit,
-    onCompareChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -128,9 +127,7 @@ internal fun CropPanel(
                         onGeometryChange(geometry.copy(straightenDegrees = it))
                     },
                     onValueChangeFinished = {},
-                    formatValue = ::formatDegrees,
-                    onReset = { onGeometryChange(geometry.copy(straightenDegrees = 0f)) },
-                    onCompareChange = onCompareChange
+                    formatValue = ::formatDegrees
                 )
                 Text(
                     text = "Corta as bordas para não deixar cantos vazios.",

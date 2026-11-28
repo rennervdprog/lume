@@ -133,12 +133,17 @@ class LumeAppUiTest {
         composeRule.waitUntil(timeoutMillis = 8000) {
             nodesWith("Grátis de verdade. Pro para quem vive de foto.")
         }
-        // Planos lado a lado (0.15.8): Mensal e Anual, com o selo
-        // "preço em definição" em cada cartão (2 ocorrências exatas;
-        // o rodapé do CTA diz "preços em definição", no plural).
+        // Planos em linhas de largura total (0.15.9): Anual em cima,
+        // Mensal embaixo, com UM SÓ selo "preços em definição" na
+        // tela (o do cartão e o do rodapé morreram).
         composeRule.onNodeWithTag("paywall_plan_monthly").assertIsDisplayed()
         composeRule.onNodeWithTag("paywall_plan_yearly").assertIsDisplayed()
-        composeRule.onAllNodesWithText("preço em definição").assertCountEquals(2)
+        composeRule.onAllNodesWithText("preço em definição").assertCountEquals(1)
+        // Herói com foto real + subtítulo de 1 linha.
+        composeRule.onNodeWithText(
+            "As ferramentas de quem edita todo dia — sem tirar nada " +
+                "de quem edita de vez em quando."
+        ).assertExists()
         // Só as 4 ferramentas reais do Pro, com ícone e descrição.
         // A última fileira pode nascer abaixo da dobra no emulador:
         // rola a lista até ela ser composta (as de cima vêm junto).

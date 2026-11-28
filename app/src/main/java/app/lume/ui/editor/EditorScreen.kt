@@ -40,12 +40,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Compare
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Redo
 import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -106,6 +108,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.lume.core.BuiltInLuts
+import app.lume.core.CropRatio
 import app.lume.core.Feature
 import app.lume.core.HslChannel
 import app.lume.core.HslChannels
@@ -428,6 +431,7 @@ fun EditorScreen(
         mutableStateOf(EditorTool.ADJUST)
     }
     var splitMode by rememberSaveable { mutableStateOf(false) }
+    var ratioMenuExpanded by remember { mutableStateOf(false) }
     var splitFraction by rememberSaveable { mutableFloatStateOf(0.5f) }
     var showSaveDialog by remember { mutableStateOf(false) }
     var showExportSheet by remember { mutableStateOf(false) }
@@ -656,28 +660,23 @@ fun EditorScreen(
     // não fecha o painel (panelVisible continua true) — só o esconde.
     val chromeVisible = panelVisible && !fullscreen
 
-    // Título da top bar (0.15.8): ferramenta · grupo · sub, com os
-    // rótulos que já existem no trilho e nos painéis — nada de copy
-    // nova. O Filtro não expõe a aba ativa fora do FilterPanel, por
-    // isso o contexto dele é o preset aplicado; o Cortar usa a aba,
-    // só quando ela não é a própria ferramenta, para não repetir.
+    // Título da top bar (0.15.9, layout elegante): só o nome da
+    // ferramenta — sem "· grupo · sub" (o painel já mostra o grupo
+    // e a ferramenta ativa). O Cortar usa a aba, só quando ela não
+    // é a própria ferramenta, para não repetir.
     // A barra NÃO é gated por chromeVisible: ele é falso com o painel
     // fechado, e o estado fechado da barra (Voltar/desfazer/refazer/
     // Exportar) nunca apareceria. O portão dela é só !fullscreen —
     // na foto cheia ela some como o painel e o trilho, e volta com o
     // mesmo duplo toque; o conteúdo troca com panelVisible.
-    val effectiveAdjustSub =
-        if (adjustSub in ADJUST_TOOL_ORDER) adjustSub else "exposure"
     val editorTitle = when (selectedTool) {
-        EditorTool.ADJUST -> "Ajustar · ${adjustGroupOf(effectiveAdjustSub)} · " +
-            adjustSubLabel(effectiveAdjustSub)
+        EditorTool.ADJUST -> "Ajustar"
         EditorTool.CROP -> when (cropTab) {
             CropTab.CROP -> "Cortar"
             CropTab.STRAIGHTEN -> "Cortar · Corrigir"
             CropTab.ROTATE -> "Cortar · Girar"
         }
-        EditorTool.FILTER -> state.appliedPresetName?.let { "Filtro · $it" }
-            ?: "Filtro"
+        EditorTool.FILTER -> "Filtro"
         EditorTool.TEXT -> "Texto · ${textFont.displayName}"
         EditorTool.BLEND -> BlendMode.fromId(state.recipe.blendMode)?.let {
             "Mistura · ${it.label}"
@@ -870,6 +869,8 @@ fun EditorScreen(
                     EditorTopBar(
                         title = editorTitle,
                         panelOpen = panelVisible,
+                        panelLive = selectedTool != EditorTool.CROP &&
+                            selectedTool != EditorTool.TEXT,
                         onDiscard = onDiscardPanel,
                         discardRequireHold = viewModel.hasPanelChanges(),
                         onConfirm = onConfirmPanel,
@@ -1752,35 +1753,71 @@ fun EditorScreen(
                                 )
                             )
                         }
-                    }
-                    if (!cropOverlayVisible && chromeVisible) {
-                        Surface(
-                            color = if (splitMode) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                Color.Black.copy(alpha = 0.65f)
-                            },
-                            shape = CircleShape,
+
+                    // Pílula de proporção (0.15.9): o Cortar ganha a
+                    // proporção no topo da foto; o toque abre o menu
+                    // limpo de proporções. A medida (W × H) continua
+                    // no centro; a pílula vive no canto superior
+                    // esquerdo, sem cobrir a moldura.
+                    if (selectedTool == EditorTool.CROP && chromeVisible) {
+                        val currentRatio = CropRatio.entries.firstOrNull {
+                            it.matches(state.geometry.crop, photoWidth, photoHeight)
+                        } ?: CropRatio.FREE
+                        Box(
                             modifier = Modifier
-                                .align(Alignment.BottomEnd)
+                                .align(Alignment.TopStart)
                                 .padding(LumeSpacing.sm)
                         ) {
-                            IconButton(onClick = { splitMode = !splitMode }) {
-                                Icon(
-                                    imageVector = Icons.Filled.Compare,
-                                    contentDescription = if (splitMode) {
-                                        "Voltar a segurar para comparar"
-                                    } else {
-                                        "Dividir antes e depois"
-                                    },
-                                    tint = if (splitMode) {
-                                        MaterialTheme.colorScheme.onPrimary
-                                    } else {
-                                        Color.White
-                                    }
-                                )
+                            Surface(
+                                color = Color.Black.copy(alpha = 0.65f),
+                                shape = MaterialTheme.shapes.small
+                            ) {
+                                TextButton(
+                                    onClick = { ratioMenuExpanded = true },
+                                    contentPadding = PaddingValues(
+                                        horizontal = LumeSpacing.sm,
+                                        vertical = 0.dp
+                                    )
+                                ) {
+                                    Text(
+                                        text = currentRatio.label,
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Filled.KeyboardArrowDown,
+                                        contentDescription = "Escolher proporção",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                            DropdownMenu(
+                                expanded = ratioMenuExpanded,
+                                onDismissRequest = { ratioMenuExpanded = false }
+                            ) {
+                                CropRatio.entries.forEach { ratio ->
+                                    DropdownMenuItem(
+                                        text = { Text(ratio.label) },
+                                        onClick = {
+                                            viewModel.setCropRatio(ratio)
+                                            ratioMenuExpanded = false
+                                        },
+                                        leadingIcon = if (ratio == currentRatio) {
+                                            {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Check,
+                                                    contentDescription = null
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        }
+                                    )
+                                }
                             }
                         }
+                    }
                     }
                     if (state.isExporting) {
                         CircularProgressIndicator()
@@ -1841,9 +1878,7 @@ fun EditorScreen(
                             onHslAttrSelect = { hslAttr = it },
                             onDraft = { viewModel.updateRecipeDraft(it) },
                             onCommit = { viewModel.commitRecipe() },
-                            onRequestPaywall = { viewModel.requestPaywall() },
-                            onCompareChange = { showOriginal = it },
-                            onScopedCompare = { viewModel.setCompareOverride(it) }
+                            onRequestPaywall = { viewModel.requestPaywall() }
                         )
                         EditorTool.TEXT -> TextPanel(
                             overlay = textOverlay,
@@ -1878,8 +1913,7 @@ fun EditorScreen(
                             onGeometryChange = { viewModel.updateGeometry(it) },
                             onRatioSelect = { viewModel.setCropRatio(it) },
                             onRotate = { viewModel.rotateGeometry(it) },
-                            onFlip = { viewModel.flipGeometry(it) },
-                            onCompareChange = { showOriginal = it }
+                            onFlip = { viewModel.flipGeometry(it) }
                         )
                         EditorTool.FILTER -> FilterPanel(
                             presets = state.presets,
@@ -1904,7 +1938,6 @@ fun EditorScreen(
                                     viewModel.applyPreset(pick)
                                 }
                             },
-                            onCompareChange = { showOriginal = it },
                             userLuts = state.userLuts,
                             selectedLutId = state.recipe.lutId,
                             lutIntensity = state.recipe.lutIntensity,
@@ -1962,7 +1995,6 @@ fun EditorScreen(
                             onBlendOpacityChange = { viewModel.updateBlendOpacity(it) },
                             onBlendOpacityFinished = { viewModel.commitBlendOpacity() },
                             onRequestPaywall = { viewModel.requestPaywall() },
-                            onCompareChange = { showOriginal = it },
                             preview = state.preview,
                             blendPreview = state.blendPreview
                         )
@@ -2128,61 +2160,34 @@ fun EditorScreen(
 }
 
 /**
- * Rótulo de uma sub-ferramenta do Ajustar (0.15.8, título da top
- * bar): os mesmos rótulos da lista de opções do AdjustPanel
- * (EditorPanels.kt) — nada de copy nova. O `else` espelha o
- * fallback do painel, que mostra a Exposição quando o id é
- * desconhecido.
- */
-private fun adjustSubLabel(subId: String): String = when (subId) {
-    "exposure" -> "Exposição"
-    "contrast" -> "Contraste"
-    "highlights" -> "Realces"
-    "shadows" -> "Sombras"
-    "whites" -> "Brancos"
-    "blacks" -> "Pretos"
-    "temperature" -> "Temperatura"
-    "tint" -> "Matiz"
-    "vibrance" -> "Vibração"
-    "saturation" -> "Saturação"
-    "hsl" -> "HSL"
-    "curve" -> "Curva"
-    "levels" -> "Níveis"
-    "balance" -> "Balanço"
-    "rgb" -> "RGB"
-    "haze" -> "Névoa"
-    "gamma" -> "Gama"
-    "hueShift" -> "Giro de cor"
-    "clarity" -> "Claridade"
-    "vignette" -> "Vinheta"
-    "fade" -> "Desbotado"
-    "blur" -> "Desfoque"
-    "smooth" -> "Pele"
-    else -> "Exposição"
-}
-
-/**
- * Top bar única do editor (0.15.8): 56dp, surface translúcida a 82%
+ * Top bar única do editor (0.15.9): 56dp, surface translúcida a 82%
  * — SEM blur (o Compose padrão não tem backdrop blur: o RenderEffect
  * do graphicsLayer desfoca o próprio composable, não o que está
  * atrás, e a API é 31+). Acima da foto, some na foto cheia. Com o
- * painel aberto: X à esquerda, título no meio, ✓ à direita. Com o
- * painel fechado: Voltar, desfazer/refazer e Exportar. Os gestos são
- * os mesmos dos botões flutuantes que ela substitui: o X pede
- * segurar 0,5s quando a ferramenta mudou algo; segurar
- * desfazer/refazer repete o passo, e segurar 1s abre o Histórico.
+ * painel de uma ferramenta MODAL aberto (Cortar/Texto): X à esquerda,
+ * título no meio, ✓ à direita. Com o painel de uma ferramenta AO VIVO
+ * (Ajustar/Filtro/Mistura/Histórico) ou com o painel fechado: Voltar,
+ * título centralizado (só com o painel aberto), desfazer/refazer e
+ * Exportar — sempre visíveis. Os gestos são os mesmos dos botões
+ * flutuantes que ela substitui: o X pede segurar 0,5s quando a
+ * ferramenta mudou algo; segurar desfazer/refazer repete o passo,
+ * e segurar 1s abre o Histórico.
  */
 @Composable
 /**
- * Top bar única do editor (0.15.8): 56dp, translúcida, com X ·
- * título · ✓ quando o painel está aberto e Voltar/desfazer/refazer/
- * Exportar quando está fechado. `internal` para o teste de UI
- * ([LumePanelsUiTest]) renderizá-la isolada — o EditorScreen
- * inteiro exige foto + ViewModel + GL, que o teste não tem.
+ * Top bar única do editor (0.15.9): 56dp, translúcida, com X ·
+ * título · ✓ quando o painel de uma ferramenta modal (Cortar/Texto)
+ * está aberto e Voltar/título/desfazer/refazer/Exportar nos demais
+ * casos — `panelLive` marca as ferramentas ao vivo (Ajustar/Filtro/
+ * Mistura/Histórico), que aplicam na hora e não têm ✕/✓. `internal`
+ * para o teste de UI ([LumePanelsUiTest]) renderizá-la isolada — o
+ * EditorScreen inteiro exige foto + ViewModel + GL, que o teste não
+ * tem.
  */
 internal fun EditorTopBar(
     title: String,
     panelOpen: Boolean,
+    panelLive: Boolean = false,
     onDiscard: () -> Unit,
     discardRequireHold: Boolean,
     onConfirm: () -> Unit,
@@ -2208,7 +2213,7 @@ internal fun EditorTopBar(
             .testTag("editor_topbar"),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (panelOpen) {
+        if (panelOpen && !panelLive) {
             IconButton(
                 onClick = {},
                 modifier = Modifier
@@ -2256,6 +2261,16 @@ internal fun EditorTopBar(
                     contentDescription = "Voltar"
                 )
             }
+            if (panelOpen) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f)
+                )
+            }
             IconButton(
                 onClick = {},
                 enabled = canUndo,
@@ -2296,7 +2311,9 @@ internal fun EditorTopBar(
                     )
                 )
             }
-            Spacer(modifier = Modifier.weight(1f))
+            if (!panelOpen) {
+                Spacer(modifier = Modifier.weight(1f))
+            }
             Button(
                 onClick = onExport,
                 enabled = exportEnabled,

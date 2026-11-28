@@ -206,8 +206,7 @@ internal fun TextPanel(
                 TextOverlay.MAX_SIZE_FRACTION
             )) },
             onValueChangeFinished = {},
-            formatValue = { "${it.roundToInt()}%" },
-            onReset = { onSizeChange(TextOverlay.DEFAULT_SIZE_FRACTION) }
+            formatValue = { "${it.roundToInt()}%" }
         )
         Text(
             text = "Cor — da foto",

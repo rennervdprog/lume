@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
@@ -66,24 +67,25 @@ class LumeHomeV5UiTest {
         // parâmetro; o texto do erro escreve useUnmergedNode).
         composeRule.onNodeWithTag("fab_new_edit").assertIsDisplayed()
         composeRule.onNodeWithText("Nova edição", useUnmergedTree = true).assertExists()
-        // A fileira rola na horizontal e a largura visível muda por
-        // aparelho: só o 1º atalho tem a visibilidade garantida. Os
-        // demais são trazidos para a tela com a rolagem da própria
-        // fileira antes de afirmar que aparecem (a run 33 caiu
-        // aqui: o 4º atalho nascia fora da tela do emulador).
-        val startRow = composeRule.onNodeWithTag("start_row")
-        startRow.performScrollToNode(hasText("Aplicar preset"))
-        composeRule.onNodeWithText("Aplicar preset").assertIsDisplayed()
-        startRow.performScrollToNode(hasText("Cortar"))
-        composeRule.onNodeWithText("Cortar").assertIsDisplayed()
-        startRow.performScrollToNode(hasText("Ajustar"))
-        composeRule.onNodeWithText("Ajustar").assertIsDisplayed()
-        startRow.performScrollToNode(hasText("LUT"))
-        composeRule.onNodeWithText("LUT").assertIsDisplayed()
+        // 0.15.9: a busca virou ícone na top bar — tocar abre o
+        // campo de busca (que nasce como 1º item da grade).
+        composeRule.onNodeWithTag("home_search").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_search").performClick()
+        composeRule.onNodeWithTag("photo_search").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_search").performClick()
         // Sem rascunhos: o cartão de estado vazio no lugar da tira.
         composeRule.onNodeWithText("Suas edições").assertIsDisplayed()
         composeRule.onNodeWithText("Nenhuma edição em andamento").assertExists()
         composeRule.onNodeWithText("Editar foto").assertExists()
+        // 0.15.9: "Começar" são 4 linhas verticais (ícone, nome e
+        // seta) — nada cortado na borda. A Câmera é a 4ª linha e o
+        // LUT saiu daqui (continua no Filtro, aba LUTs).
+        composeRule.onNodeWithText("Cortar").assertIsDisplayed()
+        composeRule.onNodeWithText("Ajustar").assertIsDisplayed()
+        composeRule.onNodeWithTag("photos_grid")
+            .performScrollToNode(hasText("Câmera"))
+        composeRule.onNodeWithText("Câmera").assertIsDisplayed()
+        composeRule.onAllNodesWithText("LUT").assertCountEquals(0)
         // Galeria do emulador vazia: a grade nasce sem fotos.
         // A grade é lazy: o texto do estado vazio só entra na árvore
         // quando rola para a tela — com o dock da 0.15.3 a viewport

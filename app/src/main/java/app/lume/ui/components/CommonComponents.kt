@@ -39,10 +39,14 @@ fun rememberPhotoPickerLauncher(onPicked: (Uri) -> Unit): () -> Unit {
 
 /** Título de seção: um chefe por grupo, tipografia M3, sem tamanho inventado. */
 @Composable
-fun SectionTitle(text: String, modifier: Modifier = Modifier) {
+fun SectionTitle(text: String, modifier: Modifier = Modifier, large: Boolean = false) {
     Text(
         text = text,
-        style = MaterialTheme.typography.titleMedium,
+        style = if (large) {
+            MaterialTheme.typography.headlineSmall
+        } else {
+            MaterialTheme.typography.titleMedium
+        },
         color = MaterialTheme.colorScheme.onSurface,
         modifier = modifier.padding(bottom = LumeSpacing.xs)
     )

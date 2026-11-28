@@ -17,7 +17,6 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.printToString
-import androidx.compose.ui.test.swipeLeft
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
@@ -74,37 +73,22 @@ class LumeCameraUiTest {
         composeRule.waitUntil(timeoutMillis = 8000) {
             nodesWith("Começar")
         }
-        val startRow = composeRule.onNodeWithTag("start_row")
-        startRow.performScrollToNode(hasTestTag("start_camera"))
-        // A rolagem mínima deixa o atalho (último da fileira) só
-        // parcialmente visível na borda: o clique no centro do nó
-        // cai no atalho vizinho e abre o seletor de fotos — a
-        // Activity pausa atrás dele e a explicação nunca aparece
-        // (runs #36–#39; o logcat mostra PAUSED/STOPPED e o
-        // DocumentsUI abrindo). Desliza até o atalho caber inteiro
-        // na tela antes de clicar.
-        val displayWidth =
-            composeRule.activity.resources.displayMetrics.widthPixels.toFloat()
+        // 0.15.9: "Começar" são linhas verticais — a Câmera é a 4ª
+        // linha da grade, não mais o último atalho da fileira. Rola
+        // a grade até ela (a linha é de largura total, então não há
+        // mais deslize horizontal para caber na tela).
+        composeRule.onNodeWithTag("photos_grid")
+            .performScrollToNode(hasTestTag("start_camera"))
         // O botão "Nova edição" (FAB estendido, 0.15.8) fica fixo no
-        // canto inferior direito POR CIMA da fileira e cobre o centro
-        // do atalho Câmera (último da fileira): o toque no centro
-        // abre o seletor de fotos em vez da câmera (runs #36–#42; o
-        // print 06_comecar mostra o botão cobrindo o atalho).
-        // Deslizar a fileira não resolve — ela já está no fim do
-        // curso e o atalho não anda mais para a esquerda (run #42:
-        // 10 deslizes sem sair do lugar). O toque vai no TOPO do
-        // atalho, acima do FAB, que é área clicável do mesmo atalho.
-        // Os limites do FAB são lidos ao vivo, então o botão mais
-        // largo (estendido) não quebra a conta.
+        // canto inferior direito POR CIMA da linha e cobre o centro
+        // dela: o toque no centro abre o seletor de fotos em vez da
+        // câmera (runs #36–#42; o print 06_comecar mostra o botão
+        // cobrindo o atalho). O toque vai no TOPO da linha, acima do
+        // FAB, que é área clicável da mesma linha. Os limites do FAB
+        // são lidos ao vivo, então o botão mais largo (estendido) não
+        // quebra a conta.
         val fabBounds = composeRule.onAllNodesWithTag("fab_new_edit")
             .fetchSemanticsNodes().first().boundsInRoot
-        for (i in 0 until 10) {
-            val bounds = composeRule.onAllNodesWithTag("start_camera")
-                .fetchSemanticsNodes().first().boundsInRoot
-            if (bounds.left >= 0f && bounds.right <= displayWidth) break
-            startRow.performTouchInput { swipeLeft() }
-            composeRule.waitForIdle()
-        }
         composeRule.onNodeWithTag("start_camera").assertIsDisplayed()
         composeRule.onNodeWithText("Câmera").assertIsDisplayed()
         val tileBounds = composeRule.onAllNodesWithTag("start_camera")

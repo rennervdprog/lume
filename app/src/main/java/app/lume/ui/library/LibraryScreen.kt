@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -45,12 +46,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -83,6 +86,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
@@ -117,7 +121,6 @@ import app.lume.data.photos.DevicePhotos
 import app.lume.data.photos.SamplePhotos
 import app.lume.data.photos.groupByDay
 import app.lume.ui.editor.EditorTool
-import app.lume.ui.editor.FilterTab
 import app.lume.ui.editor.PendingEditorTarget
 import app.lume.imaging.BitmapLoader
 import app.lume.ui.editor.SolarizeIcons
@@ -146,7 +149,10 @@ private const val BANNER_PRESET_ID = "builtin-pele-dourada"
 private fun HomeTopBar(
     onOpenPaywall: () -> Unit,
     modifier: Modifier = Modifier,
-    showDivider: Boolean = false
+    showDivider: Boolean = false,
+    /** Aba Fotos (0.15.9): a busca virou ícone na barra. Sem ele
+     * (aba Presets), a barra segue igual à anterior. */
+    onSearchClick: (() -> Unit)? = null
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -155,7 +161,6 @@ private fun HomeTopBar(
                 .height(56.dp)
                 .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.82f))
                 .padding(start = 16.dp, end = 13.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
@@ -178,6 +183,20 @@ private fun HomeTopBar(
                     ),
                     color = MaterialTheme.colorScheme.primary
                 )
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            if (onSearchClick != null) {
+                IconButton(
+                    onClick = onSearchClick,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("home_search")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Search,
+                        contentDescription = "Buscar"
+                    )
+                }
             }
             Surface(
                 onClick = onOpenPaywall,
@@ -222,37 +241,36 @@ private fun HomeTopBar(
  * precisa de permissão).
  */
 
-/** Atalhos de "Começar" (Home v5): só o que o Lume já faz. */
+/** Linhas de "Começar" (0.15.9, layout elegante): ícone, nome e
+ * seta — nada cortado na borda. Só o que o Solarize já faz; o LUT
+ * saiu daqui (continua no Filtro, aba LUTs) e a Câmera é a 4ª linha. */
 private val startActions = listOf(
     StartAction(
         "Aplicar preset",
-        SamplePhotos.portrait,
+        SolarizeIcons.Filter,
         PendingEditorTarget.Target(EditorTool.FILTER)
     ),
     StartAction(
         "Cortar",
-        SamplePhotos.landscape,
+        SolarizeIcons.Crop,
         PendingEditorTarget.Target(EditorTool.CROP)
     ),
     StartAction(
         "Ajustar",
-        SamplePhotos.street,
+        SolarizeIcons.Adjust,
         PendingEditorTarget.Target(EditorTool.ADJUST)
     ),
     StartAction(
-        "LUT",
-        SamplePhotos.coffee,
-        PendingEditorTarget.Target(
-            EditorTool.FILTER,
-            filterTab = FilterTab.Luts
-        )
-    ),
-    StartAction("Câmera", null, null, isCamera = true)
+        "Câmera",
+        Icons.Filled.PhotoCamera,
+        null,
+        isCamera = true
+    )
 )
 
 private data class StartAction(
     val label: String,
-    @DrawableRes val thumbRes: Int?,
+    val icon: ImageVector,
     val target: PendingEditorTarget.Target?,
     /** Atalho da câmera: não abre o seletor, abre a câmera do app. */
     val isCamera: Boolean = false
@@ -276,6 +294,7 @@ fun PhotosTab(
     var selectionMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(setOf<String>()) }
     var query by remember { mutableStateOf("") }
+    var searchExpanded by remember { mutableStateOf(false) }
     var photos by remember { mutableStateOf<List<DevicePhoto>>(emptyList()) }
 
     val status = permissionState.status
@@ -379,17 +398,19 @@ fun PhotosTab(
                         .fillMaxSize()
                         .testTag("photos_grid")
                 ) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        PhotoSearchField(
-                            query = query,
-                            onQueryChange = { query = it },
-                            modifier = Modifier.padding(
-                                start = LumeSpacing.md,
-                                end = LumeSpacing.md,
-                                top = LumeSpacing.xs,
-                                bottom = LumeSpacing.xs
+                    if (searchExpanded) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            PhotoSearchField(
+                                query = query,
+                                onQueryChange = { query = it },
+                                modifier = Modifier.padding(
+                                    start = LumeSpacing.md,
+                                    end = LumeSpacing.md,
+                                    top = LumeSpacing.xs,
+                                    bottom = LumeSpacing.xs
+                                )
                             )
-                        )
+                        }
                     }
                     if (status == PhotoPermissionStatus.PARTIAL) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -407,7 +428,7 @@ fun PhotosTab(
                     if (state.drafts.isNotEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Column(
-                                modifier = Modifier.padding(top = LumeSpacing.sm)
+                                modifier = Modifier.padding(top = 24.dp)
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -416,7 +437,7 @@ fun PhotosTab(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    SectionTitle("Continuar editando")
+                                    SectionTitle("Continuar editando", large = true)
                                     TextButton(
                                         onClick = {
                                             if (selectionMode) {
@@ -464,13 +485,6 @@ fun PhotosTab(
                                                     onOpenEditor(Uri.parse(draft.photoUri))
                                                 }
                                             },
-                                            onDelete = {
-                                                viewModel.deleteDraft(draft.id)
-                                                DraftThumbnails.delete(
-                                                    context,
-                                                    draft.photoUri
-                                                )
-                                            }
                                         )
                                     }
                                 }
@@ -492,6 +506,35 @@ fun PhotosTab(
                                             }
                                         ) {
                                             Text("Cancelar")
+                                        }
+                                        Button(
+                                            onClick = {
+                                                // Excluir (0.15.9): a lixeira saiu
+                                                // do cartão — apagar agora é daqui,
+                                                // do modo Selecionar, com a mesma
+                                                // dupla (banco + miniatura em arquivo).
+                                                selectedIds.forEach { id ->
+                                                    state.drafts.firstOrNull {
+                                                        it.id == id
+                                                    }?.let { draft ->
+                                                        viewModel.deleteDraft(draft.id)
+                                                        DraftThumbnails.delete(
+                                                            context,
+                                                            draft.photoUri
+                                                        )
+                                                    }
+                                                }
+                                                selectionMode = false
+                                                selectedIds = emptySet()
+                                            },
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = MaterialTheme
+                                                    .colorScheme.error,
+                                                contentColor = MaterialTheme
+                                                    .colorScheme.onError
+                                            )
+                                        ) {
+                                            Text("Excluir (${selectedIds.size})")
                                         }
                                         Button(
                                             onClick = {
@@ -523,10 +566,11 @@ fun PhotosTab(
                     if (state.drafts.isEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Column(
-                                modifier = Modifier.padding(top = LumeSpacing.sm)
+                                modifier = Modifier.padding(top = 24.dp)
                             ) {
                                 SectionTitle(
                                     "Suas edições",
+                                    large = true,
                                     modifier = Modifier.padding(
                                         horizontal = LumeSpacing.md
                                     )
@@ -580,7 +624,7 @@ fun PhotosTab(
                     }
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Column(
-                            modifier = Modifier.padding(top = LumeSpacing.sm)
+                            modifier = Modifier.padding(top = 24.dp)
                         ) {
                             SectionTitle(
                                 "Começar",
@@ -588,22 +632,17 @@ fun PhotosTab(
                                     horizontal = LumeSpacing.md
                                 )
                             )
-                            LazyRow(
-                                contentPadding = PaddingValues(
-                                    horizontal = LumeSpacing.md
-                                ),
-                                horizontalArrangement = Arrangement.spacedBy(
-                                    LumeSpacing.sm
-                                ),
+                            Column(
                                 modifier = Modifier
-                                    .padding(top = LumeSpacing.xs)
+                                    .padding(
+                                        start = LumeSpacing.md,
+                                        end = LumeSpacing.md,
+                                        top = LumeSpacing.xs
+                                    )
                                     .testTag("start_row")
                             ) {
-                                items(
-                                    items = startActions,
-                                    key = { it.label }
-                                ) { action ->
-                                    StartTile(
+                                startActions.forEach { action ->
+                                    StartRow(
                                         action = action,
                                         onPickWithTarget = onPickWithTarget,
                                         onCameraClick = onOpenCamera
@@ -619,22 +658,12 @@ fun PhotosTab(
                     // Editor decodifica como qualquer foto.
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Column(
-                            modifier = Modifier.padding(top = LumeSpacing.md)
+                            modifier = Modifier.padding(top = 24.dp)
                         ) {
                             SectionTitle(
                                 "Fotos de exemplo",
                                 modifier = Modifier.padding(
                                     horizontal = LumeSpacing.md
-                                )
-                            )
-                            Text(
-                                text = "Para testar presets e filtros, sem foto própria.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(
-                                    start = LumeSpacing.md,
-                                    end = LumeSpacing.md,
-                                    top = LumeSpacing.xs
                                 )
                             )
                             LazyRow(
@@ -750,6 +779,14 @@ fun PhotosTab(
         HomeTopBar(
             onOpenPaywall = onOpenPaywall,
             showDivider = topBarScrolled,
+            onSearchClick = {
+                if (searchExpanded) {
+                    query = ""
+                    searchExpanded = false
+                } else {
+                    searchExpanded = true
+                }
+            },
             modifier = Modifier.align(Alignment.TopCenter)
         )
         // O botão + está em todos os estados da aba: ele abre o
@@ -777,21 +814,21 @@ fun PhotosTab(
 }
 
 /**
- * Um atalho de "Começar": miniatura real + nome. O toque abre o
- * seletor de fotos e o Editor já na ferramenta do atalho — ou no
- * padrão, quando o atalho não tem ferramenta (alvo nulo). O atalho
+ * Uma linha de "Começar" (0.15.9): ícone, nome e seta. O toque abre
+ * o seletor de fotos e o Editor já na ferramenta da linha — ou no
+ * padrão, quando a linha não tem ferramenta (alvo nulo). A linha
  * Câmera abre a câmera do app, não o seletor.
  */
 @Composable
-private fun StartTile(
+private fun StartRow(
     action: StartAction,
     onPickWithTarget: (PendingEditorTarget.Target?) -> Unit,
     onCameraClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
+    Row(
         modifier = modifier
-            .width(96.dp)
+            .fillMaxWidth()
             .then(
                 if (action.isCamera) Modifier.testTag("start_camera") else Modifier
             )
@@ -801,45 +838,34 @@ private fun StartTile(
                 } else {
                     onPickWithTarget(action.target)
                 }
-            },
-        horizontalAlignment = Alignment.CenterHorizontally
+            }
+            .padding(vertical = LumeSpacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(LumeSpacing.sm)
     ) {
         Box(
             modifier = Modifier
-                .size(96.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest),
             contentAlignment = Alignment.Center
         ) {
-            if (action.isCamera) {
-                Icon(
-                    imageVector = Icons.Filled.PhotoCamera,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(32.dp)
-                )
-            } else if (action.thumbRes != null) {
-                Image(
-                    painter = painterResource(id = action.thumbRes),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Filled.PhotoLibrary,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(32.dp)
-                )
-            }
+            Icon(
+                imageVector = action.icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(24.dp)
+            )
         }
         Text(
             text = action.label,
-            style = MaterialTheme.typography.labelMedium,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            modifier = Modifier.padding(top = 6.dp)
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.weight(1f)
+        )
+        Icon(
+            imageVector = Icons.Filled.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
@@ -994,7 +1020,6 @@ private fun DraftCard(
     selected: Boolean,
     selectionMode: Boolean,
     onOpen: () -> Unit,
-    onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -1014,25 +1039,6 @@ private fun DraftCard(
                         .fillMaxWidth()
                         .height(112.dp)
                 )
-                if (!draft.recipe.isIdentity()) {
-                    Surface(
-                        color = Color.Black.copy(alpha = 0.65f),
-                        shape = MaterialTheme.shapes.small,
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(LumeSpacing.xs)
-                    ) {
-                        Text(
-                            text = "Editada",
-                            color = Color.White,
-                            style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(
-                                horizontal = LumeSpacing.xs,
-                                vertical = LumeSpacing.xxs
-                            )
-                        )
-                    }
-                }
                 if (selected) {
                     Surface(
                         shape = CircleShape,
@@ -1056,26 +1062,22 @@ private fun DraftCard(
                     }
                 }
             }
-            Row(
+            // Uma linha só (0.15.9): "Editada · agora mesmo".
+            // Sem selo e sem lixeira — excluir é no Selecionar.
+            Text(
+                text = "Editada · ${formatDraftDate(draft.updatedAtMillis)}",
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = LumeSpacing.sm),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = formatDraftDate(draft.updatedAtMillis),
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.weight(1f)
-                )
-                if (!selectionMode) {
-                    IconButton(onClick = onDelete) {
-                        Icon(
-                            imageVector = Icons.Filled.Delete,
-                            contentDescription = "Apagar rascunho"
-                        )
-                    }
-                }
-            }
+                    .padding(
+                        start = LumeSpacing.sm,
+                        end = LumeSpacing.sm,
+                        top = LumeSpacing.xs,
+                        bottom = LumeSpacing.sm
+                    )
+            )
         }
     }
 }

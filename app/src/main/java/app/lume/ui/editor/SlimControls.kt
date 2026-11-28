@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,27 +19,17 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Compare
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -51,10 +40,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -64,10 +51,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import app.lume.ui.theme.LumeSpacing
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -143,10 +128,8 @@ internal fun Modifier.holdToConfirm(
  * zero com vibração curta. Passado o limite, o valor enviado fica
  * clampado, o polegar fica no limite e um círculo tracejado
  * acompanha a posição crua do dedo. Duplo toque chama
- * [onDoubleTap] sem mudar o valor. A bolha de valor é desenhada
- * por SlimSliderRow, que detém o formatValue — [showBubble] só
- * espelha a decisão aqui para não haver bolha dupla quando a
- * coluna de valor está ativa.
+ * [onDoubleTap] sem mudar o valor. Não há bolha de valor: o valor
+ * vive na linha do rótulo, em [SlimSliderRow].
  *
  * O Slider do Material 3 não permite afinar o trilho nem o polegar
  * sem reescrever o trilho inteiro — por isso o controle é próprio.
@@ -162,8 +145,7 @@ internal fun SlimSlider(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     onDoubleTap: (() -> Unit)? = null,
-    fillColor: Color = MaterialTheme.colorScheme.primary,
-    showBubble: Boolean = true
+    fillColor: Color = MaterialTheme.colorScheme.primary
 ) {
     val latestOnValueChange by rememberUpdatedState(onValueChange)
     val latestOnFinished by rememberUpdatedState(onValueChangeFinished)
@@ -355,12 +337,15 @@ internal fun SlimSlider(
 }
 
 /**
- * Linha do slider fino (v4): botão de zerar à esquerda, slider com
- * a bolha do valor acima do polegar, botão de comparar à direita
- * (segurar mostra a foto original). [caption] é o nome do controle
- * quando ele não está na tira de sub-ferramentas (ex.: HSL,
- * Intensidade, Endireitar). O gesto escondido de antes — toque
- * duplo no rótulo para zerar — não existe mais.
+ * Linha do slider fino (0.15.9, layout elegante): rótulo à esquerda,
+ * valor à direita, trilho fino embaixo — sem bolha de valor acima do
+ * polegar e sem botão circular de reset ou de comparar por linha. O
+ * reset vive no "Redefinir" do topo do painel (só o grupo atual) e
+ * o comparar, no toque longo na foto. [caption] é o nome do controle
+ * (ex.: HSL, Intensidade, Endireitar). [onSelect] marca a ferramenta
+ * como a ativa do gesto na foto (o Ajustar empilhado não tem mais
+ * tira de sub-ferramentas para isso): dispara em qualquer toque ou
+ * arrasto no trilho.
  */
 @Composable
 internal fun SlimSliderRow(
@@ -370,172 +355,56 @@ internal fun SlimSliderRow(
     onValueChangeFinished: () -> Unit,
     formatValue: (Float) -> String,
     caption: String? = null,
-    onReset: (() -> Unit)? = null,
-    onCompareChange: ((Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     onDoubleTap: (() -> Unit)? = null,
-    showValueColumn: Boolean = false,
-    fillColor: Color = MaterialTheme.colorScheme.primary
+    fillColor: Color = MaterialTheme.colorScheme.primary,
+    onSelect: (() -> Unit)? = null
 ) {
-    // A bolha acima do polegar some quando a coluna de valor está
-    // ativa; o flag desce para o SlimSlider junto.
-    val showBubble = !showValueColumn
-    val latestEnabled by rememberUpdatedState(enabled)
+    val latestOnSelect by rememberUpdatedState(onSelect)
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         if (caption != null) {
-            Text(
-                text = caption,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LumeSpacing.sm)
-        ) {
-            if (onReset != null) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .alpha(if (enabled) 1f else 0.4f)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                        .clickable(enabled = enabled, onClick = onReset)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Refresh,
-                        contentDescription = "Zerar",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-            }
-            BoxWithConstraints(
+            Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .height(if (showBubble) 54.dp else 36.dp)
+                    .fillMaxWidth()
+                    .alpha(if (enabled) 1f else 0.4f),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                val density = LocalDensity.current
-                val widthPx = with(density) { maxWidth.toPx() }
-                val span = valueRange.endInclusive - valueRange.start
-                val fraction = if (span > 0f) {
-                    ((value - valueRange.start) / span).coerceIn(0f, 1f)
-                } else {
-                    0f
-                }
-                var bubbleWidthPx by remember { mutableIntStateOf(0) }
-                if (showBubble) {
-                    Box(
-                        modifier = Modifier
-                            .offset {
-                                val maxX = (widthPx - bubbleWidthPx).coerceAtLeast(0f)
-                                IntOffset(
-                                    (widthPx * fraction - bubbleWidthPx / 2f)
-                                        .coerceIn(0f, maxX).roundToInt(),
-                                    0
-                                )
-                            }
-                            .onGloballyPositioned { bubbleWidthPx = it.size.width }
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color.White)
-                            .padding(horizontal = 9.dp, vertical = 3.dp)
-                    ) {
-                        Text(
-                            text = formatValue(value),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = Color.Black,
-                            maxLines = 1
-                        )
-                    }
-                }
-                SlimSlider(
-                    value = value,
-                    onValueChange = onValueChange,
-                    valueRange = valueRange,
-                    onValueChangeFinished = onValueChangeFinished,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth(),
-                    enabled = enabled,
-                    onDoubleTap = onDoubleTap,
-                    fillColor = fillColor,
-                    showBubble = showBubble
-                )
-            }
-            if (showValueColumn) {
                 Text(
-                    text = formatValue(value),
+                    text = caption,
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier
-                        .width(48.dp)
-                        .alpha(if (enabled) 1f else 0.4f)
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = formatValue(value),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    textAlign = TextAlign.End
                 )
             }
-            if (onCompareChange != null) {
-                val latestOnCompareChange by rememberUpdatedState(onCompareChange)
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .alpha(if (enabled) 1f else 0.4f)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                        .pointerInput(Unit) {
-                            detectTapGestures(
-                                onPress = {
-                                    if (latestEnabled) {
-                                        latestOnCompareChange(true)
-                                        try {
-                                            awaitRelease()
-                                        } finally {
-                                            latestOnCompareChange(false)
-                                        }
-                                    }
-                                }
-                            )
-                        }
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Compare,
-                        contentDescription = "Segure para comparar",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-            }
         }
+        SlimSlider(
+            value = value,
+            onValueChange = {
+                latestOnSelect?.invoke()
+                onValueChange(it)
+            },
+            valueRange = valueRange,
+            onValueChangeFinished = onValueChangeFinished,
+            modifier = Modifier.fillMaxWidth(),
+            enabled = enabled,
+            onDoubleTap = onDoubleTap,
+            fillColor = fillColor
+        )
     }
 }
-
-/** Uma sub-ferramenta do trilho de ícones: id, rótulo e ícone. */
-internal data class IconSubOption(
-    val id: String,
-    val label: String,
-    val icon: ImageVector,
-    /**
-     * Recurso Pro no plano grátis: o item fica visível com o selo ★
-     * e o toque abre o paywall ([onLockedSelect]) em vez de selecionar.
-     */
-    val sealed: Boolean = false,
-    /**
-     * Tem Pro dentro, mas o item em si é usável no plano grátis:
-     * mostra o selo ★ e o toque seleciona normalmente — a trava
-     * mora dentro da seção (ex.: HSL: 4 canais grátis, 4 Pro).
-     * Nunca combine com [sealed]: selo que trava já é [sealed].
-     */
-    val proInside: Boolean = false
-)
 
 /**
  * Selo Pro (preview do selo, 19/11): círculo azul de 18dp com uma
@@ -548,9 +417,9 @@ internal data class IconSubOption(
  */
 @Composable
 internal fun ProSealBadge(
-    modifier: Modifier = Modifier,
     size: Dp = 18.dp,
-    contentDescription: String = "Pro"
+    modifier: Modifier = Modifier,
+    contentDescription: String? = null
 ) {
     Box(
         contentAlignment = Alignment.Center,
@@ -563,124 +432,9 @@ internal fun ProSealBadge(
         Icon(
             imageVector = SolarizeIcons.ProSparkle,
             contentDescription = contentDescription,
-            tint = MaterialTheme.colorScheme.onPrimary,
+            tint = Color.White,
             modifier = Modifier.size(size * 0.61f)
         )
-    }
-}
-
-/**
- * Trilho de sub-ferramentas com ícones (v4): ícone + rótulo, a
- * selecionada ganha a cor primária e um ponto azul embaixo. A tira
- * rola até a selecionada sozinha (atalhos da Home que caem no fim
- * do trilho, como HSL e Curva). A tag da tira é "sub_strip" e a
- * de cada item é "sub_<id>". Item com selo ([IconSubOption.sealed])
- * mostra o selo ★ e o toque abre o paywall ([onLockedSelect]) em
- * vez de selecionar — o recurso fica visível, nunca escondido.
- * Item com Pro dentro ([IconSubOption.proInside]) também mostra o
- * selo ★, mas o toque seleciona normalmente.
- */
-@Composable
-internal fun IconSubRail(
-    options: List<IconSubOption>,
-    selectedId: String,
-    onSelect: (String) -> Unit,
-    onLockedSelect: ((String) -> Unit)? = null,
-    modifier: Modifier = Modifier
-) {
-    val listState = rememberLazyListState()
-    val selectedIndex = options.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
-    BoxWithConstraints(
-        modifier = modifier.fillMaxWidth()
-    ) {
-        val density = LocalDensity.current
-        val viewportWidthPx = with(density) { maxWidth.toPx() }
-        val itemWidthPx = with(density) { 64.dp.toPx() }
-        LaunchedEffect(selectedId, viewportWidthPx) {
-            // Espera o dedo soltar antes de rolar: a rolagem
-            // automática não briga com o gesto do usuário. A
-            // selecionada para no centro, com mola — não no início.
-            snapshotFlow { listState.isScrollInProgress }.first { !it }
-            val centerOffset = -((viewportWidthPx - itemWidthPx) / 2f).roundToInt()
-            listState.animateScrollToItem(selectedIndex, scrollOffset = centerOffset)
-        }
-        LazyRow(
-            state = listState,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("sub_strip"),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            contentPadding = PaddingValues(vertical = 2.dp)
-        ) {
-            items(options, key = { it.id }) { option ->
-                val selected = option.id == selectedId
-                val tint = if (selected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .testTag("sub_${option.id}")
-                        .width(64.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable {
-                            if (option.sealed && onLockedSelect != null) {
-                                onLockedSelect(option.id)
-                            } else {
-                                onSelect(option.id)
-                            }
-                        }
-                        // Topo com 10dp (não 6dp): o selo de 14dp sai 9dp
-                        // para cima do ícone e o clip da coluna cortaria
-                        // 3dp dele com o padding antigo.
-                        .padding(top = 10.dp, bottom = 6.dp)
-                ) {
-                    Box(contentAlignment = Alignment.TopEnd) {
-                        Icon(
-                            imageVector = option.icon,
-                            contentDescription = null,
-                            tint = tint,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        if (option.sealed || option.proInside) {
-                            // Selo de 14dp no cantinho (offset 9/-9): com
-                            // 18dp e offset 6/-6 ele cobria o quadrante
-                            // superior direito do ícone — no HSL o ponto
-                            // e o arco do anel sumiam e o ícone lia como
-                            // cortado. Aqui ele só toca o canto.
-                            ProSealBadge(
-                                size = 14.dp,
-                                modifier = Modifier.offset(x = 9.dp, y = (-9).dp)
-                            )
-                        }
-                    }
-                    Text(
-                        text = option.label,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                        ),
-                        color = tint,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Box(
-                        modifier = Modifier
-                            .padding(top = 3.dp)
-                            .size(4.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (selected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    Color.Transparent
-                                }
-                            )
-                    )
-                }
-            }
-        }
     }
 }
 
