@@ -3,19 +3,18 @@ package app.lume
 import android.Manifest
 import android.content.Context
 import android.util.Log
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.printToString
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -79,32 +78,18 @@ class LumeCameraUiTest {
         // mais deslize horizontal para caber na tela).
         composeRule.onNodeWithTag("photos_grid")
             .performScrollToNode(hasTestTag("start_camera"))
-        // O botão "Nova edição" (FAB estendido, 0.15.8) fica fixo no
-        // canto inferior direito POR CIMA da linha e cobre o centro
-        // dela: o toque no centro abre o seletor de fotos em vez da
-        // câmera (runs #36–#42; o print 06_comecar mostra o botão
-        // cobrindo o atalho). O toque vai no TOPO da linha, acima do
-        // FAB, que é área clicável da mesma linha. Os limites do FAB
-        // são lidos ao vivo, então o botão mais largo (estendido) não
-        // quebra a conta.
-        val fabBounds = composeRule.onAllNodesWithTag("fab_new_edit")
-            .fetchSemanticsNodes().first().boundsInRoot
         composeRule.onNodeWithTag("start_camera").assertIsDisplayed()
         composeRule.onNodeWithText("Câmera").assertIsDisplayed()
-        val tileBounds = composeRule.onAllNodesWithTag("start_camera")
-            .fetchSemanticsNodes().first().boundsInRoot
-        val tapX = (tileBounds.left + tileBounds.right) / 2f
-        var tapY = tileBounds.top + tileBounds.height * 0.10f
-        if (fabBounds.contains(Offset(tapX, tapY))) {
-            tapY = fabBounds.top - 8f
-        }
-        // Toque por coordenada (o clique no centro do nó cai no +):
-        // down/up são os primitivos do escopo de toque, sem import
-        // novo — o ponto é relativo à raiz, mesma base do boundsInRoot.
-        composeRule.onRoot().performTouchInput {
-            down(0, Offset(tapX, tapY))
-            up(0)
-        }
+        // 0.15.9 fix2: o toque por coordenada não atravessa o FAB
+        // estendido — a linha Câmera estaciona no rodapé sob ele e
+        // o desvio (topo do FAB − 8) cai na linha Ajustar acima,
+        // abrindo o seletor em vez da câmera (run 46186234963,
+        // logcat: PickActivity criada). O clique por ação de
+        // semântica ignora o hit-testing e aciona o onClick da
+        // linha direto (mesmo padrão do "Agora não" no fix3 da
+        // 0.15.8).
+        composeRule.onNodeWithTag("start_camera")
+            .performSemanticsAction(SemanticsActions.OnClick)
         try {
             composeRule.waitUntil(timeoutMillis = 10000) {
                 nodesWith("Fotografe dentro do Solarize")

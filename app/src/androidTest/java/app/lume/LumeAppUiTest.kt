@@ -3,6 +3,7 @@ package app.lume
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -136,9 +137,21 @@ class LumeAppUiTest {
         // Planos em linhas de largura total (0.15.9): Anual em cima,
         // Mensal embaixo, com UM SÓ selo "preços em definição" na
         // tela (o do cartão e o do rodapé morreram).
-        composeRule.onNodeWithTag("paywall_plan_monthly").assertIsDisplayed()
+        // 0.15.9 fix2: o Mensal nasce abaixo da dobra (herói 190dp +
+        // título + 4 fileiras + Anual acima) — o Anual é afirmado
+        // primeiro (visível sem rolar) e a lista rola até o Mensal
+        // antes de afirmá-lo (mesmo padrão do fix2 da 0.15.8). O
+        // selo vive no fim da lista e o texto dele é "preços em
+        // definição" (plural — o singular do teste era da 0.15.8 e
+        // falharia em seguida), então a lista rola até ele antes
+        // de contar.
         composeRule.onNodeWithTag("paywall_plan_yearly").assertIsDisplayed()
-        composeRule.onAllNodesWithText("preço em definição").assertCountEquals(1)
+        composeRule.onNodeWithTag("paywall_list")
+            .performScrollToNode(hasTestTag("paywall_plan_monthly"))
+        composeRule.onNodeWithTag("paywall_plan_monthly").assertIsDisplayed()
+        composeRule.onNodeWithTag("paywall_list")
+            .performScrollToNode(hasText("preços em definição"))
+        composeRule.onAllNodesWithText("preços em definição").assertCountEquals(1)
         // Herói com foto real + subtítulo de 1 linha.
         composeRule.onNodeWithText(
             "As ferramentas de quem edita todo dia — sem tirar nada " +
