@@ -2,6 +2,7 @@ package app.lume
 
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -9,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -35,8 +37,14 @@ class LumeAppUiTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<MainActivity>()
 
-    private fun nodesWith(text: String) =
+    // Sem hierarquia ainda (Activity não subiu), o fetch lança —
+    // sem o try, o waitUntil morre na primeira avaliação em vez
+    // de esperar a Activity.
+    private fun nodesWith(text: String) = try {
         composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    } catch (_: IllegalStateException) {
+        false
+    }
 
     /** Rola a lista indicada até o texto existir. */
     private fun awaitText(text: String, listTag: String, maxSwipes: Int = 8) {
@@ -137,8 +145,10 @@ class LumeAppUiTest {
         // Tabela completa e "Simular Pro" recolhidos por padrão: as
         // linhas da tabela e o cartão de testes não são compostos
         // até abrir os expansíveis. O botão de expandir também pode
-        // nascer abaixo da dobra: rola até ele antes de afirmar.
-        awaitText("Ver todos os recursos", "paywall_list")
+        // nascer abaixo da dobra: rola até ele antes de afirmar
+        // (o deslize em loop não chegou lá na run 46159553473).
+        composeRule.onNodeWithTag("paywall_list")
+            .performScrollToNode(hasText("Ver todos os recursos"))
         composeRule.onNodeWithText("Ver todos os recursos").assertExists()
         composeRule.onNodeWithText("Máscaras").assertDoesNotExist()
         composeRule.onNodeWithText("Simular Pro (só testes)").assertDoesNotExist()

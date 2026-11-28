@@ -54,7 +54,18 @@ class LumeHomeV5UiTest {
         // fileira na 0.15.8 — o trabalho dele passou a ser só do FAB).
         composeRule.onNodeWithText("Aplicar preset").assertIsDisplayed()
         // FAB estendido da 0.15.8: laranja, com o texto "Nova edição".
-        composeRule.onNodeWithText("Nova edição").assertIsDisplayed()
+        // O nó de texto demora a ficar visível no emulador (run
+        // 46159553473: "not displayed" aos 0,379s, com o FAB visível
+        // no print da mesma run) — espera até ele estar exibido em
+        // vez de afirmar de primeira.
+        composeRule.waitUntil(timeoutMillis = 8000) {
+            try {
+                composeRule.onNodeWithText("Nova edição").assertIsDisplayed()
+                true
+            } catch (_: AssertionError) {
+                false
+            }
+        }
         // A fileira rola na horizontal e a largura visível muda por
         // aparelho: só o 1º atalho tem a visibilidade garantida. Os
         // demais são trazidos para a tela com a rolagem da própria
