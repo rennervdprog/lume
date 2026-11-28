@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -78,6 +79,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -151,7 +153,10 @@ enum class EditorTool {
     CROP, FILTER, ADJUST, TEXT, BLEND, HISTORY
 }
 
-/** Trilho de ferramentas: ícone + rótulo, uma ferramenta por vez.
+/** Trilho de ferramentas (0.15.8): barra de 64dp com fundo
+ * surfaceContainerLow e divisor no topo; o selecionado ganha
+ * pílula cheia primaryContainer com ícone e rótulo em
+ * onPrimaryContainer (padrão M3).
  * Deslizar o dedo sobre o trilho troca de ferramenta sem soltar,
  * com o destaque seguindo o dedo ([onDragSelect]); o toque simples
  * continua selecionando ([onSelect]). */
@@ -171,74 +176,81 @@ internal fun EditorToolRail(
         Triple(EditorTool.HISTORY, "Histórico", SolarizeIcons.History)
     )
     val latestOnDragSelect by rememberUpdatedState(onDragSelect)
-    Row(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = LumeSpacing.xs, vertical = LumeSpacing.xxs)
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    val slopChange = awaitTouchSlopOrCancellation(down.id) { _, _ -> }
-                    if (slopChange == null) return@awaitEachGesture
-                    val dx = slopChange.position.x - down.position.x
-                    val dy = slopChange.position.y - down.position.y
-                    if (abs(dx) <= abs(dy)) return@awaitEachGesture
-                    var lastIndex = ((down.position.x / size.width) * tools.size)
-                        .toInt().coerceIn(0, tools.size - 1)
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull() ?: break
-                        if (!change.pressed) break
-                        val index = ((change.position.x / size.width) * tools.size)
-                            .toInt().coerceIn(0, tools.size - 1)
-                        if (index != lastIndex) {
-                            lastIndex = index
-                            latestOnDragSelect?.invoke(tools[index].first)
-                        }
-                        change.consume()
-                    }
-                }
-            },
-        horizontalArrangement = Arrangement.SpaceEvenly
+            .height(64.dp)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .testTag("editor_tool_rail")
     ) {
-        tools.forEach { (tool, label, icon) ->
-            val isSelected = tool == selected
-            val tint = if (isSelected) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            }
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .clip(MaterialTheme.shapes.small)
-                    .clickable { onSelect(tool) }
-                    .padding(horizontal = LumeSpacing.xs, vertical = LumeSpacing.xs)
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    tint = tint
-                )
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = tint,
-                    textAlign = TextAlign.Center
-                )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = LumeSpacing.xs)
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val slopChange = awaitTouchSlopOrCancellation(down.id) { _, _ -> }
+                        if (slopChange == null) return@awaitEachGesture
+                        val dx = slopChange.position.x - down.position.x
+                        val dy = slopChange.position.y - down.position.y
+                        if (abs(dx) <= abs(dy)) return@awaitEachGesture
+                        var lastIndex = ((down.position.x / size.width) * tools.size)
+                            .toInt().coerceIn(0, tools.size - 1)
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull() ?: break
+                            if (!change.pressed) break
+                            val index = ((change.position.x / size.width) * tools.size)
+                                .toInt().coerceIn(0, tools.size - 1)
+                            if (index != lastIndex) {
+                                lastIndex = index
+                                latestOnDragSelect?.invoke(tools[index].first)
+                            }
+                            change.consume()
+                        }
+                    }
+                },
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            tools.forEach { (tool, label, icon) ->
+                val isSelected = tool == selected
+                val tint = if (isSelected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
                 Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .padding(top = 3.dp)
-                        .size(4.dp)
-                        .clip(CircleShape)
+                        .clip(RoundedCornerShape(20.dp))
                         .background(
                             if (isSelected) {
-                                MaterialTheme.colorScheme.primary
+                                MaterialTheme.colorScheme.primaryContainer
                             } else {
                                 Color.Transparent
                             }
                         )
-                )
+                        .clickable { onSelect(tool) }
+                        .padding(horizontal = LumeSpacing.xs, vertical = LumeSpacing.xxs)
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = label,
+                            tint = tint
+                        )
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = tint,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
             }
         }
     }

@@ -50,7 +50,11 @@ class LumeHomeV5UiTest {
             nodesWith("Começar")
         }
         composeRule.onNodeWithText("Começar").assertIsDisplayed()
-        composeRule.onNodeWithText("Abrir foto").assertIsDisplayed()
+        // O 1º atalho agora é "Aplicar preset" ("Abrir foto" saiu da
+        // fileira na 0.15.8 — o trabalho dele passou a ser só do FAB).
+        composeRule.onNodeWithText("Aplicar preset").assertIsDisplayed()
+        // FAB estendido da 0.15.8: laranja, com o texto "Nova edição".
+        composeRule.onNodeWithText("Nova edição").assertIsDisplayed()
         // A fileira rola na horizontal e a largura visível muda por
         // aparelho: só o 1º atalho tem a visibilidade garantida. Os
         // demais são trazidos para a tela com a rolagem da própria

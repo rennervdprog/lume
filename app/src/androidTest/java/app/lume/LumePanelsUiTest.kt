@@ -32,6 +32,9 @@ import app.lume.ui.editor.AdjustPanel
 import app.lume.ui.editor.BlendPanel
 import app.lume.ui.editor.CropPanel
 import app.lume.ui.editor.CropTab
+import app.lume.ui.editor.EditorTool
+import app.lume.ui.editor.EditorToolRail
+import app.lume.ui.editor.EditorTopBar
 import app.lume.ui.editor.FilterPanel
 import app.lume.ui.editor.HistoryPanel
 import app.lume.ui.editor.TextPanel
@@ -743,5 +746,111 @@ class LumePanelsUiTest {
                 .fetchSemanticsNodes().isEmpty()
         )
         uitestShot("24_filtro_recentes")
+    }
+
+    @Test
+    fun editorTopBar_mostraTituloEConfirmar() {
+        // 0.15.8: a top bar substitui os botões flutuantes X/✓ sobre
+        // a foto. Com o painel aberto: X + título + ✓ de confirmar.
+        var confirmado = false
+        composeRule.setContent {
+            LumeTheme {
+                EditorTopBar(
+                    title = "Ajustar · Luz · Exposição",
+                    panelOpen = true,
+                    onDiscard = {},
+                    discardRequireHold = false,
+                    onConfirm = { confirmado = true },
+                    onBack = {},
+                    canUndo = false,
+                    onUndoTap = {},
+                    onUndoRepeat = {},
+                    onUndoLongHold = {},
+                    canRedo = false,
+                    onRedoTap = {},
+                    onRedoRepeat = {},
+                    onRedoLongHold = {},
+                    onExport = {},
+                    exportEnabled = false
+                )
+            }
+        }
+        composeRule.onNodeWithTag("editor_topbar").assertIsDisplayed()
+        composeRule.onNodeWithText("Ajustar · Luz · Exposição").assertIsDisplayed()
+        composeRule.onNodeWithTag("editor_topbar_close").assertIsDisplayed()
+        composeRule.onNodeWithTag("editor_topbar_confirm").assertIsDisplayed()
+        composeRule.onNodeWithTag("editor_topbar_confirm").performClick()
+        Assert.assertTrue("o ✓ deveria confirmar", confirmado)
+    }
+
+    @Test
+    fun editorTopBar_mostraVoltarEDesfazerComPainelFechado() {
+        // 0.15.8: com o painel fechado a MESMA barra mostra Voltar,
+        // desfazer, refazer e Exportar — e nenhum título nem X/✓.
+        var exportado = false
+        composeRule.setContent {
+            LumeTheme {
+                EditorTopBar(
+                    title = "Ajustar · Luz · Exposição",
+                    panelOpen = false,
+                    onDiscard = {},
+                    discardRequireHold = false,
+                    onConfirm = {},
+                    onBack = {},
+                    canUndo = true,
+                    onUndoTap = {},
+                    onUndoRepeat = {},
+                    onUndoLongHold = {},
+                    canRedo = true,
+                    onRedoTap = {},
+                    onRedoRepeat = {},
+                    onRedoLongHold = {},
+                    onExport = { exportado = true },
+                    exportEnabled = true
+                )
+            }
+        }
+        composeRule.onNodeWithTag("editor_topbar").assertIsDisplayed()
+        composeRule.onNodeWithTag("editor_topbar_back").assertIsDisplayed()
+        composeRule.onNodeWithTag("editor_topbar_undo").assertIsDisplayed()
+        composeRule.onNodeWithTag("editor_topbar_redo").assertIsDisplayed()
+        composeRule.onNodeWithTag("editor_topbar_export").assertIsDisplayed()
+        composeRule.onNodeWithText("Exportar").assertIsDisplayed()
+        Assert.assertTrue(
+            "com o painel fechado não há título",
+            composeRule.onAllNodesWithText("Ajustar · Luz · Exposição")
+                .fetchSemanticsNodes().isEmpty()
+        )
+        composeRule.onNodeWithTag("editor_topbar_export").performClick()
+        Assert.assertTrue("o Exportar deveria abrir a exportação", exportado)
+    }
+
+    @Test
+    fun editorTrilho_mostraSeisFerramentasComSelecionado() {
+        // 0.15.8: o trilho virou barra de 64dp com fundo e pílula no
+        // selecionado. A cor da pílula não é afirmável por semântica —
+        // afirma-se a estrutura: barra + as 6 ferramentas.
+        var selecionada = EditorTool.ADJUST
+        composeRule.setContent {
+            LumeTheme {
+                EditorToolRail(
+                    selected = selecionada,
+                    onSelect = { selecionada = it }
+                )
+            }
+        }
+        composeRule.onNodeWithTag("editor_tool_rail").assertIsDisplayed()
+        composeRule.onNodeWithText("Cortar").assertIsDisplayed()
+        composeRule.onNodeWithText("Filtro").assertIsDisplayed()
+        composeRule.onNodeWithText("Ajustar").assertIsDisplayed()
+        composeRule.onNodeWithText("Texto").assertIsDisplayed()
+        composeRule.onNodeWithText("Mistura").assertIsDisplayed()
+        composeRule.onNodeWithText("Histórico").assertIsDisplayed()
+        composeRule.onNodeWithText("Texto").performClick()
+        Assert.assertEquals(
+            "o toque deveria selecionar a ferramenta",
+            EditorTool.TEXT,
+            selecionada
+        )
     }
 }

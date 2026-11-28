@@ -3,7 +3,6 @@ package app.lume.ui.library
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,7 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -58,13 +56,12 @@ enum class HomeTab {
 }
 
 /**
- * Dock flutuante da Home (0.15.3): substitui a NavigationBar
- * genérica. Fundo #1E2A3D (um tom acima do sol do ícone), borda
- * branca 9%, raio 26, filete gradiente laranja→teal no topo; a
- * aba selecionada ganha pílula laranja translúcida + ícone e
- * rótulo laranja. Os ícones são os vetores XML com o sol dividido
- * (tint = Unspecified, cores fixas). testTags nav_fotos /
- * nav_presets / nav_conta preservadas.
+ * Dock flutuante da Home (0.15.8): substitui a NavigationBar
+ * genérica. Fundo surfaceContainerHigh translúcido (92%, sem blur),
+ * raio 32, sem filete e sem borda; a aba selecionada ganha pílula
+ * tertiary translúcida + ícone e rótulo tertiary. Os ícones são os
+ * vetores XML com o sol dividido (tint = Unspecified, cores fixas).
+ * testTags nav_fotos / nav_presets / nav_conta preservadas.
  */
 @Composable
 private fun SolarizeDock(
@@ -72,28 +69,25 @@ private fun SolarizeDock(
     onSelect: (HomeTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val dockBg = Color(0xFF1E2A3D)
-    val selectedBg = Color(0xFFFF9A3D).copy(alpha = 0.16f)
-    val selectedColor = Color(0xFFFF9A3D)
-    val unselectedColor = Color(0xFF8A97A8)
-    Box(
+    val colorScheme = MaterialTheme.colorScheme
+    val dockBg = colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
+    val selectedBg = colorScheme.tertiary.copy(alpha = 0.16f)
+    val selectedColor = colorScheme.tertiary
+    val unselectedColor = colorScheme.onSurfaceVariant
+    Surface(
+        shape = RoundedCornerShape(32.dp),
+        color = dockBg,
+        shadowElevation = 10.dp,
         modifier = modifier
             .fillMaxWidth()
-            .height(68.dp)
+            .height(64.dp)
     ) {
-        Surface(
-            shape = RoundedCornerShape(26.dp),
-            color = dockBg,
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.09f)),
-            shadowElevation = 10.dp,
-            modifier = Modifier.fillMaxSize()
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(6.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(6.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
                 DockItem(
                     selected = selectedTab == HomeTab.PHOTOS,
                     onClick = { onSelect(HomeTab.PHOTOS) },
@@ -141,22 +135,6 @@ private fun SolarizeDock(
                 )
             }
         }
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(horizontal = 26.dp)
-                .fillMaxWidth()
-                .height(2.dp)
-                .background(
-                    brush = Brush.horizontalGradient(
-                        0.0f to Color(0xFFFF9A3D),
-                        0.45f to Color(0xFFFF5E3A),
-                        1.0f to Color(0xFF2DD4BF)
-                    ),
-                    shape = RoundedCornerShape(2.dp)
-                )
-        )
-    }
 }
 
 @Composable
@@ -186,11 +164,11 @@ private fun RowScope.DockItem(
             painter = painterResource(iconRes),
             contentDescription = contentDescription,
             tint = Color.Unspecified,
-            modifier = Modifier.size(26.dp)
+            modifier = Modifier.size(24.dp)
         )
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall.copy(
+            style = MaterialTheme.typography.labelMedium.copy(
                 fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
             ),
             color = if (selected) selectedColor else unselectedColor
@@ -276,7 +254,7 @@ fun HomeScreen(
             SolarizeDock(
                 selectedTab = selectedTab,
                 onSelect = { selectedTab = it },
-                modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp)
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
             )
         }
     ) { innerPadding ->

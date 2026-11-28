@@ -85,15 +85,17 @@ class LumeCameraUiTest {
         // na tela antes de clicar.
         val displayWidth =
             composeRule.activity.resources.displayMetrics.widthPixels.toFloat()
-        // O botão + ("Nova edição") fica fixo no canto inferior
-        // direito POR CIMA da fileira e cobre o centro do atalho
-        // Câmera (último da fileira): o toque no centro abre o
-        // seletor de fotos em vez da câmera (runs #36–#42; o print
-        // 06_comecar mostra o + cobrindo o atalho). Deslizar a
-        // fileira não resolve — ela já está no fim do curso e o
-        // atalho não anda mais para a esquerda (run #42: 10
-        // deslizes sem sair do lugar). O toque vai no TOPO do
-        // atalho, acima do +, que é área clicável do mesmo atalho.
+        // O botão "Nova edição" (FAB estendido, 0.15.8) fica fixo no
+        // canto inferior direito POR CIMA da fileira e cobre o centro
+        // do atalho Câmera (último da fileira): o toque no centro
+        // abre o seletor de fotos em vez da câmera (runs #36–#42; o
+        // print 06_comecar mostra o botão cobrindo o atalho).
+        // Deslizar a fileira não resolve — ela já está no fim do
+        // curso e o atalho não anda mais para a esquerda (run #42:
+        // 10 deslizes sem sair do lugar). O toque vai no TOPO do
+        // atalho, acima do FAB, que é área clicável do mesmo atalho.
+        // Os limites do FAB são lidos ao vivo, então o botão mais
+        // largo (estendido) não quebra a conta.
         val fabBounds = composeRule.onAllNodesWithTag("fab_new_edit")
             .fetchSemanticsNodes().first().boundsInRoot
         for (i in 0 until 10) {

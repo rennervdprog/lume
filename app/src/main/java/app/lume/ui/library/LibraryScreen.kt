@@ -37,7 +37,9 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -51,8 +53,9 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -101,6 +104,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.lume.R
@@ -133,67 +137,77 @@ private const val BANNER_PRESET_ID = "builtin-pele-dourada"
 
 /**
  * Barra do topo das abas Fotos e Presets: a marca "Solarize." à
- * esquerda e a pílula do Pro à direita. A conta vive na navegação
+ * esquerda e a pílula do Pro à direita. Translúcida (surface 82%,
+ * sem blur): o conteúdo rola por baixo. O divisor no rodapé só
+ * aparece quando o conteúdo rolou. A conta vive na navegação
  * inferior (aba Conta), não mais aqui.
  */
 @Composable
 private fun HomeTopBar(
     onOpenPaywall: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showDivider: Boolean = false
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(52.dp)
-            .background(MaterialTheme.colorScheme.surface)
-            .padding(start = 16.dp, end = 13.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+    Column(modifier = modifier.fillMaxWidth()) {
         Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.testTag("home_wordmark")
-        ) {
-            Text(
-                text = "Solarize",
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.ExtraBold
-                ),
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = ".",
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.ExtraBold
-                ),
-                color = MaterialTheme.colorScheme.primary
-            )
-        }
-        Surface(
-            onClick = onOpenPaywall,
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.primary,
             modifier = Modifier
-                .height(32.dp)
-                .semantics { contentDescription = "Solarize Pro" }
+                .fillMaxWidth()
+                .height(56.dp)
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.82f))
+                .padding(start = 16.dp, end = 13.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = LumeSpacing.sm),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.testTag("home_wordmark")
             ) {
-                Icon(
-                    imageVector = SolarizeIcons.ProSparkle,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(14.dp)
+                Text(
+                    text = "Solarize",
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.02).em
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "Pro",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onPrimary
+                    text = ".",
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.02).em
+                    ),
+                    color = MaterialTheme.colorScheme.primary
                 )
             }
+            Surface(
+                onClick = onOpenPaywall,
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier
+                    .height(36.dp)
+                    .semantics { contentDescription = "Solarize Pro" }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = LumeSpacing.sm),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = SolarizeIcons.ProSparkle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onTertiary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "Pro",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onTertiary
+                    )
+                }
+            }
+        }
+        if (showDivider) {
+            HorizontalDivider()
         }
     }
 }
@@ -210,7 +224,6 @@ private fun HomeTopBar(
 
 /** Atalhos de "Começar" (Home v5): só o que o Lume já faz. */
 private val startActions = listOf(
-    StartAction("Abrir foto", null, null),
     StartAction(
         "Aplicar preset",
         SamplePhotos.portrait,
@@ -312,395 +325,371 @@ fun PhotosTab(
         }
     }
 
+    // A grade rola por baixo da barra translúcida: o estado de
+    // rolagem acende o divisor da barra.
+    val gridState = rememberLazyGridState()
+    val topBarScrolled = gridState.firstVisibleItemIndex > 0 ||
+        gridState.firstVisibleItemScrollOffset > 0
+
     Box(modifier = modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            HomeTopBar(onOpenPaywall = onOpenPaywall)
-            when {
-                showEducation -> {
-                    PhotoPermissionEducation(
-                        onAllow = requestPhotoPermission,
-                        onNotNow = { permissionState.dismissEducation() },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                status == PhotoPermissionStatus.DENIED -> {
-                    PhotoPermissionDenied(
-                        canReask = permissionState.canReask,
-                        onAction = {
-                            if (permissionState.canReask) {
-                                requestPhotoPermission()
-                            } else {
-                                permissionState.openAppSettings()
-                            }
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                status == PhotoPermissionStatus.NOT_ASKED -> {
-                    // Explicação dispensada com "Agora não": o sistema
-                    // ainda mostraria a janela (nunca pedida), então o
-                    // botão pede de novo em vez de ir às Configurações.
-                    PhotoPermissionDenied(
-                        canReask = true,
-                        onAction = requestPhotoPermission,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                else -> {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(3),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                        contentPadding = PaddingValues(2.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("photos_grid")
-                    ) {
+        when {
+            showEducation -> {
+                PhotoPermissionEducation(
+                    onAllow = requestPhotoPermission,
+                    onNotNow = { permissionState.dismissEducation() },
+                    modifier = Modifier.padding(top = 56.dp)
+                )
+            }
+            status == PhotoPermissionStatus.DENIED -> {
+                PhotoPermissionDenied(
+                    canReask = permissionState.canReask,
+                    onAction = {
+                        if (permissionState.canReask) {
+                            requestPhotoPermission()
+                        } else {
+                            permissionState.openAppSettings()
+                        }
+                    },
+                    modifier = Modifier.padding(top = 56.dp)
+                )
+            }
+            status == PhotoPermissionStatus.NOT_ASKED -> {
+                // Explicação dispensada com "Agora não": o sistema
+                // ainda mostraria a janela (nunca pedida), então o
+                // botão pede de novo em vez de ir às Configurações.
+                PhotoPermissionDenied(
+                    canReask = true,
+                    onAction = requestPhotoPermission,
+                    modifier = Modifier.padding(top = 56.dp)
+                )
+            }
+            else -> {
+                LazyVerticalGrid(
+                    state = gridState,
+                    columns = GridCells.Fixed(3),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    contentPadding = PaddingValues(
+                        start = 2.dp,
+                        end = 2.dp,
+                        top = 58.dp,
+                        bottom = 2.dp
+                    ),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("photos_grid")
+                ) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        PhotoSearchField(
+                            query = query,
+                            onQueryChange = { query = it },
+                            modifier = Modifier.padding(
+                                start = LumeSpacing.md,
+                                end = LumeSpacing.md,
+                                top = LumeSpacing.xs,
+                                bottom = LumeSpacing.xs
+                            )
+                        )
+                    }
+                    if (status == PhotoPermissionStatus.PARTIAL) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
-                            PhotoSearchField(
-                                query = query,
-                                onQueryChange = { query = it },
+                            PartialAccessNotice(
+                                count = photos.size,
+                                onAddMore = requestPhotoPermission,
                                 modifier = Modifier.padding(
                                     start = LumeSpacing.md,
                                     end = LumeSpacing.md,
-                                    top = LumeSpacing.xs,
                                     bottom = LumeSpacing.xs
                                 )
                             )
                         }
-                        if (status == PhotoPermissionStatus.PARTIAL) {
-                            item(span = { GridItemSpan(maxLineSpan) }) {
-                                PartialAccessNotice(
-                                    count = photos.size,
-                                    onAddMore = requestPhotoPermission,
-                                    modifier = Modifier.padding(
-                                        start = LumeSpacing.md,
-                                        end = LumeSpacing.md,
-                                        bottom = LumeSpacing.xs
-                                    )
-                                )
-                            }
-                        }
-                        if (state.drafts.isNotEmpty()) {
-                            item(span = { GridItemSpan(maxLineSpan) }) {
-                                Column(
-                                    modifier = Modifier.padding(top = LumeSpacing.sm)
+                    }
+                    if (state.drafts.isNotEmpty()) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Column(
+                                modifier = Modifier.padding(top = LumeSpacing.sm)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = LumeSpacing.md),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = LumeSpacing.md),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        SectionTitle("Continuar editando")
-                                        TextButton(
-                                            onClick = {
-                                                if (selectionMode) {
-                                                    selectionMode = false
-                                                    selectedIds = emptySet()
-                                                } else {
-                                                    selectionMode = true
-                                                }
+                                    SectionTitle("Continuar editando")
+                                    TextButton(
+                                        onClick = {
+                                            if (selectionMode) {
+                                                selectionMode = false
+                                                selectedIds = emptySet()
+                                            } else {
+                                                selectionMode = true
                                             }
-                                        ) {
-                                            Text(
-                                                if (selectionMode) {
-                                                    "Cancelar"
-                                                } else {
-                                                    "Selecionar"
-                                                }
-                                            )
                                         }
+                                    ) {
+                                        Text(
+                                            if (selectionMode) {
+                                                "Cancelar"
+                                            } else {
+                                                "Selecionar"
+                                            }
+                                        )
                                     }
-                                    LazyRow(
-                                        contentPadding = PaddingValues(
-                                            horizontal = LumeSpacing.md
+                                }
+                                LazyRow(
+                                    contentPadding = PaddingValues(
+                                        horizontal = LumeSpacing.md
+                                    ),
+                                    horizontalArrangement = Arrangement.spacedBy(
+                                        LumeSpacing.sm
+                                    )
+                                ) {
+                                    items(
+                                        items = state.drafts,
+                                        key = { it.id }
+                                    ) { draft ->
+                                        DraftCard(
+                                            draft = draft,
+                                            selected = draft.id in selectedIds,
+                                            selectionMode = selectionMode,
+                                            onOpen = {
+                                                if (selectionMode) {
+                                                    selectedIds =
+                                                        if (draft.id in selectedIds) {
+                                                            selectedIds - draft.id
+                                                        } else {
+                                                            selectedIds + draft.id
+                                                        }
+                                                } else {
+                                                    onOpenEditor(Uri.parse(draft.photoUri))
+                                                }
+                                            },
+                                            onDelete = {
+                                                viewModel.deleteDraft(draft.id)
+                                                DraftThumbnails.delete(
+                                                    context,
+                                                    draft.photoUri
+                                                )
+                                            }
+                                        )
+                                    }
+                                }
+                                if (selectionMode && selectedIds.isNotEmpty()) {
+                                    Row(
+                                        modifier = Modifier.padding(
+                                            start = LumeSpacing.md,
+                                            end = LumeSpacing.md,
+                                            top = LumeSpacing.sm
                                         ),
                                         horizontalArrangement = Arrangement.spacedBy(
                                             LumeSpacing.sm
                                         )
                                     ) {
-                                        items(
-                                            items = state.drafts,
-                                            key = { it.id }
-                                        ) { draft ->
-                                            DraftCard(
-                                                draft = draft,
-                                                selected = draft.id in selectedIds,
-                                                selectionMode = selectionMode,
-                                                onOpen = {
-                                                    if (selectionMode) {
-                                                        selectedIds =
-                                                            if (draft.id in selectedIds) {
-                                                                selectedIds - draft.id
-                                                            } else {
-                                                                selectedIds + draft.id
-                                                            }
-                                                    } else {
-                                                        onOpenEditor(Uri.parse(draft.photoUri))
-                                                    }
-                                                },
-                                                onDelete = {
-                                                    viewModel.deleteDraft(draft.id)
-                                                    DraftThumbnails.delete(
-                                                        context,
-                                                        draft.photoUri
-                                                    )
-                                                }
+                                        TextButton(
+                                            onClick = {
+                                                selectionMode = false
+                                                selectedIds = emptySet()
+                                            }
+                                        ) {
+                                            Text("Cancelar")
+                                        }
+                                        Button(
+                                            onClick = {
+                                                viewModel.applyCopiedEdit(selectedIds)
+                                                selectionMode = false
+                                                selectedIds = emptySet()
+                                            },
+                                            enabled = state.hasCopiedEdit
+                                        ) {
+                                            Text(
+                                                "Aplicar edição copiada " +
+                                                    "(${selectedIds.size})"
                                             )
                                         }
                                     }
-                                    if (selectionMode && selectedIds.isNotEmpty()) {
-                                        Row(
+                                    if (!state.hasCopiedEdit) {
+                                        SupportingText(
+                                            text = "Copie uma edição no Editor primeiro " +
+                                                "(botão Copiar edição).",
                                             modifier = Modifier.padding(
-                                                start = LumeSpacing.md,
-                                                end = LumeSpacing.md,
-                                                top = LumeSpacing.sm
-                                            ),
-                                            horizontalArrangement = Arrangement.spacedBy(
-                                                LumeSpacing.sm
+                                                horizontal = LumeSpacing.md
                                             )
-                                        ) {
-                                            TextButton(
-                                                onClick = {
-                                                    selectionMode = false
-                                                    selectedIds = emptySet()
-                                                }
-                                            ) {
-                                                Text("Cancelar")
-                                            }
-                                            Button(
-                                                onClick = {
-                                                    viewModel.applyCopiedEdit(selectedIds)
-                                                    selectionMode = false
-                                                    selectedIds = emptySet()
-                                                },
-                                                enabled = state.hasCopiedEdit
-                                            ) {
-                                                Text(
-                                                    "Aplicar edição copiada " +
-                                                        "(${selectedIds.size})"
-                                                )
-                                            }
-                                        }
-                                        if (!state.hasCopiedEdit) {
-                                            SupportingText(
-                                                text = "Copie uma edição no Editor primeiro " +
-                                                    "(botão Copiar edição).",
-                                                modifier = Modifier.padding(
-                                                    horizontal = LumeSpacing.md
-                                                )
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        if (state.drafts.isEmpty()) {
-                            item(span = { GridItemSpan(maxLineSpan) }) {
-                                Column(
-                                    modifier = Modifier.padding(top = LumeSpacing.sm)
-                                ) {
-                                    SectionTitle(
-                                        "Suas edições",
-                                        modifier = Modifier.padding(
-                                            horizontal = LumeSpacing.md
                                         )
-                                    )
-                                    Card(
-                                        modifier = Modifier.padding(
-                                            start = LumeSpacing.md,
-                                            end = LumeSpacing.md,
-                                            top = LumeSpacing.xs
-                                        ),
-                                        colors = CardDefaults.cardColors(
-                                            containerColor = MaterialTheme.colorScheme
-                                                .surfaceContainer
-                                        ),
-                                        border = BorderStroke(
-                                            1.dp,
-                                            MaterialTheme.colorScheme.surfaceContainerHighest
-                                        ),
-                                        shape = RoundedCornerShape(20.dp)
-                                    ) {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(LumeSpacing.md),
-                                            horizontalAlignment = Alignment.CenterHorizontally
-                                        ) {
-                                            Text(
-                                                text = "Nenhuma edição em andamento",
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            Text(
-                                                text = "Escolha uma foto e comece a editar. " +
-                                                    "Suas edições aparecem aqui para você " +
-                                                    "continuar depois.",
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                textAlign = TextAlign.Center,
-                                                modifier = Modifier.padding(top = LumeSpacing.xs)
-                                            )
-                                            Button(
-                                                onClick = onPickPhoto,
-                                                modifier = Modifier.padding(top = LumeSpacing.sm)
-                                            ) {
-                                                Text("Editar foto")
-                                            }
-                                        }
                                     }
                                 }
                             }
                         }
+                    }
+                    if (state.drafts.isEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Column(
                                 modifier = Modifier.padding(top = LumeSpacing.sm)
                             ) {
                                 SectionTitle(
-                                    "Começar",
+                                    "Suas edições",
                                     modifier = Modifier.padding(
                                         horizontal = LumeSpacing.md
                                     )
                                 )
-                                LazyRow(
-                                    contentPadding = PaddingValues(
-                                        horizontal = LumeSpacing.md
-                                    ),
-                                    horizontalArrangement = Arrangement.spacedBy(
-                                        LumeSpacing.sm
-                                    ),
-                                    modifier = Modifier
-                                        .padding(top = LumeSpacing.xs)
-                                        .testTag("start_row")
-                                ) {
-                                    items(
-                                        items = startActions,
-                                        key = { it.label }
-                                    ) { action ->
-                                        StartTile(
-                                            action = action,
-                                            onPickWithTarget = onPickWithTarget,
-                                            onCameraClick = onOpenCamera
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        // Fotos de exemplo (Fase 1): as 12 amostras
-                        // embutidas — tocar abre a foto no Editor.
-                        // A URI é do próprio pacote (recurso): o
-                        // ContentResolver abre sem permissão, e o
-                        // Editor decodifica como qualquer foto.
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            Column(
-                                modifier = Modifier.padding(top = LumeSpacing.md)
-                            ) {
-                                SectionTitle(
-                                    "Fotos de exemplo",
-                                    modifier = Modifier.padding(
-                                        horizontal = LumeSpacing.md
-                                    )
-                                )
-                                Text(
-                                    text = "Para testar presets e filtros, sem foto própria.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                Card(
                                     modifier = Modifier.padding(
                                         start = LumeSpacing.md,
                                         end = LumeSpacing.md,
                                         top = LumeSpacing.xs
-                                    )
-                                )
-                                LazyRow(
-                                    contentPadding = PaddingValues(
-                                        horizontal = LumeSpacing.md
                                     ),
-                                    horizontalArrangement = Arrangement.spacedBy(
-                                        LumeSpacing.sm
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = MaterialTheme.colorScheme
+                                            .surfaceContainer
                                     ),
-                                    modifier = Modifier
-                                        .padding(top = LumeSpacing.xs)
-                                        .testTag("sample_row")
+                                    border = BorderStroke(
+                                        1.dp,
+                                        MaterialTheme.colorScheme.surfaceContainerHighest
+                                    ),
+                                    shape = RoundedCornerShape(20.dp)
                                 ) {
-                                    items(
-                                        items = SamplePhotos.all,
-                                        key = { it }
-                                    ) { resId ->
-                                        SampleTile(
-                                            resId = resId,
-                                            onClick = {
-                                                onOpenEditor(
-                                                    Uri.parse(
-                                                        "android.resource://" +
-                                                            "${context.packageName}/$resId"
-                                                    )
-                                                )
-                                            }
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(LumeSpacing.md),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(
+                                            text = "Nenhuma edição em andamento",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold
                                         )
+                                        Text(
+                                            text = "Escolha uma foto e comece a editar. " +
+                                                "Suas edições aparecem aqui para você " +
+                                                "continuar depois.",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier.padding(top = LumeSpacing.xs)
+                                        )
+                                        Button(
+                                            onClick = onPickPhoto,
+                                            modifier = Modifier.padding(top = LumeSpacing.sm)
+                                        ) {
+                                            Text("Editar foto")
+                                        }
                                     }
                                 }
                             }
                         }
-                        if (query.isBlank()) {
-                            if (groups.isEmpty()) {
-                                item(span = { GridItemSpan(maxLineSpan) }) {
-                                    Text(
-                                        text = "Nenhuma foto encontrada neste aparelho.",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(
-                                            horizontal = LumeSpacing.md,
-                                            vertical = LumeSpacing.lg
-                                        )
-                                    )
-                                }
-                            }
-                            for (group in groups) {
-                                item(span = { GridItemSpan(maxLineSpan) }) {
-                                    DateHeader(
-                                        label = group.label,
-                                        count = group.items.size
-                                    )
-                                }
+                    }
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Column(
+                            modifier = Modifier.padding(top = LumeSpacing.sm)
+                        ) {
+                            SectionTitle(
+                                "Começar",
+                                modifier = Modifier.padding(
+                                    horizontal = LumeSpacing.md
+                                )
+                            )
+                            LazyRow(
+                                contentPadding = PaddingValues(
+                                    horizontal = LumeSpacing.md
+                                ),
+                                horizontalArrangement = Arrangement.spacedBy(
+                                    LumeSpacing.sm
+                                ),
+                                modifier = Modifier
+                                    .padding(top = LumeSpacing.xs)
+                                    .testTag("start_row")
+                            ) {
                                 items(
-                                    items = group.items,
-                                    key = { it.id }
-                                ) { photo ->
-                                    DevicePhotoCell(
-                                        photo = photo,
-                                        edited = photo.uri.toString() in draftUris,
-                                        onClick = { onOpenEditor(photo.uri) }
+                                    items = startActions,
+                                    key = { it.label }
+                                ) { action ->
+                                    StartTile(
+                                        action = action,
+                                        onPickWithTarget = onPickWithTarget,
+                                        onCameraClick = onOpenCamera
                                     )
                                 }
                             }
-                        } else {
+                        }
+                    }
+                    // Fotos de exemplo (Fase 1): as 12 amostras
+                    // embutidas — tocar abre a foto no Editor.
+                    // A URI é do próprio pacote (recurso): o
+                    // ContentResolver abre sem permissão, e o
+                    // Editor decodifica como qualquer foto.
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Column(
+                            modifier = Modifier.padding(top = LumeSpacing.md)
+                        ) {
+                            SectionTitle(
+                                "Fotos de exemplo",
+                                modifier = Modifier.padding(
+                                    horizontal = LumeSpacing.md
+                                )
+                            )
+                            Text(
+                                text = "Para testar presets e filtros, sem foto própria.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(
+                                    start = LumeSpacing.md,
+                                    end = LumeSpacing.md,
+                                    top = LumeSpacing.xs
+                                )
+                            )
+                            LazyRow(
+                                contentPadding = PaddingValues(
+                                    horizontal = LumeSpacing.md
+                                ),
+                                horizontalArrangement = Arrangement.spacedBy(
+                                    LumeSpacing.sm
+                                ),
+                                modifier = Modifier
+                                    .padding(top = LumeSpacing.xs)
+                                    .testTag("sample_row")
+                            ) {
+                                items(
+                                    items = SamplePhotos.all,
+                                    key = { it }
+                                ) { resId ->
+                                    SampleTile(
+                                        resId = resId,
+                                        onClick = {
+                                            onOpenEditor(
+                                                Uri.parse(
+                                                    "android.resource://" +
+                                                        "${context.packageName}/$resId"
+                                                )
+                                            )
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (query.isBlank()) {
+                        if (groups.isEmpty()) {
                             item(span = { GridItemSpan(maxLineSpan) }) {
-                                SectionTitle(
-                                    "Suas fotos",
+                                Text(
+                                    text = "Nenhuma foto encontrada neste aparelho.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(
-                                        start = LumeSpacing.md,
-                                        top = LumeSpacing.md
+                                        horizontal = LumeSpacing.md,
+                                        vertical = LumeSpacing.lg
                                     )
                                 )
                             }
-                            if (visiblePhotos.isEmpty()) {
-                                item(span = { GridItemSpan(maxLineSpan) }) {
-                                    Text(
-                                        text = "Nenhuma foto com esse nome.",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(
-                                            horizontal = LumeSpacing.md,
-                                            vertical = LumeSpacing.lg
-                                        )
-                                    )
-                                }
+                        }
+                        for (group in groups) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                DateHeader(
+                                    label = group.label,
+                                    count = group.items.size
+                                )
                             }
                             items(
-                                items = visiblePhotos,
+                                items = group.items,
                                 key = { it.id }
                             ) { photo ->
                                 DevicePhotoCell(
@@ -710,43 +699,87 @@ fun PhotosTab(
                                 )
                             }
                         }
+                    } else {
                         item(span = { GridItemSpan(maxLineSpan) }) {
-                            Text(
-                                text = "Solarize — feito para quem vive de foto.",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 42.dp, bottom = 52.dp),
-                                textAlign = TextAlign.Center
+                            SectionTitle(
+                                "Suas fotos",
+                                modifier = Modifier.padding(
+                                    start = LumeSpacing.md,
+                                    top = LumeSpacing.md
+                                )
                             )
                         }
+                        if (visiblePhotos.isEmpty()) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                Text(
+                                    text = "Nenhuma foto com esse nome.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(
+                                        horizontal = LumeSpacing.md,
+                                        vertical = LumeSpacing.lg
+                                    )
+                                )
+                            }
+                        }
+                        items(
+                            items = visiblePhotos,
+                            key = { it.id }
+                        ) { photo ->
+                            DevicePhotoCell(
+                                photo = photo,
+                                edited = photo.uri.toString() in draftUris,
+                                onClick = { onOpenEditor(photo.uri) }
+                            )
+                        }
+                    }
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Text(
+                            text = "Solarize — feito para quem vive de foto.",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 42.dp, bottom = 88.dp),
+                            textAlign = TextAlign.Center
+                        )
                     }
                 }
             }
         }
+        HomeTopBar(
+            onOpenPaywall = onOpenPaywall,
+            showDivider = topBarScrolled,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
         // O botão + está em todos os estados da aba: ele abre o
         // seletor do sistema, que não precisa de permissão nenhuma
         // — a promessa de que negar nunca quebra o app.
-        FloatingActionButton(
+        ExtendedFloatingActionButton(
             onClick = onPickPhoto,
+            containerColor = MaterialTheme.colorScheme.tertiary,
+            contentColor = MaterialTheme.colorScheme.onTertiary,
+            icon = {
+                Icon(
+                    imageVector = Icons.Filled.Add,
+                    contentDescription = "Nova edição",
+                    modifier = Modifier.size(24.dp)
+                )
+            },
+            text = { Text("Nova edição") },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(LumeSpacing.md)
+                .height(56.dp)
                 .testTag("fab_new_edit")
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Add,
-                contentDescription = "Nova edição"
-            )
-        }
+        )
     }
 }
 
 /**
  * Um atalho de "Começar": miniatura real + nome. O toque abre o
  * seletor de fotos e o Editor já na ferramenta do atalho — ou no
- * padrão, quando o atalho é só "Abrir foto" (alvo nulo). O atalho
+ * padrão, quando o atalho não tem ferramenta (alvo nulo). O atalho
  * Câmera abre a câmera do app, não o seletor.
  */
 @Composable
@@ -1243,9 +1276,16 @@ fun PresetsTab(
         }
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
-        HomeTopBar(onOpenPaywall = onOpenPaywall)
+    // A lista rola por baixo da barra translúcida: o estado de
+    // rolagem acende o divisor da barra.
+    val presetsListState = rememberLazyListState()
+    val presetsScrolled = presetsListState.firstVisibleItemIndex > 0 ||
+        presetsListState.firstVisibleItemScrollOffset > 0
+
+    Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
+            state = presetsListState,
+            contentPadding = PaddingValues(top = 56.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("presets_list")
@@ -1380,6 +1420,11 @@ fun PresetsTab(
                 }
             }
         }
+        HomeTopBar(
+            onOpenPaywall = onOpenPaywall,
+            showDivider = presetsScrolled,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
     }
 }
 

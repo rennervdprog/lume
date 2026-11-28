@@ -1,5 +1,7 @@
 package app.lume
 
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -115,10 +117,32 @@ class LumeAppUiTest {
         composeRule.waitUntil(timeoutMillis = 8000) {
             nodesWith("Grátis de verdade. Pro para quem vive de foto.")
         }
-        // Os botões ficam abaixo da tabela: rola até eles serem compostos.
-        awaitText("Assinar o Pro", "paywall_list")
+        // Planos lado a lado (0.15.8): Mensal e Anual, com o selo
+        // "preço em definição" em cada cartão (2 ocorrências exatas;
+        // o rodapé do CTA diz "preços em definição", no plural).
+        composeRule.onNodeWithTag("paywall_plan_monthly").assertIsDisplayed()
+        composeRule.onNodeWithTag("paywall_plan_yearly").assertIsDisplayed()
+        composeRule.onAllNodesWithText("preço em definição").assertCountEquals(2)
+        // Só as 4 ferramentas reais do Pro, com ícone e descrição.
+        // A última fileira pode nascer abaixo da dobra no emulador:
+        // rola a lista até ela ser composta (as de cima vêm junto).
+        awaitText("Mistura", "paywall_list")
+        composeRule.onNodeWithText("Ajustar Pro").assertExists()
+        composeRule.onNodeWithText("Desfoque e pele").assertExists()
+        composeRule.onNodeWithText("Efeitos artísticos").assertExists()
+        composeRule.onNodeWithText("Mistura").assertExists()
+        // CTA fixo no rodapé (fora da lista) + "Continuar grátis".
+        composeRule.onNodeWithTag("paywall_cta").assertExists()
         composeRule.onNodeWithText("Assinar o Pro").assertExists()
         composeRule.onNodeWithText("Continuar grátis").assertExists()
+        // Tabela completa e "Simular Pro" recolhidos por padrão: as
+        // linhas da tabela e o cartão de testes não são compostos
+        // até abrir os expansíveis. O botão de expandir também pode
+        // nascer abaixo da dobra: rola até ele antes de afirmar.
+        awaitText("Ver todos os recursos", "paywall_list")
+        composeRule.onNodeWithText("Ver todos os recursos").assertExists()
+        composeRule.onNodeWithText("Máscaras").assertDoesNotExist()
+        composeRule.onNodeWithText("Simular Pro (só testes)").assertDoesNotExist()
         uitestShot("05_paywall")
     }
 }

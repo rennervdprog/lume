@@ -23,6 +23,11 @@ private val AccentBlue = Color(0xFF31A8FF)
 private val AccentBlueContainer = Color(0xFF0B2A45)
 private val AccentBlueOnContainer = Color(0xFFBFE3FF)
 
+// Laranja da marca (papel tertiary): FAB estendido e pílula Pro.
+// Vive só aqui; telas usam colorScheme.tertiary/onTertiary.
+private val BrandOrange = Color(0xFFFF9A3D)
+private val OnBrandOrange = Color(0xFF1A0D00)
+
 private val SurfaceDark = Color(0xFF121417)
 private val SurfaceContainerLowest = Color(0xFF0E1013)
 private val SurfaceContainerLow = Color(0xFF1A1D21)
@@ -41,6 +46,8 @@ private val LumeColorScheme = darkColorScheme(
     onPrimaryContainer = AccentBlueOnContainer,
     secondary = Color(0xFF8FB8D8),
     onSecondary = Color(0xFF0B1A26),
+    tertiary = BrandOrange,
+    onTertiary = OnBrandOrange,
     surface = SurfaceDark,
     onSurface = OnSurface,
     surfaceVariant = SurfaceContainer,

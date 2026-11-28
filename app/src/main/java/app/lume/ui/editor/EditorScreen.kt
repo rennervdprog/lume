@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -93,10 +94,12 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -113,6 +116,7 @@ import app.lume.core.RecipeJson
 import app.lume.core.TextFont
 import app.lume.core.TextOverlay
 import app.lume.core.fitScale
+import app.lume.imaging.BlendMode
 import app.lume.imaging.PresetQr
 import app.lume.imaging.ShareHelper
 import app.lume.ui.components.ShowMessageAsSnackbar
@@ -430,8 +434,8 @@ fun EditorScreen(
     var qrPreset by remember { mutableStateOf<Preset?>(null) }
     var showOriginal by rememberSaveable { mutableStateOf(false) }
     var panelVisible by rememberSaveable { mutableStateOf(true) }
-    // Foto cheia (duplo toque): esconde painel, trilho e o resto do
-    // cromo — só foto + voltar/desfazer/refazer/Exportar.
+    // Foto cheia (duplo toque): esconde painel, trilho, top bar e o
+    // resto do cromo — só a foto. O duplo toque volta.
     var fullscreen by rememberSaveable { mutableStateOf(false) }
     // Histograma sobre a foto (chip): visível por padrão; o toque
     // alterna cinza/RGB, o segurar esconde.
@@ -652,6 +656,35 @@ fun EditorScreen(
     // não fecha o painel (panelVisible continua true) — só o esconde.
     val chromeVisible = panelVisible && !fullscreen
 
+    // Título da top bar (0.15.8): ferramenta · grupo · sub, com os
+    // rótulos que já existem no trilho e nos painéis — nada de copy
+    // nova. O Filtro não expõe a aba ativa fora do FilterPanel, por
+    // isso o contexto dele é o preset aplicado; o Cortar usa a aba,
+    // só quando ela não é a própria ferramenta, para não repetir.
+    // A barra NÃO é gated por chromeVisible: ele é falso com o painel
+    // fechado, e o estado fechado da barra (Voltar/desfazer/refazer/
+    // Exportar) nunca apareceria. O portão dela é só !fullscreen —
+    // na foto cheia ela some como o painel e o trilho, e volta com o
+    // mesmo duplo toque; o conteúdo troca com panelVisible.
+    val effectiveAdjustSub =
+        if (adjustSub in ADJUST_TOOL_ORDER) adjustSub else "exposure"
+    val editorTitle = when (selectedTool) {
+        EditorTool.ADJUST -> "Ajustar · ${adjustGroupOf(effectiveAdjustSub)} · " +
+            adjustSubLabel(effectiveAdjustSub)
+        EditorTool.CROP -> when (cropTab) {
+            CropTab.CROP -> "Cortar"
+            CropTab.STRAIGHTEN -> "Cortar · Corrigir"
+            CropTab.ROTATE -> "Cortar · Girar"
+        }
+        EditorTool.FILTER -> state.appliedPresetName?.let { "Filtro · $it" }
+            ?: "Filtro"
+        EditorTool.TEXT -> "Texto · ${textFont.displayName}"
+        EditorTool.BLEND -> BlendMode.fromId(state.recipe.blendMode)?.let {
+            "Mistura · ${it.label}"
+        } ?: "Mistura"
+        EditorTool.HISTORY -> "Histórico"
+    }
+
     // Alvo do gesto na foto: a ferramenta atual do Ajustar como valor
     // (null quando não há slider — Curva, Pro travado, canal HSL Pro).
     // O loop de gestos lê via rememberUpdatedState (não reinicia o
@@ -831,6 +864,34 @@ fun EditorScreen(
                 // Editado = último render do motor; sem render ainda,
                 // mostra o original (primeiro quadro).
                 val edited = state.editedPreview ?: preview
+                // Top bar única (0.15.8) acima da foto: some na foto
+                // cheia (!fullscreen); o conteúdo troca com o painel.
+                if (!fullscreen) {
+                    EditorTopBar(
+                        title = editorTitle,
+                        panelOpen = panelVisible,
+                        onDiscard = onDiscardPanel,
+                        discardRequireHold = viewModel.hasPanelChanges(),
+                        onConfirm = onConfirmPanel,
+                        onBack = onBack,
+                        canUndo = state.canUndo,
+                        onUndoTap = { if (state.canUndo) viewModel.undo() },
+                        onUndoRepeat = { if (state.canUndo) viewModel.undo() },
+                        onUndoLongHold = {
+                            selectedTool = EditorTool.HISTORY
+                            panelVisible = true
+                        },
+                        canRedo = state.canRedo,
+                        onRedoTap = { if (state.canRedo) viewModel.redo() },
+                        onRedoRepeat = { if (state.canRedo) viewModel.redo() },
+                        onRedoLongHold = {
+                            selectedTool = EditorTool.HISTORY
+                            panelVisible = true
+                        },
+                        onExport = { showExportSheet = true },
+                        exportEnabled = !state.isExporting
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1664,93 +1725,10 @@ fun EditorScreen(
                             }
                         }
                     }
-                    // Controles flutuantes sobre a foto (v3): sem barra
-                    // de título, a foto manda. Com o cromo visível,
-                    // X/✓ nos cantos; sem ele (painel recolhido ou
-                    // foto cheia), voltar + desfazer/refazer + Exportar.
-                    // O X pede segurar 0,5s quando a ferramenta mudou
-                    // algo; o ✓ é maior (48dp) e azul.
-                    if (chromeVisible) {
-                        FloatingPhotoButton(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = "Descartar ajustes da ferramenta",
-                            onClick = {},
-                            modifier = Modifier
-                                .align(Alignment.TopStart)
-                                .padding(LumeSpacing.sm)
-                                .holdToConfirm(
-                                    requireHold = viewModel.hasPanelChanges(),
-                                    onConfirm = onDiscardPanel
-                                )
-                        )
-                        FloatingPhotoButton(
-                            imageVector = Icons.Filled.Check,
-                            contentDescription = "Confirmar e fechar a ferramenta",
-                            onClick = onConfirmPanel,
-                            size = 48.dp,
-                            backgroundColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(LumeSpacing.sm)
-                        )
-                    } else {
-                        FloatingPhotoButton(
-                            imageVector = Icons.Filled.ArrowBack,
-                            contentDescription = "Voltar",
-                            onClick = onBack,
-                            modifier = Modifier
-                                .align(Alignment.TopStart)
-                                .padding(LumeSpacing.sm)
-                        )
-                        Row(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(LumeSpacing.sm),
-                            horizontalArrangement = Arrangement.spacedBy(LumeSpacing.xs),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            FloatingPhotoButton(
-                                imageVector = Icons.Filled.Undo,
-                                contentDescription = "Desfazer",
-                                onClick = {},
-                                enabled = state.canUndo,
-                                modifier = Modifier.holdRepeatAction(
-                                    onTap = { if (state.canUndo) viewModel.undo() },
-                                    onRepeat = { if (state.canUndo) viewModel.undo() },
-                                    onLongHold = {
-                                        selectedTool = EditorTool.HISTORY
-                                        panelVisible = true
-                                    }
-                                )
-                            )
-                            FloatingPhotoButton(
-                                imageVector = Icons.Filled.Redo,
-                                contentDescription = "Refazer",
-                                onClick = {},
-                                enabled = state.canRedo,
-                                modifier = Modifier.holdRepeatAction(
-                                    onTap = { if (state.canRedo) viewModel.redo() },
-                                    onRepeat = { if (state.canRedo) viewModel.redo() },
-                                    onLongHold = {
-                                        selectedTool = EditorTool.HISTORY
-                                        panelVisible = true
-                                    }
-                                )
-                            )
-                            Button(
-                                onClick = { showExportSheet = true },
-                                enabled = !state.isExporting,
-                                contentPadding = PaddingValues(
-                                    horizontal = LumeSpacing.md,
-                                    vertical = 0.dp
-                                ),
-                                modifier = Modifier.height(40.dp)
-                            ) {
-                                Text("Exportar")
-                            }
-                        }
-                    }
+                    // A top bar única (0.15.8, acima da foto) substitui
+                    // os botões flutuantes X/✓ e Voltar/desfazer/
+                    // refazer/Exportar, que viviam aqui. O comparar
+                    // (split) e o chip de histograma/dica continuam.
                     if (selectedTool == EditorTool.CROP && chromeVisible) {
                         // Medida do corte (ou da foto cheia) no topo.
                         val crop = state.geometry.crop
@@ -2146,6 +2124,193 @@ fun EditorScreen(
                 }
             }
         )
+    }
+}
+
+/**
+ * Rótulo de uma sub-ferramenta do Ajustar (0.15.8, título da top
+ * bar): os mesmos rótulos da lista de opções do AdjustPanel
+ * (EditorPanels.kt) — nada de copy nova. O `else` espelha o
+ * fallback do painel, que mostra a Exposição quando o id é
+ * desconhecido.
+ */
+private fun adjustSubLabel(subId: String): String = when (subId) {
+    "exposure" -> "Exposição"
+    "contrast" -> "Contraste"
+    "highlights" -> "Realces"
+    "shadows" -> "Sombras"
+    "whites" -> "Brancos"
+    "blacks" -> "Pretos"
+    "temperature" -> "Temperatura"
+    "tint" -> "Matiz"
+    "vibrance" -> "Vibração"
+    "saturation" -> "Saturação"
+    "hsl" -> "HSL"
+    "curve" -> "Curva"
+    "levels" -> "Níveis"
+    "balance" -> "Balanço"
+    "rgb" -> "RGB"
+    "haze" -> "Névoa"
+    "gamma" -> "Gama"
+    "hueShift" -> "Giro de cor"
+    "clarity" -> "Claridade"
+    "vignette" -> "Vinheta"
+    "fade" -> "Desbotado"
+    "blur" -> "Desfoque"
+    "smooth" -> "Pele"
+    else -> "Exposição"
+}
+
+/**
+ * Top bar única do editor (0.15.8): 56dp, surface translúcida a 82%
+ * — SEM blur (o Compose padrão não tem backdrop blur: o RenderEffect
+ * do graphicsLayer desfoca o próprio composable, não o que está
+ * atrás, e a API é 31+). Acima da foto, some na foto cheia. Com o
+ * painel aberto: X à esquerda, título no meio, ✓ à direita. Com o
+ * painel fechado: Voltar, desfazer/refazer e Exportar. Os gestos são
+ * os mesmos dos botões flutuantes que ela substitui: o X pede
+ * segurar 0,5s quando a ferramenta mudou algo; segurar
+ * desfazer/refazer repete o passo, e segurar 1s abre o Histórico.
+ */
+@Composable
+/**
+ * Top bar única do editor (0.15.8): 56dp, translúcida, com X ·
+ * título · ✓ quando o painel está aberto e Voltar/desfazer/refazer/
+ * Exportar quando está fechado. `internal` para o teste de UI
+ * ([LumePanelsUiTest]) renderizá-la isolada — o EditorScreen
+ * inteiro exige foto + ViewModel + GL, que o teste não tem.
+ */
+internal fun EditorTopBar(
+    title: String,
+    panelOpen: Boolean,
+    onDiscard: () -> Unit,
+    discardRequireHold: Boolean,
+    onConfirm: () -> Unit,
+    onBack: () -> Unit,
+    canUndo: Boolean,
+    onUndoTap: () -> Unit,
+    onUndoRepeat: () -> Unit,
+    onUndoLongHold: () -> Unit,
+    canRedo: Boolean,
+    onRedoTap: () -> Unit,
+    onRedoRepeat: () -> Unit,
+    onRedoLongHold: () -> Unit,
+    onExport: () -> Unit,
+    exportEnabled: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.82f))
+            .padding(horizontal = 4.dp)
+            .testTag("editor_topbar"),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (panelOpen) {
+            IconButton(
+                onClick = {},
+                modifier = Modifier
+                    .size(48.dp)
+                    .holdToConfirm(
+                        requireHold = discardRequireHold,
+                        onConfirm = onDiscard
+                    )
+                    .testTag("editor_topbar_close")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = "Descartar ajustes da ferramenta"
+                )
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(
+                onClick = onConfirm,
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("editor_topbar_confirm")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = "Confirmar e fechar a ferramenta",
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+        } else {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("editor_topbar_back")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.ArrowBack,
+                    contentDescription = "Voltar"
+                )
+            }
+            IconButton(
+                onClick = {},
+                enabled = canUndo,
+                modifier = Modifier
+                    .size(48.dp)
+                    .holdRepeatAction(
+                        onTap = onUndoTap,
+                        onRepeat = onUndoRepeat,
+                        onLongHold = onUndoLongHold
+                    )
+                    .testTag("editor_topbar_undo")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Undo,
+                    contentDescription = "Desfazer",
+                    tint = MaterialTheme.colorScheme.onSurface.copy(
+                        alpha = if (canUndo) 1f else 0.4f
+                    )
+                )
+            }
+            IconButton(
+                onClick = {},
+                enabled = canRedo,
+                modifier = Modifier
+                    .size(48.dp)
+                    .holdRepeatAction(
+                        onTap = onRedoTap,
+                        onRepeat = onRedoRepeat,
+                        onLongHold = onRedoLongHold
+                    )
+                    .testTag("editor_topbar_redo")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Redo,
+                    contentDescription = "Refazer",
+                    tint = MaterialTheme.colorScheme.onSurface.copy(
+                        alpha = if (canRedo) 1f else 0.4f
+                    )
+                )
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            Button(
+                onClick = onExport,
+                enabled = exportEnabled,
+                contentPadding = PaddingValues(
+                    horizontal = LumeSpacing.md,
+                    vertical = 0.dp
+                ),
+                modifier = Modifier
+                    .height(48.dp)
+                    .testTag("editor_topbar_export")
+            ) {
+                Text("Exportar")
+            }
+        }
     }
 }
 
