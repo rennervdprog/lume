@@ -57,11 +57,15 @@ class LumeHomeV5UiTest {
         // O nó de texto dentro do ExtendedFloatingActionButton nunca
         // lê como "exibido" na semântica (runs 46159553473 e
         // 46162071367 — nem com 8s de espera), embora o FAB renderize
-        // o texto certo (print 01_fotos da mesma run). Afirma o FAB
-        // pela tag (passa no teste irmão) e a existência do texto,
-        // sem o assertIsDisplayed no nó de texto.
+        // o texto certo (print 01_fotos da mesma run). O botão
+        // estendido funde a semântica dos filhos no nó do FAB, então
+        // o texto só existe na árvore não-mesclada (run 46167216334:
+        // "the unmerged tree contains '1' node that matches").
+        // Afirma o FAB pela tag (passa no teste irmão) e a existência
+        // do texto com useUnmergedTree = true (o nome real do
+        // parâmetro; o texto do erro escreve useUnmergedNode).
         composeRule.onNodeWithTag("fab_new_edit").assertIsDisplayed()
-        composeRule.onNodeWithText("Nova edição").assertExists()
+        composeRule.onNodeWithText("Nova edição", useUnmergedTree = true).assertExists()
         // A fileira rola na horizontal e a largura visível muda por
         // aparelho: só o 1º atalho tem a visibilidade garantida. Os
         // demais são trazidos para a tela com a rolagem da própria
