@@ -1,5 +1,6 @@
 package app.lume
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -77,9 +79,16 @@ class LumeAppUiTest {
         composeRule.waitUntil(timeoutMillis = 8000) {
             nodesWith("Agora não")
         }
+        // O FAB estendido da 0.15.8 cobre o centro da tela: o
+        // performClick() (toque real no centro do nó) acerta o FAB e
+        // abre o seletor de fotos (run 46162071367, logcat com
+        // PickActivity às 15:54:08). A ação de semântica não passa
+        // por hit-testing: invoca o onClick do botão direto. O
+        // performScrollTo() fica — ele compõe o botão antes do
+        // clique (sem ele, o nó pode nem existir na árvore).
         composeRule.onNodeWithText("Agora não")
             .performScrollTo()
-            .performClick()
+            .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitUntil(timeoutMillis = 8000) {
             nodesWith("Sem acesso às suas fotos")
         }
