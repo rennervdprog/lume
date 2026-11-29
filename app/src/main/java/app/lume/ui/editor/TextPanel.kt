@@ -121,7 +121,7 @@ internal fun TextPanel(
         }
         OutlinedTextField(
             value = layer.text,
-            onValueChange = { update { it.copy(text = it) } },
+            onValueChange = { newText -> update { it.copy(text = newText) } },
             label = { Text("Texto na foto") },
             placeholder = { Text("Escreva aqui") },
             singleLine = false,

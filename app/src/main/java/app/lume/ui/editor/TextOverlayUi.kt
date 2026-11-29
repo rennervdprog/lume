@@ -17,7 +17,6 @@ import app.lume.core.TextOverlay
 import app.lume.core.fitScale
 import kotlin.math.cos
 import kotlin.math.sin
-import app.lume.core.TextOverlay
 
 /**
  * Saver por nome para [TextFont]: enum não é Bundle-saveable, e o
