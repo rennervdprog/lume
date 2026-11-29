@@ -76,30 +76,30 @@ class DraftRepositoryTest {
     fun saveAndRead_roundTrip_keepsRecipeGeometryAndText() = runBlocking {
         val dao = FakeDraftDao()
         val repository = LocalDraftRepository(dao)
-        val saved = repository.saveDraft("content://foto/1", recipe, geometry, overlay)
+        val saved = repository.saveDraft("content://foto/1", recipe, geometry, listOf(overlay))
 
         val read = repository.getDraft(saved.id)
         assertEquals(recipe, read?.recipe)
         assertEquals(geometry, read?.geometry)
-        assertEquals(overlay, read?.textOverlay)
+        assertEquals(listOf(overlay), read?.textOverlays)
     }
 
     @Test
     fun saveAgain_samePhoto_keepsIdAndUpdatesValues() = runBlocking {
         val dao = FakeDraftDao()
         val repository = LocalDraftRepository(dao)
-        val first = repository.saveDraft("content://foto/1", recipe, geometry, overlay)
+        val first = repository.saveDraft("content://foto/1", recipe, geometry, listOf(overlay))
         val second = repository.saveDraft(
             "content://foto/1",
             Recipe.IDENTITY,
             Geometry.IDENTITY,
-            TextOverlay()
+            listOf(TextOverlay())
         )
 
         assertEquals(first.id, second.id)
         assertEquals(Recipe.IDENTITY, repository.getDraft(first.id)?.recipe)
         assertEquals(Geometry.IDENTITY, repository.getDraft(first.id)?.geometry)
-        assertTrue(repository.getDraft(first.id)?.textOverlay?.isEmpty ?: false)
+        assertTrue(repository.getDraft(first.id)?.textOverlays?.all { it.isEmpty } ?: false)
     }
 
     @Test
@@ -107,14 +107,14 @@ class DraftRepositoryTest {
         // Colar uma edição copiada (LibraryViewModel): só a receita muda.
         val dao = FakeDraftDao()
         val repository = LocalDraftRepository(dao)
-        val saved = repository.saveDraft("content://foto/1", recipe, geometry, overlay)
+        val saved = repository.saveDraft("content://foto/1", recipe, geometry, listOf(overlay))
 
         repository.saveDraft("content://foto/1", Recipe.IDENTITY)
 
         val read = repository.getDraft(saved.id)
         assertEquals(Recipe.IDENTITY, read?.recipe)
         assertEquals(geometry, read?.geometry)
-        assertEquals(overlay, read?.textOverlay)
+        assertEquals(listOf(overlay), read?.textOverlays)
     }
 
     @Test
@@ -136,7 +136,7 @@ class DraftRepositoryTest {
         val read = repository.getDraft("antigo")
         assertEquals(recipe, read?.recipe)
         assertEquals(Geometry.IDENTITY, read?.geometry)
-        assertEquals(TextOverlay(), read?.textOverlay)
+        assertEquals(emptyList<TextOverlay>(), read?.textOverlays)
     }
 
     @Test
@@ -157,7 +157,7 @@ class DraftRepositoryTest {
         val read = repository.getDraft("corrompido")
         assertEquals(recipe, read?.recipe)
         assertEquals(Geometry.IDENTITY, read?.geometry)
-        assertEquals(TextOverlay(), read?.textOverlay)
+        assertEquals(emptyList<TextOverlay>(), read?.textOverlays)
     }
 
     @Test
@@ -177,5 +177,22 @@ class DraftRepositoryTest {
 
         assertNull(repository.getDraft("sem-receita"))
         assertTrue(repository.drafts.first().none { it.id == "sem-receita" })
+    }
+
+    @Test
+    fun legacySingleTextObject_opensAsOneLayer() = runBlocking {
+        val dao = FakeDraftDao()
+        dao.putRaw(
+            DraftEntity(
+                id = "legado",
+                photoUri = "content://foto/legada",
+                recipeJson = RecipeJson.encodeRecipe(recipe),
+                geometryJson = null,
+                textOverlayJson = """{"text":"Verão","font":"PLAYFAIR_DISPLAY","sizeFraction":0.12,"colorArgb":-65536,"centerX":0.3,"centerY":0.7}""",
+                updatedAtMillis = 1L
+            )
+        )
+        val repository = LocalDraftRepository(dao)
+        assertEquals(listOf(overlay), repository.getDraft("legado")?.textOverlays)
     }
 }

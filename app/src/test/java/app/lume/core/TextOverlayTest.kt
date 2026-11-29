@@ -17,7 +17,7 @@ class TextOverlayTest {
     @Test
     fun defaults_matchPreview() {
         val overlay = TextOverlay(text = "Verão")
-        assertEquals(TextFont.DANCING_SCRIPT, overlay.font)
+        assertEquals(TextFont.MANROPE, overlay.font)
         assertEquals(0.08f, overlay.sizeFraction, 0.0001f)
         assertEquals(-1, overlay.colorArgb)
         assertEquals(0.5f, overlay.centerX, 0.0001f)
@@ -49,10 +49,74 @@ class TextOverlayTest {
     }
 
     @Test
-    fun fiveFonts_distinctResources() {
+    fun elevenFonts_distinctResources() {
         val fonts = TextFont.entries
-        assertEquals(5, fonts.size)
-        assertEquals(5, fonts.map { it.fontRes }.distinct().size)
-        assertEquals(5, fonts.map { it.displayName }.distinct().size)
+        assertEquals(11, fonts.size)
+        assertEquals(11, fonts.map { it.fontRes }.distinct().size)
+        assertEquals(11, fonts.map { it.displayName }.distinct().size)
+    }
+
+    @Test
+    fun clamped_newFields() {
+        val overlay = TextOverlay(
+            sizeFraction = 5f,
+            centerX = 2f,
+            centerY = -1f,
+            letterSpacingEm = 1f,
+            rotationDegrees = 90f,
+            outlineWidthFraction = 1f,
+            shadowIntensity = 2f,
+            curveArcDegrees = -200f
+        ).clamped()
+        assertEquals(TextOverlay.MAX_SIZE_FRACTION, overlay.sizeFraction, 0.0001f)
+        assertEquals(1f, overlay.centerX, 0.0001f)
+        assertEquals(0f, overlay.centerY, 0.0001f)
+        assertEquals(TextOverlay.MAX_LETTER_SPACING_EM, overlay.letterSpacingEm, 0.0001f)
+        assertEquals(TextOverlay.MAX_ROTATION_DEGREES, overlay.rotationDegrees, 0.0001f)
+        assertEquals(TextOverlay.MAX_OUTLINE_FRACTION, overlay.outlineWidthFraction, 0.0001f)
+        assertEquals(1f, overlay.shadowIntensity, 0.0001f)
+        assertEquals(TextOverlay.MIN_CURVE_DEGREES, overlay.curveArcDegrees, 0.0001f)
+    }
+
+    @Test
+    fun styles_applyKeepsTextAndPosition() {
+        val base = TextOverlay(text = "Oi", centerX = 0.3f, centerY = 0.7f)
+        val titled = TextStylePreset.TITULO.apply(base)
+        assertEquals(TextFont.ANTON, titled.font)
+        assertEquals(0.14f, titled.sizeFraction, 0.0001f)
+        assertEquals("Oi", titled.text)
+        assertEquals(0.3f, titled.centerX, 0.0001f)
+        assertEquals(0.7f, titled.centerY, 0.0001f)
+        val outlined = TextStylePreset.CONTORNO.apply(base)
+        assertEquals(0, outlined.colorArgb)
+        assertEquals(0.06f, outlined.outlineWidthFraction, 0.0001f)
+        val stamped = TextStylePreset.CARIMBO.apply(base)
+        assertEquals(-8f, stamped.rotationDegrees, 0.0001f)
+        assertTrue(titled.matches(TextStylePreset.TITULO))
+        assertFalse(base.matches(TextStylePreset.TITULO))
+    }
+
+    @Test
+    fun curveArcGeometry_archUp() {
+        val arc = curveArcGeometry(200f, 30f)
+        assertTrue(arc != null)
+        arc!!
+        assertTrue(arc.archUp)
+        assertEquals(386.37f, arc.radiusPx, 0.05f)
+        assertEquals(13.17f, arc.sagittaPx, 0.05f)
+        assertEquals(255f, arc.startAngleDegrees, 0.0001f)
+        assertEquals(30f, arc.sweepDegrees, 0.0001f)
+    }
+
+    @Test
+    fun curveArcGeometry_archDownAndStraight() {
+        val down = curveArcGeometry(200f, -30f)
+        assertTrue(down != null)
+        down!!
+        assertFalse(down.archUp)
+        assertEquals(105f, down.startAngleDegrees, 0.0001f)
+        assertEquals(-30f, down.sweepDegrees, 0.0001f)
+        assertTrue(curveArcGeometry(200f, 0f) == null)
+        assertTrue(curveArcGeometry(0f, 30f) == null)
     }
 }

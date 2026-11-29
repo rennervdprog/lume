@@ -12,6 +12,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -84,8 +85,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -97,10 +101,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -118,7 +123,7 @@ import app.lume.core.Recipe
 import app.lume.core.RecipeJson
 import app.lume.core.TextFont
 import app.lume.core.TextOverlay
-import app.lume.core.fitScale
+import app.lume.imaging.TextOverlayDraw
 import app.lume.imaging.BlendMode
 import app.lume.imaging.PresetQr
 import app.lume.imaging.ShareHelper
@@ -408,25 +413,18 @@ fun EditorScreen(
     var pendingPresetId by remember { mutableStateOf<String?>(null) }
     var pendingFilterTab by remember { mutableStateOf<FilterTab?>(null) }
 
-    // Texto sobre a foto (Fase 1): rememberSaveable como o resto da
-    // seleção — o remember puro morre ao ir ao paywall e voltar.
-    // A fonte usa Saver por nome (enum não é Bundle-saveable).
-    var textOverlayText by rememberSaveable { mutableStateOf("") }
-    var textFont by rememberSaveable(stateSaver = textFontSaver) {
-        mutableStateOf(TextFont.DANCING_SCRIPT)
+    // Texto sobre a foto (Fase 1, camadas na 0.15.10): a lista vive
+    // em rememberSaveable como o resto da seleção — o remember puro
+    // morre ao ir ao paywall e voltar. A lista guarda JSON (saver).
+    // Sempre há pelo menos 1 camada na tela (mesmo vazia), para o
+    // painel nunca ficar sem nada para editar.
+    var textLayers by rememberSaveable(stateSaver = textLayersSaver) {
+        mutableStateOf(listOf(TextOverlay()))
     }
-    var textSizeFraction by rememberSaveable {
-        mutableFloatStateOf(TextOverlay.DEFAULT_SIZE_FRACTION)
-    }
-    var textColorArgb by rememberSaveable {
-        mutableIntStateOf(TextOverlay.DEFAULT_COLOR_ARGB)
-    }
-    var textCenterX by rememberSaveable {
-        mutableFloatStateOf(TextOverlay.DEFAULT_CENTER_X)
-    }
-    var textCenterY by rememberSaveable {
-        mutableFloatStateOf(TextOverlay.DEFAULT_CENTER_Y)
-    }
+    var selectedTextIndex by rememberSaveable { mutableIntStateOf(0) }
+    // Índice da camada arrastada (para o deslocamento elástico só
+    // valer nela); -1 = nenhuma.
+    var textOvershootIndex by remember { mutableIntStateOf(-1) }
     // Gestos na foto (0.15.6): zoom/pan transitórios, valor gigante
     // durante o arrastar, alvo do embaralhador (rolar até o sorteado).
     var zoomScale by remember { mutableFloatStateOf(1f) }
@@ -436,32 +434,34 @@ fun EditorScreen(
     var shuffleNonce by remember { mutableIntStateOf(0) }
     val textOvershoot = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
     val haptics = LocalHapticFeedback.current
-    val textOverlay = TextOverlay(
-        text = textOverlayText,
-        font = textFont,
-        sizeFraction = textSizeFraction,
-        colorArgb = textColorArgb,
-        centerX = textCenterX,
-        centerY = textCenterY
-    )
-    // Persistência do texto (0.15.7): a tela continua dona das 6 vars
+    // Edita a camada i sem tocar nas outras (o painel e os gestos
+    // usam estas duas; a lista inteira vai ao ViewModel a cada
+    // mudança, como a receita).
+    fun updateTextLayer(index: Int, transform: (TextOverlay) -> TextOverlay) {
+        textLayers = textLayers.mapIndexed { i, layer ->
+            if (i == index) transform(layer).clamped() else layer
+        }
+    }
+    fun updateSelectedText(transform: (TextOverlay) -> TextOverlay) {
+        updateTextLayer(
+            selectedTextIndex.coerceIn(0, (textLayers.size - 1).coerceAtLeast(0)),
+            transform
+        )
+    }
+    // Persistência do texto (0.15.7): a tela continua dona da lista
     // (giro de tela via rememberSaveable); o rascunho do banco é a
     // persistência de verdade (fechar o app). A ida persiste cada
     // mudança (tecla, arrasto, pinça); a volta aplica o restaurado ao
     // reabrir — e só copia quando difere, para não brigar com a
     // digitação: o eco da ida volta igual e o efeito não faz nada.
-    LaunchedEffect(textOverlay) {
-        viewModel.updateTextOverlay(textOverlay)
+    LaunchedEffect(textLayers) {
+        viewModel.updateTextOverlays(textLayers)
     }
-    LaunchedEffect(state.textOverlay) {
-        val restored = state.textOverlay
-        if (restored != textOverlay) {
-            textOverlayText = restored.text
-            textFont = restored.font
-            textSizeFraction = restored.sizeFraction
-            textColorArgb = restored.colorArgb
-            textCenterX = restored.centerX
-            textCenterY = restored.centerY
+    LaunchedEffect(state.textOverlays) {
+        val restored = state.textOverlays
+        if (restored != textLayers) {
+            textLayers = restored.ifEmpty { listOf(TextOverlay()) }
+            selectedTextIndex = 0
         }
     }
     // Tamanho da área da foto em pixels: a foto exibida (Fit) vive
@@ -583,32 +583,26 @@ fun EditorScreen(
         (photoAreaSize.height - displayedSize.height) / 2
     )
 
-    // Tamanho do texto na tela (Fase 1): medido no tamanho base e
-    // encolhido só se não couber na foto (mesma regra da
-    // exportação). Fora de qualquer `if`: o remember nunca muda de
-    // posição entre recomposições.
+    // Tamanho de cada camada de texto na tela (Fase 1, lista na
+    // 0.15.10): medido no tamanho base e encolhido só se não couber
+    // na foto (mesma regra da exportação). Fora de qualquer `if`:
+    // o remember nunca muda de posição entre recomposições.
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
-    val textBaseSizePx = textOverlay.sizeFraction * displayedSize.width
-    val textBaseFontSize = with(density) { textBaseSizePx.toInt().toSp() }
-    val textMeasuredWidthPx = remember(textOverlay.text, textOverlay.font, textBaseFontSize) {
-        if (textOverlay.text.isBlank() || textBaseSizePx <= 0f) {
-            0f
-        } else {
-            textMeasurer.measure(
-                text = AnnotatedString(textOverlay.text),
-                style = TextStyle(
-                    fontFamily = textOverlay.font.fontFamily(),
-                    fontSize = textBaseFontSize
-                )
-            ).size.width.toFloat()
+    val textLayouts = remember(textLayers, displayedSize) {
+        textLayers.map { layer ->
+            measureTextLayer(textMeasurer, density, layer, displayedSize.width)
         }
     }
-    val textScale = fitScale(
-        textMeasuredWidthPx,
-        TextOverlay.MAX_WIDTH_FRACTION * displayedSize.width
-    )
-    val textFontSize = with(density) { (textBaseSizePx * textScale).toInt().toSp() }
+    // Typefaces das camadas curvadas (o Canvas nativo precisa delas;
+    // uma por fonte, não por camada).
+    val textTypefaces: Map<TextFont, android.graphics.Typeface> =
+        remember(textLayers) {
+            textLayers.map { it.font }.distinct().associateWith { font ->
+                TextOverlayDraw.resolveTypeface(context, font)
+                    ?: android.graphics.Typeface.DEFAULT
+            }
+        }
 
     // Cromo visível = painel aberto E fora da foto cheia. A foto cheia
     // não fecha o painel (panelVisible continua true) — só o esconde.
@@ -631,7 +625,7 @@ fun EditorScreen(
             CropTab.ROTATE -> "Cortar · Girar"
         }
         EditorTool.FILTER -> "Filtro"
-        EditorTool.TEXT -> "Texto · ${textFont.displayName}"
+        EditorTool.TEXT -> "Texto"
         EditorTool.BLEND -> BlendMode.fromId(state.recipe.blendMode)?.let {
             "Mistura · ${it.label}"
         } ?: "Mistura"
@@ -682,24 +676,34 @@ fun EditorScreen(
     // (arrastar move) — o segurar-para-comparar fica desligado.
     val textToolActive = selectedTool == EditorTool.TEXT
 
-    // Retângulo do texto na foto (coordenadas da área da foto, em px):
-    // glifo + folga, mais a alça abaixo dele. O gesto na foto ignora
-    // toques aqui (o texto é dono do gesto); o resto é do gesto de
-    // valor/ferramenta. A alça só existe com a ferramenta Texto aberta.
-    val textHitBounds: Rect? =
-        if (!textOverlay.isEmpty && displayedSize != IntSize.Zero && textToolActive) {
-            val halfW = textMeasuredWidthPx / 2f + with(density) { 16.dp.toPx() }
-            val halfH = textBaseSizePx * textScale / 2f + with(density) { 16.dp.toPx() }
-            val cx = displayedOffset.x + textCenterX * displayedSize.width
-            val cy = displayedOffset.y + textCenterY * displayedSize.height
-            val handleBottom = cy + halfH + with(density) { 48.dp.toPx() }
-            Rect(cx - halfW, cy - halfH, cx + halfW, handleBottom)
+    // Retângulos das camadas de texto na foto (coordenadas da área
+    // da foto, em px): glifo + folga, mais a alça abaixo dele. O
+    // gesto na foto ignora toques aqui (o texto é dono do gesto);
+    // o resto é do gesto de valor/ferramenta. A alça só existe com
+    // a ferramenta Texto aberta. A camada de cima (última da lista)
+    // ganha o toque quando duas se sobrepõem.
+    val textHitBounds: List<Rect> =
+        if (displayedSize != IntSize.Zero && textToolActive) {
+            textLayers.mapIndexedNotNull { index, layer ->
+                val layout = textLayouts.getOrNull(index)
+                    ?: return@mapIndexedNotNull null
+                if (layer.isEmpty) return@mapIndexedNotNull null
+                val halfW = layout.widthPx / 2f + with(density) { 16.dp.toPx() }
+                val halfH = layout.heightPx / 2f + with(density) { 16.dp.toPx() }
+                val cx = displayedOffset.x + layer.centerX * displayedSize.width
+                val cy = displayedOffset.y + layer.centerY * displayedSize.height
+                val rect = Rect(
+                    cx - halfW, cy - halfH,
+                    cx + halfW, cy + halfH + with(density) { 48.dp.toPx() }
+                )
+                rotatedRectBounds(rect, cx, cy, layer.rotationDegrees)
+            }
         } else {
-            null
+            emptyList()
         }
-    val isOnText: (Offset) -> Boolean = { pos ->
-        val bounds = textHitBounds
-        bounds != null && bounds.contains(pos)
+    // Índice da camada tocada, ou -1: a de cima ganha.
+    val textHitIndex: (Offset) -> Int = { pos ->
+        textHitBounds.indexOfLast { it.contains(pos) }
     }
 
     // O gesto na foto ignora toques nestas duas pílulas (elas têm o
@@ -733,7 +737,7 @@ fun EditorScreen(
         }
     val latestHistogramChipBounds by rememberUpdatedState(histogramChipBounds)
     val latestHintPillBounds by rememberUpdatedState(hintPillBounds)
-    val latestIsOnText by rememberUpdatedState(isOnText)
+    val latestTextHitIndex by rememberUpdatedState(textHitIndex)
 
     // A moldura do Cortar só existe com o painel aberto na aba CORTAR:
     // o render suspende o corte e a moldura mostra o corte sobre a
@@ -865,7 +869,7 @@ fun EditorScreen(
                                     var activeId = down.id
                                     // Toques no texto são do texto
                                     // (arrastar/pinça) — a foto ignora.
-                                    if (latestIsOnText(downPos)) {
+                                    if (latestTextHitIndex(downPos) >= 0) {
                                         return@awaitEachGesture
                                     }
                                     val chipBounds = latestHistogramChipBounds
@@ -1350,7 +1354,7 @@ fun EditorScreen(
                             )
                         }
                     }
-                    if (!textOverlay.isEmpty && !showOriginal && displayedSize != IntSize.Zero) {
+                    if (textLayers.any { !it.isEmpty } && !showOriginal && displayedSize != IntSize.Zero) {
                         // Texto sobre a foto (Fase 1): por cima da
                         // imagem, abaixo dos botões flutuantes. No
                         // modo dividido, o texto é edição: só no
@@ -1391,11 +1395,15 @@ fun EditorScreen(
                                                     displayedOffset.x.toFloat(),
                                                     displayedOffset.y.toFloat()
                                                 )
-                                                if (!latestIsOnText(downInPhoto)) {
+                                                val hitIndex = latestTextHitIndex(downInPhoto)
+                                                if (hitIndex < 0) {
                                                     return@awaitEachGesture
                                                 }
-                                                var unclampedX = textCenterX
-                                                var unclampedY = textCenterY
+                                                selectedTextIndex = hitIndex
+                                                textOvershootIndex = hitIndex
+                                                var draggedIndex = hitIndex
+                                                var unclampedX = textLayers.getOrNull(draggedIndex)?.centerX ?: 0.5f
+                                                var unclampedY = textLayers.getOrNull(draggedIndex)?.centerY ?: 0.5f
                                                 var lastPositions =
                                                     mapOf(down.id to down.position)
                                                 val pinchTracker = PinchTracker()
@@ -1429,8 +1437,9 @@ fun EditorScreen(
                                                             .coerceIn(0f, 1f)
                                                         val cy = unclampedY
                                                             .coerceIn(0f, 1f)
-                                                        textCenterX = cx
-                                                        textCenterY = cy
+                                                        updateTextLayer(draggedIndex) {
+                                                            it.copy(centerX = cx, centerY = cy)
+                                                        }
                                                         // Limite elástico: o
                                                         // excesso vira
                                                         // deslocamento
@@ -1471,10 +1480,14 @@ fun EditorScreen(
                                                             )
                                                             // Pinça no texto
                                                             // muda o tamanho.
-                                                            textSizeFraction =
-                                                                (textSizeFraction *
-                                                                    delta.scaleFactor)
-                                                                    .coerceIn(0.03f, 0.20f)
+                                                            updateTextLayer(draggedIndex) {
+                                                                it.copy(
+                                                                    sizeFraction = (
+                                                                        it.sizeFraction *
+                                                                            delta.scaleFactor
+                                                                        ).coerceIn(0.03f, 0.20f)
+                                                                )
+                                                            }
                                                         }
                                                         lastPositions = sorted.associate {
                                                             it.id to it.position
@@ -1483,6 +1496,7 @@ fun EditorScreen(
                                                     pressed.forEach { it.consume() }
                                                 }
                                             }
+                                            textOvershootIndex = -1
                                             scope.launch {
                                                 textOvershoot.animateTo(
                                                     Offset.Zero, spring()
@@ -1491,72 +1505,203 @@ fun EditorScreen(
                                         }
                                     }
                             ) {
-                                Text(
-                                    text = textOverlay.text,
-                                    fontFamily = textOverlay.font.fontFamily(),
-                                    fontSize = textFontSize,
-                                    color = Color(textOverlay.colorArgb),
-                                    textAlign = TextAlign.Center,
-                                    style = TextStyle(
-                                        shadow = Shadow(
-                                            color = Color.Black.copy(alpha = 0.7f),
-                                            offset = Offset(0f, 2f),
-                                            blurRadius = 12f
-                                        )
-                                    ),
-                                    modifier = Modifier
-                                        .align(Alignment.Center)
-                                        .offset {
-                                            IntOffset(
-                                                (
-                                                    (textCenterX - 0.5f) *
-                                                        displayedSize.width +
-                                                        textOvershoot.value.x
-                                                    ).roundToInt(),
-                                                (
-                                                    (textCenterY - 0.5f) *
-                                                        displayedSize.height +
-                                                        textOvershoot.value.y
-                                                    ).roundToInt()
-                                            )
-                                        }
-                                )
-                                // Alça (0.15.6): círculo abaixo do texto
-                                // para arrastar; 24dp visual, 48dp de toque.
-                                if (textToolActive) {
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.Center)
-                                            .offset {
-                                                IntOffset(
-                                                    (
-                                                        (textCenterX - 0.5f) *
-                                                            displayedSize.width
-                                                        ).roundToInt(),
-                                                    (
-                                                        (textCenterY - 0.5f) *
-                                                            displayedSize.height +
-                                                            textBaseSizePx * textScale / 2f +
-                                                            with(density) { 24.dp.toPx() }
-                                                        ).roundToInt()
-                                                    )
+                                // Camadas de texto (0.15.10): cada uma
+                                // desenha no seu centro; a selecionada
+                                // leva a alça. A curva sai pelo Canvas
+                                // nativo (o Text do Compose não faz arco).
+                                for ((index, layer) in textLayers.withIndex()) {
+                                    if (layer.isEmpty) continue
+                                    val layout = textLayouts.getOrNull(index)
+                                        ?: continue
+                                    val overshoot = if (index == textOvershootIndex) {
+                                        textOvershoot.value
+                                    } else {
+                                        Offset.Zero
+                                    }
+                                    val layerOffset = IntOffset(
+                                        (
+                                            (layer.centerX - 0.5f) *
+                                                displayedSize.width + overshoot.x
+                                            ).roundToInt(),
+                                        (
+                                            (layer.centerY - 0.5f) *
+                                                displayedSize.height + overshoot.y
+                                            ).roundToInt()
+                                    )
+                                    if (layer.curveArcDegrees != 0f) {
+                                        val typeface = textTypefaces[layer.font]
+                                            ?: android.graphics.Typeface.DEFAULT
+                                        Canvas(
+                                            modifier = Modifier.fillMaxSize()
+                                        ) {
+                                            drawIntoCanvas { canvas ->
+                                                TextOverlayDraw.drawOverlayOnCanvas(
+                                                    canvas.nativeCanvas,
+                                                    layer,
+                                                    displayedSize.width,
+                                                    displayedSize.height,
+                                                    typeface
+                                                )
                                             }
-                                            .size(48.dp),
-                                        contentAlignment = Alignment.Center
+                                        }
+                                    } else {
+                                        val layerTextAlign = when (layer.align) {
+                                            app.lume.core.TextAlign.LEFT -> TextAlign.Left
+                                            app.lume.core.TextAlign.CENTER -> TextAlign.Center
+                                            app.lume.core.TextAlign.RIGHT -> TextAlign.Right
+                                        }
+                                        val shadowK = layer.shadowIntensity /
+                                            TextOverlay.DEFAULT_SHADOW_INTENSITY
+                                        val layerStyle = TextStyle(
+                                            fontFamily = layer.font.fontFamily(),
+                                            fontSize = layout.fontSize,
+                                            fontWeight = if (layer.bold) {
+                                                FontWeight.Bold
+                                            } else {
+                                                FontWeight.Normal
+                                            },
+                                            letterSpacing = layer.letterSpacingEm.em,
+                                            textAlign = layerTextAlign,
+                                            shadow = if (layer.shadowIntensity > 0f) {
+                                                Shadow(
+                                                    color = Color(layer.shadowColorArgb).copy(
+                                                        alpha = (0.7f * shadowK)
+                                                            .coerceIn(0f, 1f)
+                                                    ),
+                                                    offset = Offset(0f, 2f * shadowK),
+                                                    blurRadius = 12f * shadowK
+                                                )
+                                            } else {
+                                                null
+                                            }
+                                        )
+                                        val fillTransparent =
+                                            (layer.colorArgb ushr 24) == 0
+                                        val strokeWidth = layout.fontSizePx *
+                                            layer.outlineWidthFraction
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.Center)
+                                                .offset { layerOffset }
+                                                .graphicsLayer {
+                                                    rotationZ = layer.rotationDegrees
+                                                }
+                                                .then(
+                                                    if (layer.backgroundEnabled) {
+                                                        Modifier
+                                                            .background(
+                                                                Color(layer.backgroundColorArgb),
+                                                                CircleShape
+                                                            )
+                                                            .padding(
+                                                                horizontal = with(density) {
+                                                                    (layout.fontSizePx * 0.35f)
+                                                                        .toDp()
+                                                                },
+                                                                vertical = with(density) {
+                                                                    (layout.fontSizePx * 0.25f)
+                                                                        .toDp()
+                                                                }
+                                                            )
+                                                    } else {
+                                                        Modifier
+                                                    }
+                                                )
+                                        ) {
+                                            if (layer.outlineWidthFraction > 0f &&
+                                                fillTransparent
+                                            ) {
+                                                // Só contorno.
+                                                Text(
+                                                    text = layer.text,
+                                                    style = layerStyle.copy(
+                                                        drawStyle = Stroke(
+                                                            width = strokeWidth,
+                                                            join = StrokeJoin.Round
+                                                        )
+                                                    ),
+                                                    color = Color(layer.outlineColorArgb),
+                                                    maxLines = TextOverlay.MAX_LINES
+                                                )
+                                            } else if (layer.outlineWidthFraction > 0f) {
+                                                // Contorno atrás, preenchimento na frente.
+                                                Box {
+                                                    Text(
+                                                        text = layer.text,
+                                                        style = layerStyle.copy(
+                                                            drawStyle = Stroke(
+                                                                width = strokeWidth,
+                                                                join = StrokeJoin.Round
+                                                            ),
+                                                            shadow = null
+                                                        ),
+                                                        color = Color(layer.outlineColorArgb),
+                                                        maxLines = TextOverlay.MAX_LINES
+                                                    )
+                                                    Text(
+                                                        text = layer.text,
+                                                        style = layerStyle,
+                                                        color = Color(layer.colorArgb),
+                                                        maxLines = TextOverlay.MAX_LINES
+                                                    )
+                                                }
+                                            } else {
+                                                Text(
+                                                    text = layer.text,
+                                                    style = layerStyle,
+                                                    color = Color(layer.colorArgb),
+                                                    maxLines = TextOverlay.MAX_LINES
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                // Alça (0.15.6): círculo abaixo do texto
+                                // selecionado para arrastar; 24dp visual,
+                                // 48dp de toque.
+                                if (textToolActive) {
+                                    val selectedIndex = selectedTextIndex.coerceIn(
+                                        0, (textLayers.size - 1).coerceAtLeast(0)
+                                    )
+                                    val selectedLayer = textLayers.getOrNull(selectedIndex)
+                                    val selectedLayout = textLayouts.getOrNull(selectedIndex)
+                                    if (selectedLayer != null && selectedLayout != null &&
+                                        !selectedLayer.isEmpty
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .size(24.dp)
-                                                .clip(CircleShape)
-                                                .background(
-                                                    Color.White.copy(alpha = 0.9f)
-                                                )
-                                                .border(
-                                                    2.dp,
-                                                    MaterialTheme.colorScheme.primary,
-                                                    CircleShape
-                                                )
-                                        )
+                                                .align(Alignment.Center)
+                                                .offset {
+                                                    IntOffset(
+                                                        (
+                                                            (selectedLayer.centerX - 0.5f) *
+                                                                displayedSize.width
+                                                            ).roundToInt(),
+                                                        (
+                                                            (selectedLayer.centerY - 0.5f) *
+                                                                displayedSize.height +
+                                                                selectedLayout.heightPx / 2f +
+                                                                with(density) { 24.dp.toPx() }
+                                                            ).roundToInt()
+                                                    )
+                                                }
+                                                .size(48.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(24.dp)
+                                                    .clip(CircleShape)
+                                                    .background(
+                                                        Color.White.copy(alpha = 0.9f)
+                                                    )
+                                                    .border(
+                                                        2.dp,
+                                                        MaterialTheme.colorScheme.primary,
+                                                        CircleShape
+                                                    )
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1825,16 +1970,17 @@ fun EditorScreen(
                             onRequestPaywall = { viewModel.requestPaywall() }
                         )
                         EditorTool.TEXT -> TextPanel(
-                            overlay = textOverlay,
+                            layers = textLayers,
+                            selectedIndex = selectedTextIndex.coerceIn(
+                                0, (textLayers.size - 1).coerceAtLeast(0)
+                            ),
+                            onLayersChange = { textLayers = it },
+                            onSelectLayer = { selectedTextIndex = it },
                             paletteColors = state.paletteColors,
-                            onTextChange = { textOverlayText = it },
-                            onFontChange = { textFont = it },
-                            onSizeChange = { textSizeFraction = it },
-                            onColorChange = { textColorArgb = it },
                             onColorHoldCopy = { argb ->
                                 // Segurar a bolinha: copia o hex e deixa
-                                // a cor como cor da ferramenta Texto.
-                                textColorArgb = argb
+                                // a cor como cor da camada selecionada.
+                                updateSelectedText { it.copy(colorArgb = argb) }
                                 val clipboard = context.getSystemService(
                                     Context.CLIPBOARD_SERVICE
                                 ) as ClipboardManager
@@ -2009,7 +2155,7 @@ fun EditorScreen(
                             onReset = {
                                 val beforeRecipe = state.recipe
                                 val beforeGeometry = state.geometry
-                                val beforeText = state.textOverlay
+                                val beforeTexts = state.textOverlays
                                 val beforeName = state.appliedPresetName
                                 val beforeIntensity = state.presetIntensity
                                 val preset =
@@ -2024,7 +2170,7 @@ fun EditorScreen(
                                         viewModel.updateRecipeDraft(beforeRecipe)
                                         viewModel.commitRecipe()
                                         viewModel.updateGeometry(beforeGeometry)
-                                        viewModel.updateTextOverlay(beforeText)
+                                        viewModel.updateTextOverlays(beforeTexts)
                                         if (preset != null) {
                                             viewModel.applyPreset(preset)
                                             if (beforeIntensity != 1f) {
@@ -2080,7 +2226,7 @@ fun EditorScreen(
             onDismiss = { showExportSheet = false },
             onSave = {
                 showExportSheet = false
-                viewModel.exportPhoto(textOverlay.takeIf { !it.isEmpty })
+                viewModel.exportPhoto(textLayers.filter { !it.isEmpty })
             }
         )
     }

@@ -55,8 +55,8 @@ object PhotoExporter {
         geometry: Geometry = Geometry.IDENTITY,
         lutGrid: Bitmap? = null,
         blendBitmap: Bitmap? = null,
-        /** Texto sobre a foto (Fase 1): null ou vazio não desenha nada. */
-        textOverlay: TextOverlay? = null
+        /** Textos sobre a foto (Fase 1, lista na 0.15.10): vazia não desenha nada. */
+        textOverlays: List<TextOverlay> = emptyList()
     ): Result<Uri> = withContext(Dispatchers.IO) {
         try {
             val source = BitmapLoader.decodeFull(context, photoUri)
@@ -73,9 +73,7 @@ object PhotoExporter {
             }
             // O texto é a última camada: fica por cima de tudo, nas
             // frações da foto final — as mesmas da tela.
-            if (textOverlay != null && !textOverlay.isEmpty) {
-                TextOverlayDraw.draw(context, final, textOverlay)
-            }
+            TextOverlayDraw.drawAll(context, final, textOverlays)
             val savedUri = saveToGallery(context, final)
             final.recycle()
             if (savedUri == null) {

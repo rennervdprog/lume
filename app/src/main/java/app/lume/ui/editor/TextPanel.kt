@@ -8,12 +8,13 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -22,7 +23,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,45 +33,54 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import app.lume.core.TextAlign as CoreTextAlign
 import app.lume.core.TextFont
 import app.lume.core.TextOverlay
+import app.lume.core.TextStylePreset
+import app.lume.core.TextStylePreset.Companion.matches
 import app.lume.ui.theme.LumeSpacing
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
+private enum class TextPanelTab { STYLES, FONT, COLOR, EFFECT }
+
 /**
- * Painel Texto (compacto, 0.15.6): campo com foco automático e ✕
- * para limpar, cartões de fonte com o começo do texto do usuário
- * (o nome aparece só na selecionada; a fonte do centro aplica ao
- * rolar a fileira), tamanho (3..20% da largura da foto) e cor em
- * bolinhas de 48 dp (segurar mostra o hex, pinta ao vivo e copia
- * ao soltar dentro; soltar fora cancela). O texto aparece sobre a
- * foto e sai na exportação; arrastar pela alça na foto move o
- * texto e a pinça muda o tamanho.
+ * Painel Texto (0.15.10, Blocos 1+2+3): campo multi-linha, lista
+ * de camadas (até 5, toque para selecionar, + para adicionar) e
+ * abas Estilos | Fonte | Cor | Efeito.
+ *
+ * Estilos: 8 looks prontos de 1 toque (não mudam o texto nem a
+ * posição). Fonte: as 11 fontes em grade — a fonte SÓ muda no
+ * toque (a fileira antiga trocava sozinha ao rolar; acabou) — +
+ * negrito, tamanho, espaçamento e alinhamento. Cor: bolinhas da
+ * foto + branco + preto (segurar mostra o hex, pinta ao vivo e
+ * copia ao soltar dentro; soltar fora cancela). Efeito: contorno,
+ * fundo em pílula, sombra, girar e curva.
  */
 @Composable
 internal fun TextPanel(
-    overlay: TextOverlay,
+    layers: List<TextOverlay>,
+    selectedIndex: Int,
+    onLayersChange: (List<TextOverlay>) -> Unit,
+    onSelectLayer: (Int) -> Unit,
     paletteColors: List<Int>,
-    onTextChange: (String) -> Unit,
-    onFontChange: (TextFont) -> Unit,
-    onSizeChange: (Float) -> Unit,
-    onColorChange: (Int) -> Unit,
     onColorHoldCopy: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -79,48 +91,18 @@ internal fun TextPanel(
         keyboardController?.show()
     }
 
-    val fontListState = rememberLazyListState()
-    val selectedFontIndex = TextFont.entries.indexOf(overlay.font).coerceAtLeast(0)
-    var programmaticScroll by remember { mutableStateOf(false) }
-    LaunchedEffect(overlay.font) {
-        val visible = fontListState.layoutInfo.visibleItemsInfo
-        if (visible.none { it.index == selectedFontIndex }) {
-            programmaticScroll = true
-            try {
-                fontListState.animateScrollToItem(selectedFontIndex)
-            } finally {
-                programmaticScroll = false
-            }
-        }
-    }
-    val latestOverlay by rememberUpdatedState(overlay)
-    val latestOnFontChange by rememberUpdatedState(onFontChange)
-    LaunchedEffect(fontListState) {
-        snapshotFlow {
-            if (programmaticScroll || !fontListState.isScrollInProgress) {
-                null
-            } else {
-                val info = fontListState.layoutInfo
-                val viewportCenter = (info.viewportStartOffset + info.viewportEndOffset) / 2
-                info.visibleItemsInfo.minByOrNull { item ->
-                    abs((item.offset + item.size / 2) - viewportCenter)
-                }?.index
-            }
-        }
-            .distinctUntilChanged()
-            .collectLatest { centerIndex ->
-                if (centerIndex == null) return@collectLatest
-                val current = latestOverlay
-                val centerFont = TextFont.entries.getOrNull(centerIndex) ?: return@collectLatest
-                if (centerFont != current.font && current.text.isNotBlank()) {
-                    latestOnFontChange(centerFont)
-                }
-            }
-    }
-
+    var tab by remember { mutableStateOf(TextPanelTab.STYLES) }
     var heldColorArgb by remember { mutableStateOf<Int?>(null) }
-    val latestOnColorChange by rememberUpdatedState(onColorChange)
-    val latestOnColorHoldCopy by rememberUpdatedState(onColorHoldCopy)
+    val clampedIndex = selectedIndex.coerceIn(0, (layers.size - 1).coerceAtLeast(0))
+    val layer = layers.getOrNull(clampedIndex) ?: TextOverlay()
+
+    fun update(transform: (TextOverlay) -> TextOverlay) {
+        onLayersChange(
+            layers.mapIndexed { i, item ->
+                if (i == clampedIndex) transform(item).clamped() else item
+            }
+        )
+    }
 
     Column(
         modifier = modifier
@@ -128,16 +110,26 @@ internal fun TextPanel(
             .padding(horizontal = LumeSpacing.md),
         verticalArrangement = Arrangement.spacedBy(LumeSpacing.sm)
     ) {
+        if (layers.isEmpty()) {
+            TextButton(
+                onClick = { onLayersChange(listOf(TextOverlay())) },
+                modifier = Modifier.testTag("text_add_layer")
+            ) {
+                Text("Adicionar texto")
+            }
+            return@Column
+        }
         OutlinedTextField(
-            value = overlay.text,
-            onValueChange = onTextChange,
+            value = layer.text,
+            onValueChange = { update { it.copy(text = it) } },
             label = { Text("Texto na foto") },
             placeholder = { Text("Escreva aqui") },
-            singleLine = true,
+            singleLine = false,
+            maxLines = TextOverlay.MAX_LINES,
             trailingIcon = {
-                if (overlay.text.isNotEmpty()) {
+                if (layer.text.isNotEmpty()) {
                     IconButton(
-                        onClick = { onTextChange("") },
+                        onClick = { update { it.copy(text = "") } },
                         modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
@@ -151,40 +143,322 @@ internal fun TextPanel(
                 .fillMaxWidth()
                 .focusRequester(focusRequester)
         )
-        LazyRow(
-            state = fontListState,
-            horizontalArrangement = Arrangement.spacedBy(LumeSpacing.xs)
+        // Camadas: chip por texto, + para adicionar, Excluir tira a
+        // selecionada (nunca a última).
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(LumeSpacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
         ) {
-            items(TextFont.entries) { font ->
-                val selected = font == overlay.font
-                val previewText = overlay.text.take(12).ifBlank { "Aa" }
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                        .border(
-                            width = if (selected) 2.dp else 1.dp,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.outline
-                            },
-                            shape = RoundedCornerShape(10.dp)
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(LumeSpacing.xs),
+                modifier = Modifier.weight(1f)
+            ) {
+                itemsIndexed(layers) { index, item ->
+                    val selected = index == clampedIndex
+                    val label = item.text.take(10).ifBlank { "Texto ${index + 1}" }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .border(
+                                width = if (selected) 2.dp else 1.dp,
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outline
+                                },
+                                shape = RoundedCornerShape(10.dp)
+                            )
+                            .clickable { onSelectLayer(index) }
+                            .padding(horizontal = LumeSpacing.sm, vertical = LumeSpacing.xs)
+                            .testTag("text_layer_$index"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        .clickable { onFontChange(font) }
-                        .padding(horizontal = LumeSpacing.sm, vertical = LumeSpacing.xs)
+                    }
+                }
+                if (layers.size < TextOverlay.MAX_LAYERS) {
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .border(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.outline,
+                                    RoundedCornerShape(10.dp)
+                                )
+                                .clickable {
+                                    onLayersChange(layers + TextOverlay())
+                                    onSelectLayer(layers.size)
+                                }
+                                .padding(
+                                    horizontal = LumeSpacing.sm,
+                                    vertical = LumeSpacing.xs
+                                )
+                                .testTag("text_add_layer"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "+ Adicionar",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
+            if (layers.size > 1) {
+                TextButton(
+                    onClick = {
+                        onLayersChange(
+                            layers.filterIndexed { i, _ -> i != clampedIndex }
+                        )
+                        onSelectLayer((clampedIndex - 1).coerceAtLeast(0))
+                    },
+                    modifier = Modifier.testTag("text_delete_layer")
                 ) {
-                    Text(
-                        text = previewText,
-                        fontFamily = font.fontFamily(),
-                        fontSize = 18.sp,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (selected) {
+                    Text("Excluir")
+                }
+            }
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(LumeSpacing.xs),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            TextTab(
+                label = "Estilos",
+                selected = tab == TextPanelTab.STYLES,
+                onClick = { tab = TextPanelTab.STYLES },
+                modifier = Modifier.weight(1f)
+            )
+            TextTab(
+                label = "Fonte",
+                selected = tab == TextPanelTab.FONT,
+                onClick = { tab = TextPanelTab.FONT },
+                modifier = Modifier.weight(1f)
+            )
+            TextTab(
+                label = "Cor",
+                selected = tab == TextPanelTab.COLOR,
+                onClick = { tab = TextPanelTab.COLOR },
+                modifier = Modifier.weight(1f)
+            )
+            TextTab(
+                label = "Efeito",
+                selected = tab == TextPanelTab.EFFECT,
+                onClick = { tab = TextPanelTab.EFFECT },
+                modifier = Modifier.weight(1f)
+            )
+        }
+        when (tab) {
+            TextPanelTab.STYLES -> StylesTab(layer) { style ->
+                update { style.apply(it) }
+            }
+            TextPanelTab.FONT -> FontTab(layer, onFontChange = { font ->
+                update { it.copy(font = font) }
+            }, onBoldChange = { bold ->
+                update { it.copy(bold = bold) }
+            }, onSizeChange = { size ->
+                update { it.copy(sizeFraction = size) }
+            }, onSpacingChange = { spacing ->
+                update { it.copy(letterSpacingEm = spacing) }
+            }, onAlignChange = { align ->
+                update { it.copy(align = align) }
+            })
+            TextPanelTab.COLOR -> ColorTab(
+                layer = layer,
+                paletteColors = paletteColors,
+                heldColorArgb = heldColorArgb,
+                onHeldChange = { heldColorArgb = it },
+                onColorChange = { argb -> update { it.copy(colorArgb = argb) } },
+                onColorHoldCopy = onColorHoldCopy
+            )
+            TextPanelTab.EFFECT -> EffectTab(
+                layer = layer,
+                paletteColors = paletteColors,
+                heldColorArgb = heldColorArgb,
+                onHeldChange = { heldColorArgb = it },
+                onOutlineChange = { width, color ->
+                    update { it.copy(outlineWidthFraction = width, outlineColorArgb = color) }
+                },
+                onBackgroundChange = { enabled, color ->
+                    update {
+                        it.copy(backgroundEnabled = enabled, backgroundColorArgb = color)
+                    }
+                },
+                onShadowChange = { intensity, color ->
+                    update {
+                        it.copy(shadowIntensity = intensity, shadowColorArgb = color)
+                    }
+                },
+                onRotateChange = { degrees ->
+                    update { it.copy(rotationDegrees = degrees) }
+                },
+                onCurveChange = { degrees ->
+                    update { it.copy(curveArcDegrees = degrees) }
+                },
+                onColorHoldCopy = onColorHoldCopy
+            )
+        }
+        Text(
+            text = "Toque num texto na foto para selecionar. Arraste para mover, pinça muda o tamanho.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+/** Aba Estilos: grade 2 colunas com os 8 looks prontos. */
+@Composable
+private fun StylesTab(
+    layer: TextOverlay,
+    onStyleSelect: (TextStylePreset) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(LumeSpacing.xs)) {
+        TextStylePreset.entries.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(LumeSpacing.xs)) {
+                row.forEach { style ->
+                    val preview = style.apply(layer)
+                    val active = layer.matches(style)
+                    val previewText = layer.text.take(14).ifBlank { "Seu texto" }
+                    val fillTransparent = (preview.colorArgb ushr 24) == 0
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .border(
+                                width = if (active) 2.dp else 1.dp,
+                                color = if (active) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outline
+                                },
+                                shape = RoundedCornerShape(10.dp)
+                            )
+                            .clickable { onStyleSelect(style) }
+                            .padding(
+                                horizontal = LumeSpacing.sm,
+                                vertical = LumeSpacing.xs
+                            )
+                            .testTag("text_style_${style.name.lowercase()}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(
+                                modifier = Modifier.then(
+                                    if (preview.backgroundEnabled) {
+                                        Modifier
+                                            .background(
+                                                Color(preview.backgroundColorArgb),
+                                                CircleShape
+                                            )
+                                            .padding(
+                                                horizontal = LumeSpacing.sm,
+                                                vertical = 2.dp
+                                            )
+                                    } else {
+                                        Modifier
+                                    }
+                                ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = previewText,
+                                    fontFamily = preview.font.fontFamily(),
+                                    fontWeight = if (preview.bold) {
+                                        FontWeight.Bold
+                                    } else {
+                                        FontWeight.Normal
+                                    },
+                                    letterSpacing = preview.letterSpacingEm.em,
+                                    fontSize = 18.sp,
+                                    color = if (fillTransparent) {
+                                        Color(preview.outlineColorArgb)
+                                    } else {
+                                        Color(preview.colorArgb)
+                                    },
+                                    style = if (fillTransparent) {
+                                        TextStyle(
+                                            drawStyle = Stroke(
+                                                width = 2f,
+                                                join = StrokeJoin.Round
+                                            )
+                                        )
+                                    } else {
+                                        TextStyle.Default
+                                    },
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Text(
+                                text = style.displayName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Aba Fonte: as 11 fontes em grade, negrito, tamanho, espaçamento e alinhamento. */
+@Composable
+private fun FontTab(
+    layer: TextOverlay,
+    onFontChange: (TextFont) -> Unit,
+    onBoldChange: (Boolean) -> Unit,
+    onSizeChange: (Float) -> Unit,
+    onSpacingChange: (Float) -> Unit,
+    onAlignChange: (CoreTextAlign) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(LumeSpacing.sm)) {
+        TextFont.entries.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(LumeSpacing.xs)) {
+                row.forEach { font ->
+                    val selected = font == layer.font
+                    val previewText = layer.text.take(12).ifBlank { "Aa" }
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .border(
+                                width = if (selected) 2.dp else 1.dp,
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outline
+                                },
+                                shape = RoundedCornerShape(10.dp)
+                            )
+                            .clickable { onFontChange(font) }
+                            .padding(horizontal = LumeSpacing.sm, vertical = LumeSpacing.xs)
+                            .testTag("text_font_${font.name.lowercase()}")
+                    ) {
+                        Text(
+                            text = previewText,
+                            fontFamily = font.fontFamily(),
+                            fontSize = 18.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                         Text(
                             text = font.displayName,
                             style = MaterialTheme.typography.labelSmall,
@@ -194,11 +468,60 @@ internal fun TextPanel(
                         )
                     }
                 }
+                // Completa a fileira quando a última tem menos de 3.
+                repeat(3 - row.size) {
+                    Box(modifier = Modifier.weight(1f))
+                }
             }
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(LumeSpacing.xs),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(
+                        if (layer.bold) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHighest
+                        }
+                    )
+                    .border(
+                        1.dp,
+                        if (layer.bold) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.outline
+                        },
+                        RoundedCornerShape(10.dp)
+                    )
+                    .clickable { onBoldChange(!layer.bold) }
+                    .padding(horizontal = LumeSpacing.md, vertical = LumeSpacing.xs)
+                    .testTag("text_bold"),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "N",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                    color = if (layer.bold) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    }
+                )
+            }
+            Text(
+                text = "Negrito",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
         SlimSliderRow(
             caption = "Tamanho",
-            value = overlay.sizeFraction * 100f,
+            value = layer.sizeFraction * 100f,
             valueRange = TextOverlay.MIN_SIZE_FRACTION * 100f..
                 TextOverlay.MAX_SIZE_FRACTION * 100f,
             onValueChange = { onSizeChange((it / 100f).coerceIn(
@@ -208,6 +531,55 @@ internal fun TextPanel(
             onValueChangeFinished = {},
             formatValue = { "${it.roundToInt()}%" }
         )
+        SlimSliderRow(
+            caption = "Espaçamento",
+            value = layer.letterSpacingEm,
+            valueRange = TextOverlay.MIN_LETTER_SPACING_EM..
+                TextOverlay.MAX_LETTER_SPACING_EM,
+            onValueChange = { onSpacingChange(it) },
+            onValueChangeFinished = {},
+            formatValue = { "%.2f em".format(it) }
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(LumeSpacing.xs)) {
+            TextTab(
+                label = "Esquerda",
+                selected = layer.align == CoreTextAlign.LEFT,
+                onClick = { onAlignChange(CoreTextAlign.LEFT) },
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("text_align_left")
+            )
+            TextTab(
+                label = "Centro",
+                selected = layer.align == CoreTextAlign.CENTER,
+                onClick = { onAlignChange(CoreTextAlign.CENTER) },
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("text_align_center")
+            )
+            TextTab(
+                label = "Direita",
+                selected = layer.align == CoreTextAlign.RIGHT,
+                onClick = { onAlignChange(CoreTextAlign.RIGHT) },
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("text_align_right")
+            )
+        }
+    }
+}
+
+/** Aba Cor: a cor do texto em bolinhas (paleta da foto + branco + preto). */
+@Composable
+private fun ColorTab(
+    layer: TextOverlay,
+    paletteColors: List<Int>,
+    heldColorArgb: Int?,
+    onHeldChange: (Int?) -> Unit,
+    onColorChange: (Int) -> Unit,
+    onColorHoldCopy: (Int) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(LumeSpacing.sm)) {
         Text(
             text = "Cor — da foto",
             style = MaterialTheme.typography.labelLarge,
@@ -221,75 +593,271 @@ internal fun TextPanel(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(LumeSpacing.xs)
-        ) {
-            val colors = paletteColors + listOf(
+        ColorDots(
+            colors = paletteColors + listOf(
                 TextOverlay.DEFAULT_COLOR_ARGB,
                 0xFF000000.toInt()
+            ),
+            selectedArgb = layer.colorArgb,
+            onColorChange = onColorChange,
+            onColorHoldCopy = onColorHoldCopy,
+            onHeldChange = onHeldChange
+        )
+    }
+}
+
+/** Aba Efeito: contorno, fundo, sombra, girar e curva. */
+@Composable
+private fun EffectTab(
+    layer: TextOverlay,
+    paletteColors: List<Int>,
+    heldColorArgb: Int?,
+    onHeldChange: (Int?) -> Unit,
+    onOutlineChange: (Float, Int) -> Unit,
+    onBackgroundChange: (Boolean, Int) -> Unit,
+    onShadowChange: (Float, Int) -> Unit,
+    onRotateChange: (Float) -> Unit,
+    onCurveChange: (Float) -> Unit,
+    onColorHoldCopy: (Int) -> Unit
+) {
+    val outlineOn = layer.outlineWidthFraction > 0f
+    val shadowOn = layer.shadowIntensity > 0f
+    Column(verticalArrangement = Arrangement.spacedBy(LumeSpacing.sm)) {
+        Row(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = "Contorno",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface
             )
-            items(colors) { argb ->
-                val selected = argb == overlay.colorArgb
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (selected) Color.White else Color.Transparent
-                        )
-                        .padding(if (selected) 2.dp else 0.dp)
-                        .clip(CircleShape)
-                        .background(Color(argb))
-                        .border(
-                            width = if (selected) 3.dp else 1.dp,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.outline
-                            },
-                            shape = CircleShape
-                        )
-                        .pointerInput(argb) {
-                            val boxSize = size
-                            awaitEachGesture {
-                                awaitFirstDown(requireUnconsumed = false)
-                                val previousColor = latestOverlay.colorArgb
-                                heldColorArgb = argb
-                                latestOnColorChange(argb)
-                                var releasedInside = false
-                                var done = false
-                                while (!done) {
-                                    val event = awaitPointerEvent()
-                                    val change = event.changes.firstOrNull() ?: break
-                                    val position = change.position
-                                    if (!change.pressed) {
-                                        releasedInside = position.x in 0f..boxSize.width.toFloat() &&
-                                            position.y in 0f..boxSize.height.toFloat()
-                                        done = true
-                                    } else if (position.x < 0f || position.y < 0f ||
-                                        position.x > boxSize.width ||
-                                        position.y > boxSize.height
-                                    ) {
-                                        releasedInside = false
-                                        done = true
-                                    }
-                                    change.consume()
-                                }
-                                heldColorArgb = null
-                                if (releasedInside) {
-                                    latestOnColorHoldCopy(argb)
-                                } else {
-                                    latestOnColorChange(previousColor)
-                                }
-                            }
-                        }
-                )
+            Switch(
+                checked = outlineOn,
+                onCheckedChange = { on ->
+                    onOutlineChange(
+                        if (on && !outlineOn) 0.06f else if (on) {
+                            layer.outlineWidthFraction
+                        } else {
+                            0f
+                        },
+                        layer.outlineColorArgb
+                    )
+                }
+            )
+        }
+        if (outlineOn) {
+            SlimSliderRow(
+                caption = "Espessura",
+                value = layer.outlineWidthFraction * 100f,
+                valueRange = 0f..(TextOverlay.MAX_OUTLINE_FRACTION * 100f),
+                onValueChange = { onOutlineChange(it / 100f, layer.outlineColorArgb) },
+                onValueChangeFinished = {},
+                formatValue = { "${it.roundToInt()}%" }
+            )
+            ColorDots(
+                colors = paletteColors + listOf(
+                    TextOverlay.DEFAULT_COLOR_ARGB,
+                    0xFF000000.toInt()
+                ),
+                selectedArgb = layer.outlineColorArgb,
+                onColorChange = { onOutlineChange(layer.outlineWidthFraction, it) },
+                onColorHoldCopy = onColorHoldCopy,
+                onHeldChange = onHeldChange
+            )
+        }
+        Row(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = "Fundo em pílula",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Switch(
+                checked = layer.backgroundEnabled,
+                onCheckedChange = { on ->
+                    onBackgroundChange(on, layer.backgroundColorArgb)
+                }
+            )
+        }
+        if (layer.backgroundEnabled) {
+            ColorDots(
+                colors = listOf(
+                    TextOverlay.DEFAULT_BACKGROUND_ARGB,
+                    0xCCFFFFFF.toInt(),
+                    0xCCFF9A3D.toInt(),
+                    0xCC31A8FF.toInt(),
+                    0xFF000000.toInt()
+                ),
+                selectedArgb = layer.backgroundColorArgb,
+                onColorChange = { onBackgroundChange(true, it) },
+                onColorHoldCopy = onColorHoldCopy,
+                onHeldChange = onHeldChange
+            )
+        }
+        Row(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = "Sombra",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Switch(
+                checked = shadowOn,
+                onCheckedChange = { on ->
+                    onShadowChange(
+                        if (on && !shadowOn) {
+                            TextOverlay.DEFAULT_SHADOW_INTENSITY
+                        } else if (on) {
+                            layer.shadowIntensity
+                        } else {
+                            0f
+                        },
+                        layer.shadowColorArgb
+                    )
+                }
+            )
+        }
+        if (shadowOn) {
+            SlimSliderRow(
+                caption = "Intensidade",
+                value = layer.shadowIntensity * 100f,
+                valueRange = 0f..100f,
+                onValueChange = { onShadowChange(it / 100f, layer.shadowColorArgb) },
+                onValueChangeFinished = {},
+                formatValue = { "${it.roundToInt()}%" }
+            )
+            ColorDots(
+                colors = paletteColors + listOf(
+                    TextOverlay.DEFAULT_SHADOW_ARGB,
+                    0xFF000000.toInt()
+                ),
+                selectedArgb = layer.shadowColorArgb,
+                onColorChange = { onShadowChange(layer.shadowIntensity, it) },
+                onColorHoldCopy = onColorHoldCopy,
+                onHeldChange = onHeldChange
+            )
+        }
+        SlimSliderRow(
+            caption = "Girar",
+            value = layer.rotationDegrees,
+            valueRange = TextOverlay.MIN_ROTATION_DEGREES..
+                TextOverlay.MAX_ROTATION_DEGREES,
+            onValueChange = { onRotateChange(it) },
+            onValueChangeFinished = {},
+            formatValue = { "${it.roundToInt()}°" }
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(LumeSpacing.xs),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = { onRotateChange(0f) }) {
+                Text("Voltar a 0°")
             }
         }
-        Text(
-            text = "Arraste o texto pela alça para mover. Pinça muda o tamanho.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+        SlimSliderRow(
+            caption = "Curva",
+            value = layer.curveArcDegrees,
+            valueRange = TextOverlay.MIN_CURVE_DEGREES..
+                TextOverlay.MAX_CURVE_DEGREES,
+            onValueChange = { onCurveChange(it) },
+            onValueChangeFinished = {},
+            formatValue = { "${it.roundToInt()}°" }
         )
+        val heldHex = heldColorArgb
+        if (heldHex != null) {
+            Text(
+                text = hexString(heldHex),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/**
+ * Bolinhas de cor (0.15.6): segurar mostra o hex, pinta ao vivo e
+ * copia ao soltar dentro; soltar fora cancela (volta a cor anterior).
+ */
+@Composable
+private fun ColorDots(
+    colors: List<Int>,
+    selectedArgb: Int,
+    onColorChange: (Int) -> Unit,
+    onColorHoldCopy: (Int) -> Unit,
+    onHeldChange: (Int?) -> Unit
+) {
+    val latestOnColorChange by rememberUpdatedState(onColorChange)
+    val latestOnColorHoldCopy by rememberUpdatedState(onColorHoldCopy)
+    val latestOnHeldChange by rememberUpdatedState(onHeldChange)
+    val latestSelectedArgb by rememberUpdatedState(selectedArgb)
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(LumeSpacing.xs)
+    ) {
+        items(colors.size) { index ->
+            val argb = colors[index]
+            val selected = argb == selectedArgb
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (selected) Color.White else Color.Transparent
+                    )
+                    .padding(if (selected) 2.dp else 0.dp)
+                    .clip(CircleShape)
+                    .background(Color(argb))
+                    .border(
+                        width = if (selected) 3.dp else 1.dp,
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.outline
+                        },
+                        shape = CircleShape
+                    )
+                    .pointerInput(argb) {
+                        val boxSize = size
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            val previousColor = latestSelectedArgb
+                            latestOnHeldChange(argb)
+                            latestOnColorChange(argb)
+                            var releasedInside = false
+                            var done = false
+                            while (!done) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull() ?: break
+                                val position = change.position
+                                if (!change.pressed) {
+                                    releasedInside = position.x in 0f..boxSize.width.toFloat() &&
+                                        position.y in 0f..boxSize.height.toFloat()
+                                    done = true
+                                } else if (position.x < 0f || position.y < 0f ||
+                                    position.x > boxSize.width ||
+                                    position.y > boxSize.height
+                                ) {
+                                    releasedInside = false
+                                    done = true
+                                }
+                                change.consume()
+                            }
+                            latestOnHeldChange(null)
+                            if (releasedInside) {
+                                latestOnColorHoldCopy(argb)
+                            } else {
+                                latestOnColorChange(previousColor)
+                            }
+                        }
+                    }
+            )
+        }
     }
 }

@@ -29,6 +29,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.lume.core.BuiltInPresets
 import app.lume.core.Geometry
 import app.lume.core.Recipe
+import app.lume.core.TextFont
 import app.lume.core.TextOverlay
 import app.lume.ui.editor.AdjustPanel
 import app.lume.ui.editor.BlendPanel
@@ -642,36 +643,35 @@ class LumePanelsUiTest {
 
     @Test
     fun painelTexto_compactoMostraAaELimpaTexto() {
-        var overlay by mutableStateOf(TextOverlay(text = ""))
+        var layers by mutableStateOf(listOf(TextOverlay(text = "")))
+        var selected by mutableStateOf(0)
         composeRule.setContent {
             LumeTheme {
                 TextPanel(
-                    overlay = overlay,
-                    paletteColors = emptyList(),
-                    onTextChange = { overlay = overlay.copy(text = it) },
-                    onFontChange = {},
-                    onSizeChange = {},
-                    onColorChange = {}
+                    layers = layers,
+                    selectedIndex = selected,
+                    onLayersChange = { layers = it },
+                    onSelectLayer = { selected = it },
+                    paletteColors = emptyList()
                 )
             }
         }
-        // Sem texto, cada cartão de fonte mostra só "Aa" (5 fontes)
-        // e o nome aparece só na selecionada (Dancing Script, a
-        // padrão); sem texto não há ✕ no campo.
-        composeRule.onAllNodesWithText("Aa").assertCountEquals(5)
-        composeRule.onNodeWithText("Dancing Script").assertIsDisplayed()
-        Assert.assertTrue(
-            "nome de fonte não selecionada não deveria aparecer",
-            composeRule.onAllNodesWithText("Bebas Neue")
-                .fetchSemanticsNodes().isEmpty()
-        )
+        // Aba padrão é Estilos: 8 cartões de estilo.
+        composeRule.onAllNodesWithTag("text_style_titulo").assertCountEquals(1)
+        composeRule.onNodeWithText("Fonte").performClick()
+        composeRule.waitForIdle()
+        // Sem texto, cada célula de fonte mostra só "Aa" (11 fontes);
+        // o nome aparece em todas (grade 3 colunas); a padrão é Manrope.
+        composeRule.onAllNodesWithText("Aa").assertCountEquals(11)
+        composeRule.onNodeWithText("Manrope").assertIsDisplayed()
+        composeRule.onNodeWithText("Roboto Condensed").assertIsDisplayed()
         Assert.assertTrue(
             "sem texto não deveria haver ✕ no campo",
             composeRule.onAllNodesWithContentDescription("Limpar texto")
                 .fetchSemanticsNodes().isEmpty()
         )
         // Com texto, o ✕ interno aparece e limpa o campo ao tocar.
-        overlay = TextOverlay(text = "Olá")
+        layers = listOf(TextOverlay(text = "Olá"))
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription("Limpar texto")
             .assertIsDisplayed()
@@ -683,8 +683,79 @@ class LumePanelsUiTest {
             composeRule.onAllNodesWithContentDescription("Limpar texto")
                 .fetchSemanticsNodes().isEmpty()
         )
-        composeRule.onAllNodesWithText("Aa").assertCountEquals(5)
+        composeRule.onAllNodesWithText("Aa").assertCountEquals(11)
         uitestShot("23_texto_compacto")
+    }
+
+    @Test
+    fun painelTexto_estiloContornoAplicaAoTocar() {
+        var layers by mutableStateOf(listOf(TextOverlay(text = "Olá")))
+        composeRule.setContent {
+            LumeTheme {
+                TextPanel(
+                    layers = layers,
+                    selectedIndex = 0,
+                    onLayersChange = { layers = it },
+                    onSelectLayer = {},
+                    paletteColors = emptyList()
+                )
+            }
+        }
+        // Aba padrão é Estilos: o cartão Contorno aplica o look
+        // (preenchimento transparente + contorno), sem tocar no texto.
+        composeRule.onNodeWithTag("text_style_contorno").performClick()
+        composeRule.waitForIdle()
+        val styled = layers.first()
+        Assert.assertEquals(0, styled.colorArgb)
+        Assert.assertEquals(0.06f, styled.outlineWidthFraction, 0.0001f)
+        Assert.assertEquals("Olá", styled.text)
+    }
+
+    @Test
+    fun painelTexto_fonteSoMudaNoToqueENegritoAlterna() {
+        var layers by mutableStateOf(listOf(TextOverlay(text = "Olá")))
+        composeRule.setContent {
+            LumeTheme {
+                TextPanel(
+                    layers = layers,
+                    selectedIndex = 0,
+                    onLayersChange = { layers = it },
+                    onSelectLayer = {},
+                    paletteColors = emptyList()
+                )
+            }
+        }
+        composeRule.onNodeWithText("Fonte").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("text_font_pacifico").performClick()
+        composeRule.waitForIdle()
+        Assert.assertEquals(TextFont.PACIFICO, layers.first().font)
+        composeRule.onNodeWithTag("text_bold").performClick()
+        composeRule.waitForIdle()
+        Assert.assertTrue(layers.first().bold)
+    }
+
+    @Test
+    fun painelTexto_adicionarTextoCriaCamada() {
+        var layers by mutableStateOf(listOf(TextOverlay(text = "Um")))
+        var selected by mutableStateOf(0)
+        composeRule.setContent {
+            LumeTheme {
+                TextPanel(
+                    layers = layers,
+                    selectedIndex = selected,
+                    onLayersChange = { layers = it },
+                    onSelectLayer = { selected = it },
+                    paletteColors = emptyList()
+                )
+            }
+        }
+        composeRule.onNodeWithTag("text_add_layer").performClick()
+        composeRule.waitForIdle()
+        Assert.assertEquals(2, layers.size)
+        Assert.assertEquals(1, selected)
+        composeRule.onNodeWithTag("text_layer_0").assertIsDisplayed()
+        composeRule.onNodeWithTag("text_layer_1").assertIsDisplayed()
     }
 
     @Test

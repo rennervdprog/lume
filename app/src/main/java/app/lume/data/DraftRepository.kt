@@ -11,16 +11,17 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 /**
- * Rascunho = URI da foto + receita + geometria + texto. A foto
+ * Rascunho = URI da foto + receita + geometria + textos. A foto
  * original fica na galeria; a mistura guarda modo e opacidade na
  * receita, mas a segunda foto vive só na sessão (nunca no rascunho).
+ * Os textos são uma lista (0.15.10): vazia = sem texto na foto.
  */
 data class Draft(
     val id: String,
     val photoUri: String,
     val recipe: Recipe,
     val geometry: Geometry = Geometry.IDENTITY,
-    val textOverlay: TextOverlay = TextOverlay(),
+    val textOverlays: List<TextOverlay> = emptyList(),
     val updatedAtMillis: Long
 )
 
@@ -28,15 +29,15 @@ interface DraftRepository {
     val drafts: Flow<List<Draft>>
     /**
      * Salva (ou atualiza) o rascunho da foto. [geometry] e
-     * [textOverlay] null = mantém o que já estava guardado (é o caso
-     * de colar uma edição copiada: só a receita muda). Para zerar,
-     * passe os valores identidade explicitamente.
+     * [textOverlays] null = mantém o que já estava guardado (é o
+     * caso de colar uma edição copiada: só a receita muda). Para
+     * zerar os textos, passe a lista vazia explicitamente.
      */
     suspend fun saveDraft(
         photoUri: String,
         recipe: Recipe,
         geometry: Geometry? = null,
-        textOverlay: TextOverlay? = null
+        textOverlays: List<TextOverlay>? = null
     ): Draft
     suspend fun getDraft(id: String): Draft?
     suspend fun deleteDraft(id: String)
@@ -54,7 +55,7 @@ class LocalDraftRepository(
         photoUri: String,
         recipe: Recipe,
         geometry: Geometry?,
-        textOverlay: TextOverlay?
+        textOverlays: List<TextOverlay>?
     ): Draft {
         val existing = draftDao.getByPhotoUri(photoUri)
         val now = System.currentTimeMillis()
@@ -64,7 +65,9 @@ class LocalDraftRepository(
             recipeJson = RecipeJson.encodeRecipe(recipe.clamped()),
             geometryJson = geometry?.let { RecipeJson.encodeGeometry(it.clamped()) }
                 ?: existing?.geometryJson,
-            textOverlayJson = textOverlay?.let { RecipeJson.encodeTextOverlay(it.clamped()) }
+            textOverlayJson = textOverlays?.let {
+                RecipeJson.encodeTextOverlays(it.map { overlay -> overlay.clamped() })
+            }
                 ?: existing?.textOverlayJson,
             updatedAtMillis = now
         )
@@ -76,9 +79,8 @@ class LocalDraftRepository(
             geometry = geometry?.clamped()
                 ?: RecipeJson.decodeGeometry(existing?.geometryJson)
                 ?: Geometry.IDENTITY,
-            textOverlay = textOverlay?.clamped()
-                ?: RecipeJson.decodeTextOverlay(existing?.textOverlayJson)
-                ?: TextOverlay(),
+            textOverlays = textOverlays?.map { it.clamped() }
+                ?: RecipeJson.decodeTextOverlays(existing?.textOverlayJson),
             updatedAtMillis = now
         )
     }
@@ -101,7 +103,7 @@ class LocalDraftRepository(
             photoUri = photoUri,
             recipe = recipe,
             geometry = RecipeJson.decodeGeometry(geometryJson) ?: Geometry.IDENTITY,
-            textOverlay = RecipeJson.decodeTextOverlay(textOverlayJson) ?: TextOverlay(),
+            textOverlays = RecipeJson.decodeTextOverlays(textOverlayJson),
             updatedAtMillis = updatedAtMillis
         )
     }

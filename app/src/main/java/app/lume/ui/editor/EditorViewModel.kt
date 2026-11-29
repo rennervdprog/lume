@@ -55,8 +55,8 @@ data class EditorUiState(
     val editedPreview: ImageBitmap? = null,
     val recipe: Recipe = Recipe.IDENTITY,
     val geometry: Geometry = Geometry.IDENTITY,
-    /** Texto sobre a foto (0.15.7): guardado no rascunho, restaurado ao reabrir. */
-    val textOverlay: TextOverlay = TextOverlay(),
+    /** Textos sobre a foto (0.15.7, lista na 0.15.10): guardados no rascunho, restaurados ao reabrir. */
+    val textOverlays: List<TextOverlay> = emptyList(),
     val presets: List<Preset> = emptyList(),
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
@@ -109,9 +109,9 @@ class EditorViewModel(
      * Texto sobre a foto (0.15.7): a tela é dona das vars (giro de
      * tela via rememberSaveable), mas cada mudança vem parar aqui
      * para entrar no rascunho. Sem histórico próprio — como a
-     * geometria. A exportação recebe o overlay da tela.
+     * geometria. A exportação recebe as camadas da tela.
      */
-    private var currentTextOverlay: TextOverlay = TextOverlay()
+    private var currentTextOverlays: List<TextOverlay> = emptyList()
 
     /** Persistência adiada do rascunho (arrasto de corte/tecla de texto). */
     private var deferredPersistJob: Job? = null
@@ -542,7 +542,7 @@ class EditorViewModel(
         appliedPreset = null
         presetBaseRecipe = null
         currentGeometry = Geometry.IDENTITY
-        currentTextOverlay = TextOverlay()
+        currentTextOverlays = emptyList()
         cropPreviewMode = false
         panelBaseline = null
         clearCompareOverride()
@@ -553,7 +553,7 @@ class EditorViewModel(
                 editedPreview = null,
                 recipe = Recipe.IDENTITY,
                 geometry = Geometry.IDENTITY,
-                textOverlay = TextOverlay(),
+                textOverlays = emptyList(),
                 canUndo = false,
                 canRedo = false,
                 isLoadingPhoto = true,
@@ -570,7 +570,7 @@ class EditorViewModel(
                 .firstOrNull { it.photoUri == uri.toString() }
             val draftRecipe = draft?.recipe
             val draftGeometry = draft?.geometry ?: Geometry.IDENTITY
-            val draftTextOverlay = draft?.textOverlay ?: TextOverlay()
+            val draftTextOverlays = draft?.textOverlays ?: emptyList()
             val bitmap = withContext(Dispatchers.Default) {
                 BitmapLoader.decodePreview(appContext, uri)
             }
@@ -587,13 +587,13 @@ class EditorViewModel(
             val startRecipe = (draftRecipe ?: Recipe.IDENTITY).clamped()
             history.reset(startRecipe)
             currentGeometry = draftGeometry.clamped()
-            currentTextOverlay = draftTextOverlay.clamped()
+            currentTextOverlays = draftTextOverlays.map { it.clamped() }
             _uiState.update {
                 it.copy(
                     preview = bitmap.asImageBitmap(),
                     recipe = startRecipe,
                     geometry = currentGeometry,
-                    textOverlay = currentTextOverlay,
+                    textOverlays = currentTextOverlays,
                     isLoadingPhoto = false
                 )
             }
@@ -673,14 +673,14 @@ class EditorViewModel(
         clearAppliedPresetTracking()
         clearCompareOverride()
         currentGeometry = Geometry.IDENTITY
-        currentTextOverlay = TextOverlay()
+        currentTextOverlays = emptyList()
         clearBlendBitmap()
         persistDraftNow()
         _uiState.update {
             it.copy(
                 recipe = Recipe.IDENTITY,
                 geometry = Geometry.IDENTITY,
-                textOverlay = TextOverlay(),
+                textOverlays = emptyList(),
                 canUndo = history.canUndo,
                 canRedo = history.canRedo,
                 appliedPresetName = null,
@@ -708,11 +708,11 @@ class EditorViewModel(
      * arrasto, pinça) e o rascunho acompanha. Sem efeito quando nada
      * mudou — o efeito da tela dispara também na primeira composição.
      */
-    fun updateTextOverlay(overlay: TextOverlay) {
-        val clamped = overlay.clamped()
-        if (clamped == currentTextOverlay) return
-        currentTextOverlay = clamped
-        _uiState.update { it.copy(textOverlay = clamped) }
+    fun updateTextOverlays(overlays: List<TextOverlay>) {
+        val clamped = overlays.map { it.clamped() }
+        if (clamped == currentTextOverlays) return
+        currentTextOverlays = clamped
+        _uiState.update { it.copy(textOverlays = clamped) }
         scheduleDraftPersist()
     }
 
@@ -941,7 +941,7 @@ class EditorViewModel(
         }
     }
 
-    fun exportPhoto(textOverlay: TextOverlay? = null) {
+    fun exportPhoto(textOverlays: List<TextOverlay> = emptyList()) {
         val uri = _uiState.value.photoUri ?: return
         if (_uiState.value.isExporting) return
         _uiState.update { it.copy(isExporting = true, exportedUri = null) }
@@ -952,7 +952,7 @@ class EditorViewModel(
             val blend = blendBitmapFor(recipe)
             val result = PhotoExporter.exportJpeg(
                 appContext, uri, recipe, geometry, lutGrid, blend,
-                textOverlay = textOverlay
+                textOverlays = textOverlays
             )
             result.fold(
                 onSuccess = { savedUri ->
@@ -1007,11 +1007,11 @@ class EditorViewModel(
         val uri = _uiState.value.photoUri ?: return
         val recipe = history.current
         val geometry = currentGeometry
-        val textOverlay = currentTextOverlay
+        val textOverlays = currentTextOverlays
         val bitmap = previewBitmap
         viewModelScope.launch {
             try {
-                draftRepository.saveDraft(uri.toString(), recipe, geometry, textOverlay)
+                draftRepository.saveDraft(uri.toString(), recipe, geometry, textOverlays)
             } catch (e: Exception) {
                 // Rascunho é conveniência: falhar aqui nunca pode quebrar
                 // a edição. A exportação não depende do rascunho.

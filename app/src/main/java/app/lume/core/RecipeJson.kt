@@ -40,14 +40,33 @@ object RecipeJson {
         }
     }
 
-    fun encodeTextOverlay(overlay: TextOverlay): String = json.encodeToString(overlay)
+    fun encodeTextOverlay(overlay: TextOverlay): String =
+        encodeTextOverlays(listOf(overlay))
 
-    fun decodeTextOverlay(raw: String?): TextOverlay? {
-        if (raw.isNullOrBlank()) return null
+    fun decodeTextOverlay(raw: String?): TextOverlay? =
+        decodeTextOverlays(raw).firstOrNull()
+
+    /**
+     * Lista de textos (0.15.10): o rascunho guarda as camadas
+     * inteiras. O decode aceita o formato antigo (um único
+     * objeto) e o novo (lista) — rascunho de versão anterior
+     * abre com o texto dele numa lista de 1.
+     */
+    fun encodeTextOverlays(overlays: List<TextOverlay>): String =
+        json.encodeToString(overlays)
+
+    fun decodeTextOverlays(raw: String?): List<TextOverlay> {
+        if (raw.isNullOrBlank()) return emptyList()
         return try {
-            json.decodeFromString<TextOverlay>(raw).clamped()
+            json.decodeFromString<List<TextOverlay>>(raw)
+                .map { it.clamped() }
         } catch (e: Exception) {
-            null
+            try {
+                val single = json.decodeFromString<TextOverlay>(raw).clamped()
+                listOf(single)
+            } catch (e2: Exception) {
+                emptyList()
+            }
         }
     }
 

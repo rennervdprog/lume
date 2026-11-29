@@ -73,4 +73,43 @@ class RecipeJsonTest {
         assertEquals(1f, decoded?.centerX)
         assertEquals(0f, decoded?.centerY)
     }
+
+    @Test
+    fun textOverlays_roundTrip_twoLayersWithStyle() {
+        val layers = listOf(
+            TextOverlay(
+                text = "Verão",
+                font = TextFont.ANTON,
+                bold = true,
+                curveArcDegrees = 30f
+            ),
+            TextOverlay(
+                text = "Araruama",
+                font = TextFont.BEBAS_NEUE,
+                outlineWidthFraction = 0.06f,
+                colorArgb = 0
+            )
+        )
+        assertEquals(
+            layers,
+            RecipeJson.decodeTextOverlays(RecipeJson.encodeTextOverlays(layers))
+        )
+    }
+
+    @Test
+    fun textOverlays_legacySingleObject_opensAsOneLayer() {
+        // Formato antigo (0.15.7): um único objeto, sem os campos novos.
+        val raw = """{"text":"Verão","font":"PLAYFAIR_DISPLAY","sizeFraction":0.08,"colorArgb":-1,"centerX":0.5,"centerY":0.35}"""
+        assertEquals(
+            listOf(TextOverlay(text = "Verão", font = TextFont.PLAYFAIR_DISPLAY)),
+            RecipeJson.decodeTextOverlays(raw)
+        )
+    }
+
+    @Test
+    fun textOverlays_invalidJson_returnsEmptyList() {
+        assertEquals(emptyList<TextOverlay>(), RecipeJson.decodeTextOverlays("{não é json"))
+        assertEquals(emptyList<TextOverlay>(), RecipeJson.decodeTextOverlays(null))
+        assertEquals(emptyList<TextOverlay>(), RecipeJson.decodeTextOverlays(""))
+    }
 }
