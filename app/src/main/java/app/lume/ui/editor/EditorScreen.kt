@@ -126,9 +126,7 @@ import app.lume.ui.components.ShowMessageAsSnackbar
 import app.lume.ui.components.SupportingText
 import app.lume.ui.components.rememberPhotoPickerLauncher
 import app.lume.ui.theme.LumeSpacing
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -364,50 +362,6 @@ private class PinchTracker {
     }
 }
 
-/**
- * Toque = um passo; segurar repete o passo; segurar 1s dispara a
- * ação longa (abrir o Histórico). Usado nos botões desfazer/refazer.
- */
-private fun Modifier.holdRepeatAction(
-    onTap: () -> Unit,
-    onRepeat: () -> Unit,
-    onLongHold: () -> Unit
-): Modifier = pointerInput(onTap, onRepeat, onLongHold) {
-    // PointerInputScope não é CoroutineScope: os dois jobs do gesto
-    // nascem do contexto da própria corrotina do pointerInput (e
-    // morrem com ela); o cancelamento explícito no fim do gesto segue.
-    val gestureScope = CoroutineScope(currentCoroutineContext())
-    while (true) {
-        awaitEachGesture {
-            awaitFirstDown()
-            var repeated = false
-            var longHoldFired = false
-            val repeatJob = gestureScope.launch {
-                delay(400)
-                while (true) {
-                    repeated = true
-                    onRepeat()
-                    delay(120)
-                }
-            }
-            val longJob = gestureScope.launch {
-                delay(1000)
-                longHoldFired = true
-                repeatJob.cancel()
-                onLongHold()
-            }
-            while (true) {
-                val event = awaitPointerEvent()
-                if (event.changes.all { !it.pressed }) break
-            }
-            repeatJob.cancel()
-            longJob.cancel()
-            if (!longHoldFired && !repeated) {
-                onTap()
-            }
-        }
-    }
-}
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EditorScreen(
@@ -877,18 +831,8 @@ fun EditorScreen(
                         onBack = onBack,
                         canUndo = state.canUndo,
                         onUndoTap = { if (state.canUndo) viewModel.undo() },
-                        onUndoRepeat = { if (state.canUndo) viewModel.undo() },
-                        onUndoLongHold = {
-                            selectedTool = EditorTool.HISTORY
-                            panelVisible = true
-                        },
                         canRedo = state.canRedo,
                         onRedoTap = { if (state.canRedo) viewModel.redo() },
-                        onRedoRepeat = { if (state.canRedo) viewModel.redo() },
-                        onRedoLongHold = {
-                            selectedTool = EditorTool.HISTORY
-                            panelVisible = true
-                        },
                         onExport = { showExportSheet = true },
                         exportEnabled = !state.isExporting
                     )
@@ -2194,12 +2138,8 @@ internal fun EditorTopBar(
     onBack: () -> Unit,
     canUndo: Boolean,
     onUndoTap: () -> Unit,
-    onUndoRepeat: () -> Unit,
-    onUndoLongHold: () -> Unit,
     canRedo: Boolean,
     onRedoTap: () -> Unit,
-    onRedoRepeat: () -> Unit,
-    onRedoLongHold: () -> Unit,
     onExport: () -> Unit,
     exportEnabled: Boolean,
     modifier: Modifier = Modifier
@@ -2271,16 +2211,19 @@ internal fun EditorTopBar(
                     modifier = Modifier.weight(1f)
                 )
             }
+            // 0.15.9 fix3: o toque era um pointerInput próprio
+            // (holdRepeatAction) por cima do clickable do IconButton
+            // e morria no meio do gesto — provado pelo teste de
+            // reprodução (run 46258298230: 0 toques). O toque volta
+            // a ser o onClick padrão, o mesmo de todos os outros
+            // botões do app. O segurar-para-repetir e o segurar-1s
+            // para abrir o Histórico saem por enquanto; o Histórico
+            // continua no trilho de ferramentas.
             IconButton(
-                onClick = {},
+                onClick = onUndoTap,
                 enabled = canUndo,
                 modifier = Modifier
                     .size(48.dp)
-                    .holdRepeatAction(
-                        onTap = onUndoTap,
-                        onRepeat = onUndoRepeat,
-                        onLongHold = onUndoLongHold
-                    )
                     .testTag("editor_topbar_undo")
             ) {
                 Icon(
@@ -2292,15 +2235,10 @@ internal fun EditorTopBar(
                 )
             }
             IconButton(
-                onClick = {},
+                onClick = onRedoTap,
                 enabled = canRedo,
                 modifier = Modifier
                     .size(48.dp)
-                    .holdRepeatAction(
-                        onTap = onRedoTap,
-                        onRepeat = onRedoRepeat,
-                        onLongHold = onRedoLongHold
-                    )
                     .testTag("editor_topbar_redo")
             ) {
                 Icon(

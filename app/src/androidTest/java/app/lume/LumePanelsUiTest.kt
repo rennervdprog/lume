@@ -741,12 +741,8 @@ class LumePanelsUiTest {
                     onBack = {},
                     canUndo = false,
                     onUndoTap = {},
-                    onUndoRepeat = {},
-                    onUndoLongHold = {},
                     canRedo = false,
                     onRedoTap = {},
-                    onRedoRepeat = {},
-                    onRedoLongHold = {},
                     onExport = {},
                     exportEnabled = false
                 )
@@ -775,12 +771,8 @@ class LumePanelsUiTest {
                     onBack = {},
                     canUndo = true,
                     onUndoTap = {},
-                    onUndoRepeat = {},
-                    onUndoLongHold = {},
                     canRedo = true,
                     onRedoTap = {},
-                    onRedoRepeat = {},
-                    onRedoLongHold = {},
                     onExport = { exportado = true },
                     exportEnabled = true
                 )
@@ -847,12 +839,8 @@ class LumePanelsUiTest {
                     onBack = {},
                     canUndo = true,
                     onUndoTap = {},
-                    onUndoRepeat = {},
-                    onUndoLongHold = {},
                     canRedo = false,
                     onRedoTap = {},
-                    onRedoRepeat = {},
-                    onRedoLongHold = {},
                     onExport = {},
                     exportEnabled = true
                 )
@@ -891,12 +879,8 @@ class LumePanelsUiTest {
                     onBack = {},
                     canUndo = true,
                     onUndoTap = { desfazerToques++ },
-                    onUndoRepeat = {},
-                    onUndoLongHold = {},
                     canRedo = true,
                     onRedoTap = { refazerToques++ },
-                    onRedoRepeat = {},
-                    onRedoLongHold = {},
                     onExport = {},
                     exportEnabled = true
                 )
