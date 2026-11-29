@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.fetchSemanticsNodes
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -865,6 +867,64 @@ class LumePanelsUiTest {
         composeRule.onNodeWithTag("editor_topbar_export").assertIsDisplayed()
         composeRule.onNodeWithTag("editor_topbar_close").assertDoesNotExist()
         composeRule.onNodeWithTag("editor_topbar_confirm").assertDoesNotExist()
+    }
+
+    @Test
+    fun editorTopBar_toqueEmDesfazerERefazerDisparaCallback() {
+        // 0.15.9 fix3 (REPRODUÇÃO): no aparelho o desfazer/refazer
+        // ficam habilitados mas o toque não faz nada — o verde do
+        // CI só conferia que os botões aparecem. O toque do usuário
+        // é um toque real (não ação de semântica), então o teste
+        // toca no centro do botão com down/up de verdade, no mesmo
+        // padrão do teste da câmera (0.15.8) — performClick usaria
+        // a ação OnClick do IconButton e não exerceria o gesto.
+        var desfazerToques = 0
+        var refazerToques = 0
+        composeRule.setContent {
+            LumeTheme {
+                EditorTopBar(
+                    title = "Ajustar",
+                    panelOpen = true,
+                    panelLive = true,
+                    onDiscard = {},
+                    discardRequireHold = false,
+                    onConfirm = {},
+                    onBack = {},
+                    canUndo = true,
+                    onUndoTap = { desfazerToques++ },
+                    onUndoRepeat = {},
+                    onUndoLongHold = {},
+                    canRedo = true,
+                    onRedoTap = { refazerToques++ },
+                    onRedoRepeat = {},
+                    onRedoLongHold = {},
+                    onExport = {},
+                    exportEnabled = true
+                )
+            }
+        }
+        val undoCenter = composeRule.onAllNodesWithTag("editor_topbar_undo")
+            .fetchSemanticsNodes().first().boundsInRoot.center
+        composeRule.onRoot().performTouchInput {
+            down(0, undoCenter)
+            up(0)
+        }
+        Assert.assertEquals(
+            "o toque no desfazer deveria disparar o callback 1 vez",
+            1,
+            desfazerToques
+        )
+        val redoCenter = composeRule.onAllNodesWithTag("editor_topbar_redo")
+            .fetchSemanticsNodes().first().boundsInRoot.center
+        composeRule.onRoot().performTouchInput {
+            down(0, redoCenter)
+            up(0)
+        }
+        Assert.assertEquals(
+            "o toque no refazer deveria disparar o callback 1 vez",
+            1,
+            refazerToques
+        )
     }
 
     @Test
