@@ -25,4 +25,7 @@ object PreferenceKeys {
     /** Ids dos últimos presets usados, separados por vírgula (máx. 4). */
     val RECENT_PRESET_IDS: Preferences.Key<String> =
         stringPreferencesKey("recent_preset_ids")
+    /** Últimas cores usadas no Texto, em hex "#RRGGBB", separadas por vírgula (máx. 8). */
+    val RECENT_COLOR_HEXES: Preferences.Key<String> =
+        stringPreferencesKey("recent_color_hexes")
 }

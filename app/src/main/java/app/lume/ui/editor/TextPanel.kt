@@ -71,8 +71,9 @@ private enum class TextPanelTab { STYLES, FONT, COLOR, EFFECT }
  * toque (a fileira antiga trocava sozinha ao rolar; acabou) — +
  * negrito, tamanho, espaçamento e alinhamento. Cor: bolinhas da
  * foto + branco + preto (segurar mostra o hex, pinta ao vivo e
- * copia ao soltar dentro; soltar fora cancela). Efeito: contorno,
- * fundo em pílula, sombra, girar e curva.
+ * copia ao soltar dentro; soltar fora cancela) + seletor de cores
+ * (quadrado, matiz, hex, recentes — 0.15.11). Efeito: contorno,
+ * fundo em pílula e sombra usam o mesmo seletor; girar e curva.
  */
 @Composable
 internal fun TextPanel(
@@ -82,6 +83,8 @@ internal fun TextPanel(
     onSelectLayer: (Int) -> Unit,
     paletteColors: List<Int>,
     onColorHoldCopy: (Int) -> Unit = {},
+    recentColorHexes: List<String> = emptyList(),
+    onColorCommit: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val focusRequester = remember { FocusRequester() }
@@ -278,13 +281,14 @@ internal fun TextPanel(
                 heldColorArgb = heldColorArgb,
                 onHeldChange = { heldColorArgb = it },
                 onColorChange = { argb -> update { it.copy(colorArgb = argb) } },
-                onColorHoldCopy = onColorHoldCopy
+                onColorHoldCopy = onColorHoldCopy,
+                recentColorHexes = recentColorHexes,
+                onColorCommit = onColorCommit
             )
             TextPanelTab.EFFECT -> EffectTab(
                 layer = layer,
-                paletteColors = paletteColors,
-                heldColorArgb = heldColorArgb,
-                onHeldChange = { heldColorArgb = it },
+                recentColorHexes = recentColorHexes,
+                onColorCommit = onColorCommit,
                 onOutlineChange = { width, color ->
                     update { it.copy(outlineWidthFraction = width, outlineColorArgb = color) }
                 },
@@ -577,7 +581,9 @@ private fun ColorTab(
     heldColorArgb: Int?,
     onHeldChange: (Int?) -> Unit,
     onColorChange: (Int) -> Unit,
-    onColorHoldCopy: (Int) -> Unit
+    onColorHoldCopy: (Int) -> Unit,
+    recentColorHexes: List<String>,
+    onColorCommit: (Int) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(LumeSpacing.sm)) {
         Text(
@@ -603,6 +609,17 @@ private fun ColorTab(
             onColorHoldCopy = onColorHoldCopy,
             onHeldChange = onHeldChange
         )
+        Text(
+            text = "Seletor de cores",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        ColorPickerSection(
+            selectedArgb = layer.colorArgb,
+            onColorChange = onColorChange,
+            onColorCommit = onColorCommit,
+            recentHexes = recentColorHexes
+        )
     }
 }
 
@@ -610,15 +627,13 @@ private fun ColorTab(
 @Composable
 private fun EffectTab(
     layer: TextOverlay,
-    paletteColors: List<Int>,
-    heldColorArgb: Int?,
-    onHeldChange: (Int?) -> Unit,
+    recentColorHexes: List<String>,
+    onColorCommit: (Int) -> Unit,
     onOutlineChange: (Float, Int) -> Unit,
     onBackgroundChange: (Boolean, Int) -> Unit,
     onShadowChange: (Float, Int) -> Unit,
     onRotateChange: (Float) -> Unit,
-    onCurveChange: (Float) -> Unit,
-    onColorHoldCopy: (Int) -> Unit
+    onCurveChange: (Float) -> Unit
 ) {
     val outlineOn = layer.outlineWidthFraction > 0f
     val shadowOn = layer.shadowIntensity > 0f
@@ -656,15 +671,11 @@ private fun EffectTab(
                 onValueChangeFinished = {},
                 formatValue = { "${it.roundToInt()}%" }
             )
-            ColorDots(
-                colors = paletteColors + listOf(
-                    TextOverlay.DEFAULT_COLOR_ARGB,
-                    0xFF000000.toInt()
-                ),
+            ColorPickerSection(
                 selectedArgb = layer.outlineColorArgb,
                 onColorChange = { onOutlineChange(layer.outlineWidthFraction, it) },
-                onColorHoldCopy = onColorHoldCopy,
-                onHeldChange = onHeldChange
+                onColorCommit = onColorCommit,
+                recentHexes = recentColorHexes
             )
         }
         Row(
@@ -685,18 +696,11 @@ private fun EffectTab(
             )
         }
         if (layer.backgroundEnabled) {
-            ColorDots(
-                colors = listOf(
-                    TextOverlay.DEFAULT_BACKGROUND_ARGB,
-                    0xCCFFFFFF.toInt(),
-                    0xCCFF9A3D.toInt(),
-                    0xCC31A8FF.toInt(),
-                    0xFF000000.toInt()
-                ),
+            ColorPickerSection(
                 selectedArgb = layer.backgroundColorArgb,
                 onColorChange = { onBackgroundChange(true, it) },
-                onColorHoldCopy = onColorHoldCopy,
-                onHeldChange = onHeldChange
+                onColorCommit = onColorCommit,
+                recentHexes = recentColorHexes
             )
         }
         Row(
@@ -734,15 +738,11 @@ private fun EffectTab(
                 onValueChangeFinished = {},
                 formatValue = { "${it.roundToInt()}%" }
             )
-            ColorDots(
-                colors = paletteColors + listOf(
-                    TextOverlay.DEFAULT_SHADOW_ARGB,
-                    0xFF000000.toInt()
-                ),
+            ColorPickerSection(
                 selectedArgb = layer.shadowColorArgb,
                 onColorChange = { onShadowChange(layer.shadowIntensity, it) },
-                onColorHoldCopy = onColorHoldCopy,
-                onHeldChange = onHeldChange
+                onColorCommit = onColorCommit,
+                recentHexes = recentColorHexes
             )
         }
         SlimSliderRow(
@@ -771,14 +771,6 @@ private fun EffectTab(
             onValueChangeFinished = {},
             formatValue = { "${it.roundToInt()}°" }
         )
-        val heldHex = heldColorArgb
-        if (heldHex != null) {
-            Text(
-                text = hexString(heldHex),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
     }
 }
 

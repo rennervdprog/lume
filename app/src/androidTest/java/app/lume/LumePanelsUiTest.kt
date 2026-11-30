@@ -20,6 +20,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
@@ -756,6 +759,31 @@ class LumePanelsUiTest {
         Assert.assertEquals(1, selected)
         composeRule.onNodeWithTag("text_layer_0").assertIsDisplayed()
         composeRule.onNodeWithTag("text_layer_1").assertIsDisplayed()
+    }
+
+    @Test
+    fun painelTexto_seletorCoresHexAplicaCor() {
+        var layers by mutableStateOf(listOf(TextOverlay(text = "Olá")))
+        composeRule.setContent {
+            LumeTheme {
+                TextPanel(
+                    layers = layers,
+                    selectedIndex = 0,
+                    onLayersChange = { layers = it },
+                    onSelectLayer = {},
+                    paletteColors = emptyList()
+                )
+            }
+        }
+        composeRule.onNodeWithText("Cor").performClick()
+        composeRule.waitForIdle()
+        // O seletor mostra o hex da cor atual; trocar o hex aplica a cor.
+        composeRule.onNodeWithTag("text_color_hex").assertIsDisplayed()
+        composeRule.onNodeWithTag("text_color_hex").performTextClearance()
+        composeRule.onNodeWithTag("text_color_hex").performTextInput("2DD4BF")
+        composeRule.onNodeWithTag("text_color_hex").performImeAction()
+        composeRule.waitForIdle()
+        Assert.assertEquals(0xFF2DD4BF.toInt(), layers.first().colorArgb)
     }
 
     @Test

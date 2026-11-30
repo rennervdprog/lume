@@ -1,5 +1,7 @@
 package app.lume.ui.library
 
+@file:OptIn(ExperimentalFoundationApi::class)
+
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -9,12 +11,19 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.AnchoredDraggableState
+import androidx.compose.foundation.gestures.DraggableAnchors
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.anchoredDraggable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -108,12 +117,14 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import androidx.compose.ui.unit.em
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.lume.R
 import app.lume.core.Preset
 import app.lume.core.RecipeColorMatrix
+import app.lume.core.Geometry
 import app.lume.data.Draft
 import app.lume.data.DraftThumbnails
 import app.lume.data.photos.DevicePhoto
@@ -293,6 +304,9 @@ fun PhotosTab(
     val scope = rememberCoroutineScope()
     var selectionMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(setOf<String>()) }
+    // Um cartão com o Excluir aberto por vez (deslize); nulo = nenhum.
+    var openSwipeId by remember { mutableStateOf<String?>(null) }
+    val draftsListState = rememberLazyListState()
     var query by remember { mutableStateOf("") }
     var searchExpanded by remember { mutableStateOf(false) }
     var photos by remember { mutableStateOf<List<DevicePhoto>>(emptyList()) }
@@ -440,6 +454,7 @@ fun PhotosTab(
                                     SectionTitle("Continuar editando", large = true)
                                     TextButton(
                                         onClick = {
+                                            openSwipeId = null
                                             if (selectionMode) {
                                                 selectionMode = false
                                                 selectedIds = emptySet()
@@ -458,6 +473,10 @@ fun PhotosTab(
                                     }
                                 }
                                 LazyRow(
+                                    state = draftsListState,
+                                    flingBehavior = rememberSnapFlingBehavior(
+                                        draftsListState
+                                    ),
                                     contentPadding = PaddingValues(
                                         horizontal = LumeSpacing.md
                                     ),
@@ -473,8 +492,30 @@ fun PhotosTab(
                                             draft = draft,
                                             selected = draft.id in selectedIds,
                                             selectionMode = selectionMode,
+                                            swipeOpen = draft.id == openSwipeId,
+                                            onSwipeOpenChange = { open ->
+                                                openSwipeId = if (open) {
+                                                    draft.id
+                                                } else if (openSwipeId == draft.id) {
+                                                    null
+                                                } else {
+                                                    openSwipeId
+                                                }
+                                            },
+                                            onDelete = {
+                                                viewModel.deleteDraft(draft.id)
+                                                DraftThumbnails.delete(
+                                                    context,
+                                                    draft.photoUri
+                                                )
+                                                openSwipeId = null
+                                            },
                                             onOpen = {
-                                                if (selectionMode) {
+                                                // Cartão com o Excluir aberto:
+                                                // o toque fecha, não abre o editor.
+                                                if (draft.id == openSwipeId) {
+                                                    openSwipeId = null
+                                                } else if (selectionMode) {
                                                     selectedIds =
                                                         if (draft.id in selectedIds) {
                                                             selectedIds - draft.id
@@ -1014,70 +1055,173 @@ private fun DevicePhotoCell(
     }
 }
 
+/**
+ * Cartão de rascunho (0.15.11): 264 de largura, foto de 176 de
+ * altura — a foto manda no cartão. Selos Texto e Corte sobre a
+ * foto, só quando a edição tem aquilo (dados que já existem no
+ * rascunho, sem mudança de banco). Deslize para a esquerda revela
+ * o Excluir vermelho atrás do cartão; soltar com mais da metade
+ * deixa aberto, toque no cartão fecha. O deslize é do cartão, não
+ * da fileira: o arraste passa primeiro pela fileira (nested scroll)
+ * — com um rascunho só a fileira não rola e o deslize abre na
+ * hora; com vários, a fileira rola e o deslize vale no fim dela.
+ * No modo Selecionar o deslize desliga.
+ */
 @Composable
-private fun DraftCard(
+fun DraftCard(
     draft: Draft,
     selected: Boolean,
     selectionMode: Boolean,
+    swipeOpen: Boolean,
+    onSwipeOpenChange: (Boolean) -> Unit,
+    onDelete: () -> Unit,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Card(
-        onClick = onOpen,
-        border = if (selected) {
-            BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-        } else {
-            null
-        },
-        modifier = modifier.width(160.dp)
+    val density = LocalDensity.current
+    val deleteWidthPx = with(density) { 96.dp.toPx() }
+    val swipeState = remember(density) {
+        AnchoredDraggableState(
+            initialValue = 0,
+            anchors = DraggableAnchors {
+                0 at 0f
+                1 at -deleteWidthPx
+            },
+            positionalThreshold = { distance -> distance * 0.5f },
+            velocityThreshold = { with(density) { 125.dp.toPx() } },
+            animationSpec = spring()
+        )
+    }
+    // O estado do deslize manda para o pai; o pai manda de volta
+    // (um aberto por vez, fechar ao entrar no Selecionar).
+    LaunchedEffect(swipeState.currentValue) {
+        onSwipeOpenChange(swipeState.currentValue == 1)
+    }
+    LaunchedEffect(swipeOpen) {
+        if (!swipeOpen && swipeState.currentValue == 1) {
+            swipeState.animateTo(0)
+        }
+    }
+    val badges = remember(draft) {
+        buildList {
+            if (draft.textOverlays.any { !it.isEmpty }) add("Texto")
+            if (draft.geometry != Geometry.IDENTITY) add("Corte")
+        }
+    }
+    Box(
+        modifier = modifier
+            .width(264.dp)
+            .testTag("draft_card_${draft.id}")
     ) {
-        Column {
-            Box {
-                DraftThumbnail(
-                    photoUri = draft.photoUri,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(112.dp)
+        // Atrás do cartão: o Excluir vermelho (só aparece com o
+        // deslize; com o cartão fechado ele fica todo coberto).
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(
+                    MaterialTheme.colorScheme.error,
+                    RoundedCornerShape(12.dp)
                 )
-                if (selected) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary,
+                .clickable(enabled = swipeOpen) { onDelete() },
+            contentAlignment = Alignment.CenterEnd
+        ) {
+            Text(
+                text = "Excluir",
+                color = MaterialTheme.colorScheme.onError,
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier
+                    .testTag("draft_delete_${draft.id}")
+                    .padding(end = LumeSpacing.md)
+            )
+        }
+        Card(
+            onClick = onOpen,
+            border = if (selected) {
+                BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+            } else {
+                null
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset { IntOffset(swipeState.requireOffset().roundToInt(), 0) }
+                .anchoredDraggable(
+                    state = swipeState,
+                    orientation = Orientation.Horizontal,
+                    enabled = !selectionMode
+                )
+        ) {
+            Column {
+                Box {
+                    DraftThumbnail(
+                        photoUri = draft.photoUri,
                         modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(LumeSpacing.xs)
-                            .size(24.dp)
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.fillMaxSize()
+                            .fillMaxWidth()
+                            .height(176.dp)
+                    )
+                    if (badges.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(LumeSpacing.xs),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Check,
-                                contentDescription = "Selecionado",
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(16.dp)
-                            )
+                            badges.forEach { label ->
+                                Surface(
+                                    color = Color.Black.copy(alpha = 0.55f),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.padding(
+                                            horizontal = 8.dp,
+                                            vertical = 4.dp
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (selected) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(LumeSpacing.xs)
+                                .size(24.dp)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = "Selecionado",
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
                     }
                 }
+                // Uma linha só (0.15.9): "Editada · agora mesmo".
+                Text(
+                    text = "Editada · ${formatDraftDate(draft.updatedAtMillis)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = LumeSpacing.sm,
+                            end = LumeSpacing.sm,
+                            top = LumeSpacing.xs,
+                            bottom = LumeSpacing.sm
+                        )
+                )
             }
-            // Uma linha só (0.15.9): "Editada · agora mesmo".
-            // Sem selo e sem lixeira — excluir é no Selecionar.
-            Text(
-                text = "Editada · ${formatDraftDate(draft.updatedAtMillis)}",
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        start = LumeSpacing.sm,
-                        end = LumeSpacing.sm,
-                        top = LumeSpacing.xs,
-                        bottom = LumeSpacing.sm
-                    )
-            )
         }
     }
 }

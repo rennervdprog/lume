@@ -1,0 +1,95 @@
+package app.lume
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.lume.core.Geometry
+import app.lume.core.Recipe
+import app.lume.core.TextOverlay
+import app.lume.data.Draft
+import app.lume.ui.library.DraftCard
+import app.lume.ui.theme.LumeTheme
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * Testes do cartão de rascunho (0.15.11): selos Texto/Corte e o
+ * deslize que revela o Excluir. A foto é uma URI falsa — a
+ * miniatura cai no placeholder e os selos/deslize não dependem dela.
+ */
+@RunWith(AndroidJUnit4::class)
+class LumeDraftCardUiTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun draft(
+        id: String = "d1",
+        geometry: Geometry = Geometry.IDENTITY,
+        textOverlays: List<TextOverlay> = emptyList()
+    ) = Draft(
+        id = id,
+        photoUri = "content://fake/foto.jpg",
+        recipe = Recipe(),
+        geometry = geometry,
+        textOverlays = textOverlays,
+        updatedAtMillis = System.currentTimeMillis()
+    )
+
+    private fun setCard(
+        draft: Draft,
+        onDelete: () -> Unit = {},
+        onOpen: () -> Unit = {}
+    ) {
+        composeRule.setContent {
+            LumeTheme {
+                DraftCard(
+                    draft = draft,
+                    selected = false,
+                    selectionMode = false,
+                    swipeOpen = false,
+                    onSwipeOpenChange = {},
+                    onDelete = onDelete,
+                    onOpen = onOpen
+                )
+            }
+        }
+    }
+
+    @Test
+    fun cartao_comTexto_mostraSeloTextoSemCorte() {
+        setCard(draft(textOverlays = listOf(TextOverlay(text = "Olá"))))
+        composeRule.onNodeWithText("Texto").assertIsDisplayed()
+        composeRule.onNodeWithText("Corte").assertDoesNotExist()
+    }
+
+    @Test
+    fun cartao_comCorte_mostraSeloCorteSemTexto() {
+        setCard(draft(geometry = Geometry(rotationDegrees = 90)))
+        composeRule.onNodeWithText("Corte").assertIsDisplayed()
+        composeRule.onNodeWithText("Texto").assertDoesNotExist()
+    }
+
+    @Test
+    fun cartao_deslizeEsquerda_revelaExcluirETocarApaga() {
+        var deleted = false
+        var opened = false
+        setCard(draft(), onDelete = { deleted = true }, onOpen = { opened = true })
+        composeRule.onNodeWithTag("draft_card_d1").performTouchInput {
+            swipeLeft()
+        }
+        composeRule.waitForIdle()
+        // O Excluir só é alcançável com o cartão aberto: com ele
+        // fechado o toque cairia no cartão (abriria o editor).
+        composeRule.onNodeWithTag("draft_delete_d1").performClick()
+        assertTrue(deleted)
+        assertTrue(!opened)
+    }
+}

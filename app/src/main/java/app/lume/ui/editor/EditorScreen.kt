@@ -1993,7 +1993,9 @@ fun EditorScreen(
                                         "Cor ${hexString(argb)} copiada."
                                     )
                                 }
-                            }
+                            },
+                            recentColorHexes = state.recentColorHexes,
+                            onColorCommit = { viewModel.rememberColor(it) }
                         )
                         EditorTool.CROP -> CropPanel(
                             geometry = state.geometry,

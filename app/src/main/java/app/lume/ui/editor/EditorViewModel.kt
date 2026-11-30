@@ -19,6 +19,7 @@ import app.lume.core.Geometry
 import app.lume.core.Preset
 import app.lume.data.PresetLimitReached
 import app.lume.core.Recipe
+import app.lume.core.argbToHex
 import app.lume.core.TextOverlay
 import app.lume.data.DraftRepository
 import app.lume.data.DraftThumbnails
@@ -81,6 +82,7 @@ data class EditorUiState(
     val paletteColors: List<Int> = emptyList(),
     /** Ids dos últimos presets usados (máx. 4, o mais recente primeiro). */
     val recentPresetIds: List<String> = emptyList(),
+    val recentColorHexes: List<String> = emptyList(),
     /** A dica do gesto segurar-pra-ver-original já foi exibida uma vez. */
     val originalHintShown: Boolean = false
 )
@@ -184,6 +186,16 @@ class EditorViewModel(
                 }
                 .collect { ids ->
                     _uiState.update { it.copy(recentPresetIds = ids) }
+                }
+        }
+        viewModelScope.launch {
+            appContext.appDataStore.data
+                .map { prefs ->
+                    prefs[PreferenceKeys.RECENT_COLOR_HEXES].orEmpty()
+                        .split(",").filter { it.isNotBlank() }.take(8)
+                }
+                .collect { hexes ->
+                    _uiState.update { it.copy(recentColorHexes = hexes) }
                 }
         }
         refreshUserLuts()
@@ -849,6 +861,19 @@ class EditorViewModel(
             )
         }
         refreshRender()
+    }
+
+    /** Guarda a cor nos últimos usados do seletor (máx. 8) e persiste. */
+    fun rememberColor(argb: Int) {
+        val hex = argbToHex(argb)
+        val hexes = (listOf(hex) + _uiState.value.recentColorHexes)
+            .distinct().take(8)
+        _uiState.update { it.copy(recentColorHexes = hexes) }
+        viewModelScope.launch {
+            appContext.appDataStore.edit { prefs ->
+                prefs[PreferenceKeys.RECENT_COLOR_HEXES] = hexes.joinToString(",")
+            }
+        }
     }
 
     /** Guarda o preset nos últimos usados (máx. 4) e persiste. */
