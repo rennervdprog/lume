@@ -22,6 +22,7 @@ import androidx.compose.foundation.gestures.AnchoredDraggableState
 import androidx.compose.foundation.gestures.DraggableAnchors
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.anchoredDraggable
+import androidx.compose.foundation.gestures.rememberSplineBasedDecay
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
@@ -1080,7 +1081,8 @@ fun DraftCard(
 ) {
     val density = LocalDensity.current
     val deleteWidthPx = with(density) { 96.dp.toPx() }
-    val swipeState = remember(density) {
+    val decaySpec = rememberSplineBasedDecay<Float>()
+    val swipeState = remember(density, decaySpec) {
         AnchoredDraggableState<Int>(
             initialValue = 0,
             anchors = DraggableAnchors {
@@ -1089,7 +1091,8 @@ fun DraftCard(
             },
             positionalThreshold = { distance -> distance * 0.5f },
             velocityThreshold = { with(density) { 125.dp.toPx() } },
-            animationSpec = spring()
+            snapAnimationSpec = spring(),
+            decayAnimationSpec = decaySpec
         )
     }
     // O estado do deslize manda para o pai; o pai manda de volta
