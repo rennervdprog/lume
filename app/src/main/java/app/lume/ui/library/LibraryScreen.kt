@@ -1,6 +1,6 @@
-package app.lume.ui.library
-
 @file:OptIn(ExperimentalFoundationApi::class)
+
+package app.lume.ui.library
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -1081,7 +1081,7 @@ fun DraftCard(
     val density = LocalDensity.current
     val deleteWidthPx = with(density) { 96.dp.toPx() }
     val swipeState = remember(density) {
-        AnchoredDraggableState(
+        AnchoredDraggableState<Int>(
             initialValue = 0,
             anchors = DraggableAnchors {
                 0 at 0f

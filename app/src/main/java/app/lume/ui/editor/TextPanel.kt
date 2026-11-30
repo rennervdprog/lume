@@ -307,8 +307,7 @@ internal fun TextPanel(
                 },
                 onCurveChange = { degrees ->
                     update { it.copy(curveArcDegrees = degrees) }
-                },
-                onColorHoldCopy = onColorHoldCopy
+                }
             )
         }
         Text(
