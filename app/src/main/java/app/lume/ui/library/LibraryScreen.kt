@@ -1102,7 +1102,12 @@ fun DraftCard(
     }
     LaunchedEffect(swipeOpen) {
         if (!swipeOpen && swipeState.currentValue == 1) {
-            swipeState.animateTo(0)
+            // Fechar por fora (outro cartão abriu, entrou no
+            // Selecionar): na 1.7.0 não existe animateTo/snapTo no
+            // AnchoredDraggableState — o caminho público é
+            // anchoredDrag(targetValue), que leva o cartão ao
+            // selo 0 (sem animação; a atenção está no outro cartão).
+            swipeState.anchoredDrag(targetValue = 0) { }
         }
     }
     val badges = remember(draft) {
