@@ -1,5 +1,6 @@
 package app.lume
 
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
@@ -39,7 +40,7 @@ class EditorScreenUiTest {
     private lateinit var viewModel: EditorViewModel
     private var backPressed = false
 
-    private fun setEditorContent() {
+    private fun setEditorContent(withPhoto: Boolean = false) {
         viewModel = createTestEditorViewModel(
             composeRule.activity.applicationContext
         )
@@ -52,6 +53,24 @@ class EditorScreenUiTest {
                     onOpenPaywall = {}
                 )
             }
+        }
+        composeRule.waitForIdle()
+        if (withPhoto) loadSamplePhoto()
+    }
+
+    /**
+     * Abre a foto de exemplo no ViewModel: sem foto a tela só mostra
+     * o placeholder "Nenhuma foto aberta" e não há topbar (nem ✔️
+     * nem ←) para testar.
+     */
+    private fun loadSamplePhoto() {
+        val context = composeRule.activity
+        val uri = Uri.parse(
+            "android.resource://${context.packageName}/${R.drawable.sample_landscape}"
+        )
+        viewModel.openPhoto(uri)
+        composeRule.waitUntil(timeoutMillis = 8000) {
+            viewModel.uiState.value.preview != null
         }
         composeRule.waitForIdle()
     }
@@ -85,16 +104,17 @@ class EditorScreenUiTest {
 
     @Test
     fun confirmarCortarMantemTrilhoEContinuaEditando() {
-        setEditorContent()
+        setEditorContent(withPhoto = true)
         tapRail("Cortar")
-        composeRule.onNodeWithText("Corta as bordas para não deixar cantos vazios.")
-            .assertIsDisplayed()
+        // Aba "Corrigir" do painel Cortar: texto único do painel
+        // aberto (o texto "Corta as bordas..." é da aba Corrigir,
+        // não da aba Cortar — run 47407806890).
+        composeRule.onNodeWithText("Corrigir").assertIsDisplayed()
         composeRule.onNodeWithTag("editor_topbar_confirm").performClick()
         composeRule.waitForIdle()
         // O ✔️ fecha o painel mas o trilho fica: dá pra continuar.
         composeRule.onNodeWithTag("editor_tool_rail").assertIsDisplayed()
-        composeRule.onNodeWithText("Corta as bordas para não deixar cantos vazios.")
-            .assertDoesNotExist()
+        composeRule.onNodeWithText("Corrigir").assertDoesNotExist()
         // Tocar em Ajustar reabre o painel.
         tapRail("Ajustar")
         composeRule.onNodeWithText("Luz").assertIsDisplayed()
@@ -102,7 +122,7 @@ class EditorScreenUiTest {
 
     @Test
     fun voltarFechaPainelAntesDeSair() {
-        setEditorContent()
+        setEditorContent(withPhoto = true)
         // Painel aberto (Ajustar): o voltar do sistema fecha o painel,
         // não sai do editor.
         composeRule.runOnUiThread {
@@ -120,7 +140,7 @@ class EditorScreenUiTest {
 
     @Test
     fun setaDaTopbarFechaPainelAntesDeSair() {
-        setEditorContent()
+        setEditorContent(withPhoto = true)
         // Painel aberto: o ← confirma a ferramenta em vez de sair.
         composeRule.onNodeWithTag("editor_topbar_back").performClick()
         composeRule.waitForIdle()
