@@ -44,6 +44,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -351,6 +353,11 @@ private fun StylesTab(
                                 horizontal = LumeSpacing.sm,
                                 vertical = LumeSpacing.xs
                             )
+                            // Estado selecionado na semântica (0.15.13):
+                            // o teste do tremor afirma que o estilo
+                            // tocado CONTINUA selecionado; o TalkBack
+                            // também anuncia o estilo ativo.
+                            .semantics { selected = active }
                             .testTag("text_style_${style.name.lowercase()}"),
                         contentAlignment = Alignment.Center
                     ) {

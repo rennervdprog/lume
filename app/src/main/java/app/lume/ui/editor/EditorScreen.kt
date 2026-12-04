@@ -3,6 +3,7 @@ package app.lume.ui.editor
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -452,13 +453,18 @@ fun EditorScreen(
     // Persistência do texto (0.15.7): a tela continua dona da lista
     // (giro de tela via rememberSaveable); o rascunho do banco é a
     // persistência de verdade (fechar o app). A ida persiste cada
-    // mudança (tecla, arrasto, pinça); a volta aplica o restaurado ao
-    // reabrir — e só copia quando difere, para não brigar com a
-    // digitação: o eco da ida volta igual e o efeito não faz nada.
+    // mudança (tecla, arrasto, pinça); a volta aplica o restaurado
+    // SÓ quando o ViewModel carrega um rascunho novo (versão) — e
+    // só copia quando difere, para não brigar com a digitação.
     LaunchedEffect(textLayers) {
         viewModel.updateTextOverlays(textLayers)
     }
-    LaunchedEffect(state.textOverlays) {
+    // A volta dispara SÓ pela versão (0.15.13): abrir rascunho,
+    // redefinir ou desfazer a limpeza. Disparar por qualquer
+    // mudança de textOverlays desfazia o estilo tocado na hora
+    // (o "tremendo"): a restauração escrevia a lista velha do
+    // ViewModel por cima da tela.
+    LaunchedEffect(state.textDraftVersion) {
         val restored = state.textOverlays
         if (restored != textLayers) {
             textLayers = restored.ifEmpty { listOf(TextOverlay()) }
@@ -764,6 +770,10 @@ fun EditorScreen(
         panelVisible = false
     }
 
+    // Voltar do sistema fecha o painel antes de sair (0.15.13):
+    // sem BackHandler, o voltar saía do editor com o painel aberto.
+    BackHandler(enabled = panelVisible) { onConfirmPanel() }
+
     Scaffold(
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbarHostState) }
@@ -833,7 +843,10 @@ fun EditorScreen(
                         onDiscard = onDiscardPanel,
                         discardRequireHold = viewModel.hasPanelChanges(),
                         onConfirm = onConfirmPanel,
-                        onBack = onBack,
+                        // ← fecha o painel antes de sair (0.15.13):
+                        // com o painel aberto ele confirma a
+                        // ferramenta; fechado, sai do editor.
+                        onBack = { if (panelVisible) onConfirmPanel() else onBack() },
                         canUndo = state.canUndo,
                         onUndoTap = { if (state.canUndo) viewModel.undo() },
                         canRedo = state.canRedo,
@@ -2173,7 +2186,7 @@ fun EditorScreen(
                                         viewModel.updateRecipeDraft(beforeRecipe)
                                         viewModel.commitRecipe()
                                         viewModel.updateGeometry(beforeGeometry)
-                                        viewModel.updateTextOverlays(beforeTexts)
+                                        viewModel.restoreTextOverlays(beforeTexts)
                                         if (preset != null) {
                                             viewModel.applyPreset(preset)
                                             if (beforeIntensity != 1f) {
@@ -2191,7 +2204,11 @@ fun EditorScreen(
                     }
                 }
             }
-            if (chromeVisible) {
+            // O trilho sobrevive ao painel fechado (0.15.13): depois
+            // do ✔️ o usuário continua editando tocando numa
+            // ferramenta. Antes o trilho sumia junto com o painel e
+            // o editor ficava sem saída (só o voltar, que saía).
+            if (!fullscreen) {
                 HorizontalDivider()
                 EditorToolRail(
                     selected = selectedTool,

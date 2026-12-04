@@ -58,6 +58,15 @@ data class EditorUiState(
     val geometry: Geometry = Geometry.IDENTITY,
     /** Textos sobre a foto (0.15.7, lista na 0.15.10): guardados no rascunho, restaurados ao reabrir. */
     val textOverlays: List<TextOverlay> = emptyList(),
+    /**
+     * Versão da lista de texto vinda do ViewModel (0.15.13): só muda
+     * quando o ViewModel é a FONTE de uma lista nova — abrir rascunho,
+     * redefinir tudo ou desfazer a limpeza. A ida (tela → ViewModel)
+     * nunca muda: a restauração da tela dispara só por essa versão,
+     * nunca por qualquer mudança de textOverlays — sem isso, a
+     * restauração desfazia o estilo tocado (texto "tremendo").
+     */
+    val textDraftVersion: Int = 0,
     val presets: List<Preset> = emptyList(),
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
@@ -606,6 +615,7 @@ class EditorViewModel(
                     recipe = startRecipe,
                     geometry = currentGeometry,
                     textOverlays = currentTextOverlays,
+                    textDraftVersion = it.textDraftVersion + 1,
                     isLoadingPhoto = false
                 )
             }
@@ -693,6 +703,7 @@ class EditorViewModel(
                 recipe = Recipe.IDENTITY,
                 geometry = Geometry.IDENTITY,
                 textOverlays = emptyList(),
+                textDraftVersion = it.textDraftVersion + 1,
                 canUndo = history.canUndo,
                 canRedo = history.canRedo,
                 appliedPresetName = null,
@@ -725,6 +736,24 @@ class EditorViewModel(
         if (clamped == currentTextOverlays) return
         currentTextOverlays = clamped
         _uiState.update { it.copy(textOverlays = clamped) }
+        scheduleDraftPersist()
+    }
+
+    /**
+     * Restaura a lista de texto vinda do ViewModel (0.15.13): só para
+     * o "Desfazer" da limpeza total — a tela adota a lista porque a
+     * versão muda. A ida (updateTextOverlays) nunca muda a versão.
+     */
+    fun restoreTextOverlays(overlays: List<TextOverlay>) {
+        val clamped = overlays.map { it.clamped() }
+        if (clamped == currentTextOverlays) return
+        currentTextOverlays = clamped
+        _uiState.update {
+            it.copy(
+                textOverlays = clamped,
+                textDraftVersion = it.textDraftVersion + 1
+            )
+        }
         scheduleDraftPersist()
     }
 
