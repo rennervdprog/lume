@@ -1,5 +1,9 @@
 package app.lume
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -50,12 +54,17 @@ class LumeDraftCardUiTest {
     ) {
         composeRule.setContent {
             LumeTheme {
+                // O pai real (PhotosTab) guarda qual cartão está
+                // aberto e devolve no swipeOpen; sem esse fio o
+                // Excluir ficaria desabilitado e o LaunchedEffect
+                // de fechar fecharia o cartão logo após o deslize.
+                var swipeOpen by remember { mutableStateOf(false) }
                 DraftCard(
                     draft = draft,
                     selected = false,
                     selectionMode = false,
-                    swipeOpen = false,
-                    onSwipeOpenChange = {},
+                    swipeOpen = swipeOpen,
+                    onSwipeOpenChange = { swipeOpen = it },
                     onDelete = onDelete,
                     onOpen = onOpen
                 )
