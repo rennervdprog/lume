@@ -91,8 +91,14 @@ class TextOverlayTest {
         val outlined = TextStylePreset.CONTORNO.apply(base)
         assertEquals(0, outlined.colorArgb)
         assertEquals(0.06f, outlined.outlineWidthFraction, 0.0001f)
-        val stamped = TextStylePreset.CARIMBO.apply(base)
-        assertEquals(-8f, stamped.rotationDegrees, 0.0001f)
+        // Estilo NUNCA impõe rotação: preserva a da camada (0.15.12 —
+        // antes o Carimbo fixava -8° e os demais zeravam, e o texto
+        // "pulava" a cada toque de estilo, parecendo outro texto).
+        val rotated = TextOverlay(text = "Oi", rotationDegrees = 12f)
+        val stamped = TextStylePreset.CARIMBO.apply(rotated)
+        assertEquals(12f, stamped.rotationDegrees, 0.0001f)
+        val titledRotated = TextStylePreset.TITULO.apply(rotated)
+        assertEquals(12f, titledRotated.rotationDegrees, 0.0001f)
         assertTrue(titled.matches(TextStylePreset.TITULO))
         assertFalse(base.matches(TextStylePreset.TITULO))
     }

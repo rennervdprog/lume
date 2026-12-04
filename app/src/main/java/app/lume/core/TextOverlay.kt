@@ -126,9 +126,11 @@ data class TextOverlay(
 
 /**
  * Estilos prontos de 1 toque (0.15.10, Bloco 1): um look completo
- * — fonte, tamanho, negrito, espaçamento, contorno, fundo, sombra,
- * rotação e curva. Aplicar um estilo NUNCA muda o texto nem a
- * posição da camada; só o visual.
+ * — fonte, tamanho, negrito, espaçamento, contorno, fundo, sombra
+ * e curva. Aplicar um estilo NUNCA muda o texto, a posição nem a
+ * rotação da camada; só o visual. A rotação só muda pelo slider
+ * Girar — o estilo a preserva (antes o Carimbo impunha -8° e os
+ * demais zeravam, e o texto "pulava" a cada toque de estilo).
  */
 @Serializable
 enum class TextStylePreset(val displayName: String) {
@@ -147,7 +149,7 @@ enum class TextStylePreset(val displayName: String) {
             sizeFraction = 0.14f,
             bold = false,
             letterSpacingEm = 0.02f,
-            rotationDegrees = 0f,
+            rotationDegrees = base.rotationDegrees,
             align = TextAlign.CENTER,
             outlineWidthFraction = 0f,
             backgroundEnabled = false,
@@ -161,7 +163,7 @@ enum class TextStylePreset(val displayName: String) {
             sizeFraction = 0.10f,
             bold = false,
             letterSpacingEm = 0f,
-            rotationDegrees = 0f,
+            rotationDegrees = base.rotationDegrees,
             align = TextAlign.CENTER,
             outlineWidthFraction = 0f,
             backgroundEnabled = false,
@@ -175,7 +177,7 @@ enum class TextStylePreset(val displayName: String) {
             sizeFraction = 0.08f,
             bold = true,
             letterSpacingEm = 0.02f,
-            rotationDegrees = 0f,
+            rotationDegrees = base.rotationDegrees,
             align = TextAlign.CENTER,
             outlineWidthFraction = 0f,
             backgroundEnabled = true,
@@ -190,7 +192,7 @@ enum class TextStylePreset(val displayName: String) {
             sizeFraction = 0.12f,
             bold = false,
             letterSpacingEm = 0.02f,
-            rotationDegrees = 0f,
+            rotationDegrees = base.rotationDegrees,
             align = TextAlign.CENTER,
             outlineWidthFraction = 0.06f,
             outlineColorArgb = TextOverlay.DEFAULT_COLOR_ARGB,
@@ -205,7 +207,7 @@ enum class TextStylePreset(val displayName: String) {
             sizeFraction = 0.12f,
             bold = false,
             letterSpacingEm = 0f,
-            rotationDegrees = 0f,
+            rotationDegrees = base.rotationDegrees,
             align = TextAlign.CENTER,
             outlineWidthFraction = 0f,
             backgroundEnabled = false,
@@ -219,7 +221,7 @@ enum class TextStylePreset(val displayName: String) {
             sizeFraction = 0.11f,
             bold = false,
             letterSpacingEm = 0.02f,
-            rotationDegrees = -8f,
+            rotationDegrees = base.rotationDegrees,
             align = TextAlign.CENTER,
             outlineWidthFraction = 0.05f,
             outlineColorArgb = TextOverlay.DEFAULT_COLOR_ARGB,
@@ -234,7 +236,7 @@ enum class TextStylePreset(val displayName: String) {
             sizeFraction = 0.06f,
             bold = false,
             letterSpacingEm = 0.25f,
-            rotationDegrees = 0f,
+            rotationDegrees = base.rotationDegrees,
             align = TextAlign.CENTER,
             outlineWidthFraction = 0f,
             backgroundEnabled = false,
@@ -248,7 +250,7 @@ enum class TextStylePreset(val displayName: String) {
             sizeFraction = 0.13f,
             bold = true,
             letterSpacingEm = 0.02f,
-            rotationDegrees = 0f,
+            rotationDegrees = base.rotationDegrees,
             align = TextAlign.CENTER,
             outlineWidthFraction = 0f,
             backgroundEnabled = false,

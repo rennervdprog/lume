@@ -67,14 +67,32 @@ class ComposedCurveTest {
     @Test
     fun realcesESombrasAgemNasFaixasCertas() {
         val highlights = ComposedCurve.points(Recipe(highlights = -100f))
-        // Peso do smoothstep(0.55, 0.95) em x=0.875 ≈ 0.907, não 0.5:
-        // y = 0.875 × (1 - 0.907) ≈ 0.0817 (reproduzido no Python e no CI).
-        assertEquals(0.0817f, yAt(highlights, 0.875f), 0.02f)
+        // Realces negativo comprime os claros num platô (0.15.12):
+        // sem o envelope monótono a curva invertia e y(0.875) caía
+        // para 0.0817 (negativo azul/amarelo no vídeo do Renner).
+        assertEquals(0.5742f, yAt(highlights, 0.875f), 0.02f)
         assertEquals(0.125f, yAt(highlights, 0.125f), 0.01f)
 
         val shadows = ComposedCurve.points(Recipe(shadows = 100f))
         assertEquals(0.92f, yAt(shadows, 0.125f), 0.02f)
         assertEquals(0.875f, yAt(shadows, 0.875f), 0.01f)
+    }
+
+    @Test
+    fun realcesOuBrancosNegativosNaoInvertemACurva() {
+        listOf(
+            Recipe(highlights = -100f),
+            Recipe(highlights = -70f),
+            Recipe(whites = -100f)
+        ).forEach { recipe ->
+            val points = ComposedCurve.points(recipe)
+            points.zipWithNext { a, b ->
+                assertTrue(
+                    "curva inverteu em x=${b.x}: y ${a.y} -> ${b.y}",
+                    b.y >= a.y - 0.001f
+                )
+            }
+        }
     }
 
     @Test

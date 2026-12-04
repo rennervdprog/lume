@@ -16,8 +16,8 @@ android {
         applicationId = "app.solarize"
         minSdk = 24
         targetSdk = 36
-        versionCode = 29
-        versionName = "0.15.11"
+        versionCode = 30
+        versionName = "0.15.12"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

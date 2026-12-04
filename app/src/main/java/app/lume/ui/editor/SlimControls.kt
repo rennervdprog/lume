@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -129,7 +130,10 @@ internal fun Modifier.holdToConfirm(
  * clampado, o polegar fica no limite e um círculo tracejado
  * acompanha a posição crua do dedo. Duplo toque chama
  * [onDoubleTap] sem mudar o valor. Não há bolha de valor: o valor
- * vive na linha do rótulo, em [SlimSliderRow].
+ * vive na linha do rótulo, em [SlimSliderRow]. O arrasto só começa
+ * após o touch slop horizontal — rolar o painel com o dedo sobre
+ * o slider não muda o valor (o toque simples sem arrastar também
+ * não muda mais: não há tap-to-set).
  *
  * O Slider do Material 3 não permite afinar o trilho nem o polegar
  * sem reescrever o trilho inteiro — por isso o controle é próprio.
@@ -198,15 +202,26 @@ internal fun SlimSlider(
                                 if (!change.pressed) up = true
                             }
                         } else {
-                            isDragging = true
-                            ghostX = null
                             var effectiveX = down.position.x
                             val startY = down.position.y
                             val recent = mutableListOf<Pair<Long, Float>>()
                             recent.add(downTime to down.position.x)
-                            latestOnValueChange(valueFromX(down.position.x))
                             var lastFraction =
                                 (down.position.x / widthPx).coerceIn(0f, 1f)
+                            // Portão de touch slop horizontal: o slider
+                            // só vira arrasto quando o gesto é de fato
+                            // horizontal. Gesto vertical (rolar o painel)
+                            // ou toque sem arrastar retorna null — o valor
+                            // não muda e o gesto fica para o pai rolar.
+                            val slopChange =
+                                awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ ->
+                                    change.consume()
+                                    effectiveX = change.position.x
+                                }
+                            if (slopChange == null) return@awaitEachGesture
+                            isDragging = true
+                            ghostX = null
+                            latestOnValueChange(valueFromX(effectiveX))
                             var finished = false
                             while (!finished) {
                                 val event = awaitPointerEvent()

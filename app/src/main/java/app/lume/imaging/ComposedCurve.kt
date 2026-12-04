@@ -44,6 +44,17 @@ internal object ComposedCurve {
             y += (0.5f - y) * fade
             y.coerceIn(0f, 1f)
         }
+        // Realces/Brancos negativos não podem inverter a curva: o
+        // ramo negativo do applyBand faz a saída cair quando x sobe
+        // (Realces -70/-85 virava negativo). A partir do início da
+        // faixa de realces a saída só pode subir (platô, como no
+        // Lightroom) — os claros comprimem em vez de inverter.
+        if (recipe.highlights < 0f || recipe.whites < 0f) {
+            val start = (0.55f * (ToneCurveLut.SIZE - 1)).roundToInt()
+            for (i in start + 1 until ToneCurveLut.SIZE) {
+                if (composed[i] < composed[i - 1]) composed[i] = composed[i - 1]
+            }
+        }
         val n = count.coerceAtLeast(2)
         return List(n) { k ->
             val x = k / (n - 1f)
