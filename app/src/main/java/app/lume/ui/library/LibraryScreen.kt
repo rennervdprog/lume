@@ -1107,7 +1107,7 @@ fun DraftCard(
             // AnchoredDraggableState — o caminho público é
             // anchoredDrag(targetValue), que leva o cartão ao
             // selo 0 (sem animação; a atenção está no outro cartão).
-            swipeState.anchoredDrag(targetValue = 0) { }
+            swipeState.anchoredDrag(targetValue = 0) { _, _ -> }
         }
     }
     val badges = remember(draft) {
