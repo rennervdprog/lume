@@ -88,7 +88,9 @@ class LumeDraftCardUiTest {
         composeRule.waitForIdle()
         // O Excluir só é alcançável com o cartão aberto: com ele
         // fechado o toque cairia no cartão (abriria o editor).
-        composeRule.onNodeWithTag("draft_delete_d1").performClick()
+        // useUnmergedTree: a tag do Excluir vive na árvore
+        // não-mesclada — o cartão clicável mescla a semântica.
+        composeRule.onNodeWithTag("draft_delete_d1", useUnmergedTree = true).performClick()
         assertTrue(deleted)
         assertTrue(!opened)
     }
