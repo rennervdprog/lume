@@ -435,7 +435,7 @@ fun PhotosTab(
                     state = gridState,
                     columns = StaggeredGridCells.Fixed(2),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalItemSpacing = 8.dp,
                     contentPadding = PaddingValues(
                         start = 8.dp,
                         end = 8.dp,
@@ -498,6 +498,8 @@ fun PhotosTab(
                                             .colorScheme.onTertiary
                                     ),
                                     border = FilterChipDefaults.filterChipBorder(
+                                        enabled = true,
+                                        selected = filter == entry,
                                         borderColor = MaterialTheme.colorScheme
                                             .surfaceContainerHighest,
                                         selectedBorderColor = Color.Transparent
