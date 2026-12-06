@@ -69,8 +69,13 @@ class LumeCameraUiTest {
 
     @Test
     fun atalhoCameraAbreExplicacaoDaPermissao() {
+        // 0.15.15: o "Começar" nasce abaixo da dobra no mosaico
+        // (linha de filtros + grade preguiçosa) — esperar por ele
+        // parado expira (run 47678619561). Espera o "Suas edições",
+        // que nasce no topo, e rola até a linha da Câmera logo
+        // abaixo: se ela não renderizasse, a rolagem falharia.
         composeRule.waitUntil(timeoutMillis = 8000) {
-            nodesWith("Começar")
+            nodesWith("Suas edições")
         }
         // 0.15.9: "Começar" são linhas verticais — a Câmera é a 4ª
         // linha da grade, não mais o último atalho da fileira. Rola

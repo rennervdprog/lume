@@ -48,13 +48,21 @@ class LumeHomeV5UiTest {
 
     @Test
     fun homeMostraComecarEEstadoVazio() {
+        // 0.15.15: o mosaico (LazyVerticalStaggeredGrid) é mais
+        // preguiçoso que a grade antiga e a linha de filtros
+        // empurrou o "Começar" para baixo da dobra no emulador
+        // pequeno — esperar por ele parado nunca resolve (mesma
+        // lição do texto de galeria vazia lá embaixo). Espera um
+        // nó que nasce no topo ("Suas edições") e rola até o
+        // "Começar": se ele não renderizasse de verdade, a rolagem
+        // falharia do mesmo jeito, então o teste continua provando.
         composeRule.waitUntil(timeoutMillis = 8000) {
-            nodesWith("Começar")
+            nodesWith("Suas edições")
         }
-        composeRule.onNodeWithText("Começar").assertIsDisplayed()
-        // O 1º atalho agora é "Aplicar preset" ("Abrir foto" saiu da
-        // fileira na 0.15.8 — o trabalho dele passou a ser só do FAB).
-        composeRule.onNodeWithText("Aplicar preset").assertIsDisplayed()
+        // Sem rascunhos: o cartão de estado vazio no lugar da tira.
+        composeRule.onNodeWithText("Suas edições").assertIsDisplayed()
+        composeRule.onNodeWithText("Nenhuma edição em andamento").assertExists()
+        composeRule.onNodeWithText("Editar foto").assertExists()
         // FAB estendido da 0.15.8: laranja, com o texto "Nova edição".
         // O nó de texto dentro do ExtendedFloatingActionButton nunca
         // lê como "exibido" na semântica (runs 46159553473 e
@@ -74,10 +82,14 @@ class LumeHomeV5UiTest {
         composeRule.onNodeWithTag("home_search").performClick()
         composeRule.onNodeWithTag("photo_search").assertIsDisplayed()
         composeRule.onNodeWithTag("home_search").performClick()
-        // Sem rascunhos: o cartão de estado vazio no lugar da tira.
-        composeRule.onNodeWithText("Suas edições").assertIsDisplayed()
-        composeRule.onNodeWithText("Nenhuma edição em andamento").assertExists()
-        composeRule.onNodeWithText("Editar foto").assertExists()
+        // Rola até o "Começar" antes de conferir: ele nasce abaixo
+        // da dobra no mosaico da 0.15.15.
+        composeRule.onNodeWithTag("photos_grid")
+            .performScrollToNode(hasText("Começar"))
+        composeRule.onNodeWithText("Começar").assertIsDisplayed()
+        // O 1º atalho agora é "Aplicar preset" ("Abrir foto" saiu da
+        // fileira na 0.15.8 — o trabalho dele passou a ser só do FAB).
+        composeRule.onNodeWithText("Aplicar preset").assertIsDisplayed()
         // 0.15.9: "Começar" são 4 linhas verticais (ícone, nome e
         // seta) — nada cortado na borda. A Câmera é a 4ª linha e o
         // LUT saiu daqui (continua no Filtro, aba LUTs).
