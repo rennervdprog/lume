@@ -46,11 +46,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
-import androidx.compose.foundation.lazy.staggeredgrid.items
-import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -368,7 +368,7 @@ fun PhotosTab(
 
     // A grade rola por baixo da barra translúcida: o estado de
     // rolagem acende o divisor da barra.
-    val gridState = rememberLazyStaggeredGridState()
+    val gridState = rememberLazyGridState()
     val topBarScrolled = gridState.firstVisibleItemIndex > 0 ||
         gridState.firstVisibleItemScrollOffset > 0
 
@@ -427,15 +427,15 @@ fun PhotosTab(
                 )
             }
             else -> {
-                // Mosaico (0.15.15): 2 colunas, cada foto na sua
-                // proporção — retrato alto, paisagem baixa. A grade
-                // antiga de 3 quadrados iguais virou parede de
-                // quadradinhos; o mosaico mostra a foto de verdade.
-                LazyVerticalStaggeredGrid(
+                // Grade padrão (0.15.16): 3 colunas de quadrados —
+                // o mosaico da 0.15.15 ficou feio no aparelho dele,
+                // volta o formato que ele já conhecia. Filtros, card
+                // novo e conserto da travada ficam.
+                LazyVerticalGrid(
                     state = gridState,
-                    columns = StaggeredGridCells.Fixed(2),
+                    columns = GridCells.Fixed(3),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalItemSpacing = 8.dp,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = PaddingValues(
                         start = 8.dp,
                         end = 8.dp,
@@ -447,7 +447,7 @@ fun PhotosTab(
                         .testTag("photos_grid")
                 ) {
                     if (searchExpanded) {
-                        item(span = StaggeredGridItemSpan.FullLine) {
+                        item(span = GridItemSpan(maxLineSpan)) {
                             PhotoSearchField(
                                 query = query,
                                 onQueryChange = { query = it },
@@ -461,7 +461,7 @@ fun PhotosTab(
                         }
                     }
                     if (status == PhotoPermissionStatus.PARTIAL) {
-                        item(span = StaggeredGridItemSpan.FullLine) {
+                        item(span = GridItemSpan(maxLineSpan)) {
                             PartialAccessNotice(
                                 count = photos.size,
                                 onAddMore = requestPhotoPermission,
@@ -476,7 +476,7 @@ fun PhotosTab(
                     // Filtro por tipo (0.15.15): Todas, Fotos, Prints
                     // ou Documentos — a grade filtra e os contadores
                     // por dia atualizam; seção vazia some.
-                    item(span = StaggeredGridItemSpan.FullLine) {
+                    item(span = GridItemSpan(maxLineSpan)) {
                         Row(
                             modifier = Modifier.padding(
                                 start = LumeSpacing.md,
@@ -512,7 +512,7 @@ fun PhotosTab(
                         }
                     }
                     if (state.drafts.isNotEmpty()) {
-                        item(span = StaggeredGridItemSpan.FullLine) {
+                        item(span = GridItemSpan(maxLineSpan)) {
                             Column(
                                 modifier = Modifier.padding(top = 24.dp)
                             ) {
@@ -685,7 +685,7 @@ fun PhotosTab(
                         }
                     }
                     if (state.drafts.isEmpty()) {
-                        item(span = StaggeredGridItemSpan.FullLine) {
+                        item(span = GridItemSpan(maxLineSpan)) {
                             Column(
                                 modifier = Modifier.padding(top = 24.dp)
                             ) {
@@ -743,7 +743,7 @@ fun PhotosTab(
                             }
                         }
                     }
-                    item(span = StaggeredGridItemSpan.FullLine) {
+                    item(span = GridItemSpan(maxLineSpan)) {
                         Column(
                             modifier = Modifier.padding(top = 24.dp)
                         ) {
@@ -777,7 +777,7 @@ fun PhotosTab(
                     // A URI é do próprio pacote (recurso): o
                     // ContentResolver abre sem permissão, e o
                     // Editor decodifica como qualquer foto.
-                    item(span = StaggeredGridItemSpan.FullLine) {
+                    item(span = GridItemSpan(maxLineSpan)) {
                         Column(
                             modifier = Modifier.padding(top = 24.dp)
                         ) {
@@ -819,7 +819,7 @@ fun PhotosTab(
                     }
                     if (query.isBlank()) {
                         if (groups.isEmpty()) {
-                            item(span = StaggeredGridItemSpan.FullLine) {
+                            item(span = GridItemSpan(maxLineSpan)) {
                                 Text(
                                     text = "Nenhuma foto encontrada neste aparelho.",
                                     style = MaterialTheme.typography.bodyMedium,
@@ -832,7 +832,7 @@ fun PhotosTab(
                             }
                         }
                         for (group in groups) {
-                            item(span = StaggeredGridItemSpan.FullLine) {
+                            item(span = GridItemSpan(maxLineSpan)) {
                                 DateHeader(
                                     label = group.label,
                                     count = group.items.size
@@ -850,7 +850,7 @@ fun PhotosTab(
                             }
                         }
                     } else {
-                        item(span = StaggeredGridItemSpan.FullLine) {
+                        item(span = GridItemSpan(maxLineSpan)) {
                             SectionTitle(
                                 "Suas fotos",
                                 modifier = Modifier.padding(
@@ -860,7 +860,7 @@ fun PhotosTab(
                             )
                         }
                         if (visiblePhotos.isEmpty()) {
-                            item(span = StaggeredGridItemSpan.FullLine) {
+                            item(span = GridItemSpan(maxLineSpan)) {
                                 Text(
                                     text = "Nenhuma foto com esse nome.",
                                     style = MaterialTheme.typography.bodyMedium,
@@ -883,7 +883,7 @@ fun PhotosTab(
                             )
                         }
                     }
-                    item(span = StaggeredGridItemSpan.FullLine) {
+                    item(span = GridItemSpan(maxLineSpan)) {
                         Text(
                             text = "Solarize — feito para quem vive de foto.",
                             style = MaterialTheme.typography.labelMedium,
@@ -1097,7 +1097,9 @@ private fun DevicePhotoCell(
 
     Box(
         modifier = modifier
-            .aspectRatio(photo.aspectRatio)
+            // Quadrado (padrão): o mosaico da 0.15.15 usava a
+            // proporção real da foto e ficou feio no aparelho dele.
+            .aspectRatio(1f)
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .clickable(onClick = onClick)
