@@ -447,7 +447,7 @@ fun PhotosTab(
                         .testTag("photos_grid")
                 ) {
                     if (searchExpanded) {
-                        item(span = GridItemSpan(maxLineSpan)) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
                             PhotoSearchField(
                                 query = query,
                                 onQueryChange = { query = it },
@@ -461,7 +461,7 @@ fun PhotosTab(
                         }
                     }
                     if (status == PhotoPermissionStatus.PARTIAL) {
-                        item(span = GridItemSpan(maxLineSpan)) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
                             PartialAccessNotice(
                                 count = photos.size,
                                 onAddMore = requestPhotoPermission,
@@ -476,7 +476,7 @@ fun PhotosTab(
                     // Filtro por tipo (0.15.15): Todas, Fotos, Prints
                     // ou Documentos — a grade filtra e os contadores
                     // por dia atualizam; seção vazia some.
-                    item(span = GridItemSpan(maxLineSpan)) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
                         Row(
                             modifier = Modifier.padding(
                                 start = LumeSpacing.md,
@@ -512,7 +512,7 @@ fun PhotosTab(
                         }
                     }
                     if (state.drafts.isNotEmpty()) {
-                        item(span = GridItemSpan(maxLineSpan)) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
                             Column(
                                 modifier = Modifier.padding(top = 24.dp)
                             ) {
@@ -685,7 +685,7 @@ fun PhotosTab(
                         }
                     }
                     if (state.drafts.isEmpty()) {
-                        item(span = GridItemSpan(maxLineSpan)) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
                             Column(
                                 modifier = Modifier.padding(top = 24.dp)
                             ) {
@@ -743,7 +743,7 @@ fun PhotosTab(
                             }
                         }
                     }
-                    item(span = GridItemSpan(maxLineSpan)) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
                         Column(
                             modifier = Modifier.padding(top = 24.dp)
                         ) {
@@ -777,7 +777,7 @@ fun PhotosTab(
                     // A URI é do próprio pacote (recurso): o
                     // ContentResolver abre sem permissão, e o
                     // Editor decodifica como qualquer foto.
-                    item(span = GridItemSpan(maxLineSpan)) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
                         Column(
                             modifier = Modifier.padding(top = 24.dp)
                         ) {
@@ -819,7 +819,7 @@ fun PhotosTab(
                     }
                     if (query.isBlank()) {
                         if (groups.isEmpty()) {
-                            item(span = GridItemSpan(maxLineSpan)) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
                                 Text(
                                     text = "Nenhuma foto encontrada neste aparelho.",
                                     style = MaterialTheme.typography.bodyMedium,
@@ -832,7 +832,7 @@ fun PhotosTab(
                             }
                         }
                         for (group in groups) {
-                            item(span = GridItemSpan(maxLineSpan)) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
                                 DateHeader(
                                     label = group.label,
                                     count = group.items.size
@@ -850,7 +850,7 @@ fun PhotosTab(
                             }
                         }
                     } else {
-                        item(span = GridItemSpan(maxLineSpan)) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
                             SectionTitle(
                                 "Suas fotos",
                                 modifier = Modifier.padding(
@@ -860,7 +860,7 @@ fun PhotosTab(
                             )
                         }
                         if (visiblePhotos.isEmpty()) {
-                            item(span = GridItemSpan(maxLineSpan)) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
                                 Text(
                                     text = "Nenhuma foto com esse nome.",
                                     style = MaterialTheme.typography.bodyMedium,
@@ -883,7 +883,7 @@ fun PhotosTab(
                             )
                         }
                     }
-                    item(span = GridItemSpan(maxLineSpan)) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
                         Text(
                             text = "Solarize — feito para quem vive de foto.",
                             style = MaterialTheme.typography.labelMedium,
