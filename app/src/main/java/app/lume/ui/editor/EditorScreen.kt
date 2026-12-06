@@ -514,6 +514,17 @@ fun EditorScreen(
         onConsume = { viewModel.consumeMessage() }
     )
 
+    // Abrir a foto falhou (rascunho com a permissão expirada, foto
+    // apagada da galeria): mostra o erro e volta para a Biblioteca em
+    // vez de deixar o editor aberto e vazio (0.15.14).
+    LaunchedEffect(state.photoOpenFailed) {
+        if (state.photoOpenFailed) {
+            delay(1400)
+            viewModel.consumePhotoOpenFailed()
+            onBack()
+        }
+    }
+
     LaunchedEffect(state.paywallRequested) {
         if (state.paywallRequested) {
             viewModel.consumePaywallRequest()

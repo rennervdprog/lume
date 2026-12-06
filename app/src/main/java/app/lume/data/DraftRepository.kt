@@ -11,10 +11,13 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 /**
- * Rascunho = URI da foto + receita + geometria + textos. A foto
- * original fica na galeria; a mistura guarda modo e opacidade na
- * receita, mas a segunda foto vive só na sessão (nunca no rascunho).
- * Os textos são uma lista (0.15.10): vazia = sem texto na foto.
+ * Rascunho = URI da foto + receita + geometria + textos. Desde a
+ * 0.15.14 a foto original vive numa cópia dentro do app
+ * ([DraftPhotoStore]): a URI da galeria morre quando a permissão do
+ * seletor expira, e o rascunho não pode depender dela. A mistura
+ * guarda modo e opacidade na receita, mas a segunda foto vive só na
+ * sessão (nunca no rascunho). Os textos são uma lista (0.15.10):
+ * vazia = sem texto na foto.
  */
 data class Draft(
     val id: String,

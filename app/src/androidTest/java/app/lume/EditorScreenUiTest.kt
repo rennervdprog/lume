@@ -151,4 +151,15 @@ class EditorScreenUiTest {
         composeRule.waitForIdle()
         assertTrue(backPressed)
     }
+
+    @Test
+    fun falhaAoAbrirFotoVoltaParaInicio() {
+        // Rascunho com a permissão expirada (0.15.14): abrir falha, o
+        // erro aparece e a tela volta para a Biblioteca em vez de
+        // deixar o editor aberto e vazio.
+        setEditorContent()
+        viewModel.openPhoto(Uri.parse("content://media/external/images/media/999999999"))
+        composeRule.waitUntil(timeoutMillis = 8000) { backPressed }
+        assertTrue(backPressed)
+    }
 }

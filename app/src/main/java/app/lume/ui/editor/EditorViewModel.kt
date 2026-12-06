@@ -21,6 +21,7 @@ import app.lume.data.PresetLimitReached
 import app.lume.core.Recipe
 import app.lume.core.argbToHex
 import app.lume.core.TextOverlay
+import app.lume.data.DraftPhotoStore
 import app.lume.data.DraftRepository
 import app.lume.data.DraftThumbnails
 import app.lume.data.PresetRepository
@@ -71,6 +72,12 @@ data class EditorUiState(
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     val isLoadingPhoto: Boolean = false,
+    /**
+     * Abrir a foto falhou (0.15.14): a tela volta para a Biblioteca
+     * em vez de deixar o editor aberto e vazio. A mensagem de erro
+     * vai junto no [message].
+     */
+    val photoOpenFailed: Boolean = false,
     val isExporting: Boolean = false,
     val exportedUri: Uri? = null,
     val message: String? = null,
@@ -587,19 +594,41 @@ class EditorViewModel(
             )
         }
         viewModelScope.launch {
-            val draft = draftRepository.drafts.first()
+            // A cópia local é o que faz o rascunho sobreviver à
+            // permissão do seletor (0.15.14): sem ela, a URI da galeria
+            // deixa de abrir horas depois e o rascunho morre — o cartão
+            // mostrava a foto (miniatura salva) mas o editor não abria.
+            val effectiveUri = withContext(Dispatchers.IO) {
+                DraftPhotoStore.ensureCopy(appContext, uri)
+            }
+            val allDrafts = draftRepository.drafts.first()
+            val draft = allDrafts
                 .firstOrNull { it.photoUri == uri.toString() }
+                ?: allDrafts.firstOrNull { it.photoUri == effectiveUri.toString() }
+            // O rascunho era da URI da galeria e agora há cópia local:
+            // re-aponta o rascunho para a cópia (a linha velha some,
+            // para não duplicar o cartão).
+            if (draft != null && draft.photoUri == uri.toString() &&
+                effectiveUri.toString() != uri.toString()
+            ) {
+                draftRepository.deleteDraft(draft.id)
+                draftRepository.saveDraft(
+                    effectiveUri.toString(), draft.recipe, draft.geometry, draft.textOverlays
+                )
+                DraftThumbnails.delete(appContext, uri.toString())
+            }
             val draftRecipe = draft?.recipe
             val draftGeometry = draft?.geometry ?: Geometry.IDENTITY
             val draftTextOverlays = draft?.textOverlays ?: emptyList()
             val bitmap = withContext(Dispatchers.Default) {
-                BitmapLoader.decodePreview(appContext, uri)
+                BitmapLoader.decodePreview(appContext, effectiveUri)
             }
             if (bitmap == null) {
                 _uiState.update {
                     it.copy(
                         isLoadingPhoto = false,
-                        message = "Não foi possível abrir esta foto."
+                        message = "Não foi possível abrir esta foto.",
+                        photoOpenFailed = true
                     )
                 }
                 return@launch
@@ -611,6 +640,7 @@ class EditorViewModel(
             currentTextOverlays = draftTextOverlays.map { it.clamped() }
             _uiState.update {
                 it.copy(
+                    photoUri = effectiveUri,
                     preview = bitmap.asImageBitmap(),
                     recipe = startRecipe,
                     geometry = currentGeometry,
@@ -1032,6 +1062,10 @@ class EditorViewModel(
 
     fun consumeMessage() {
         _uiState.update { it.copy(message = null) }
+    }
+
+    fun consumePhotoOpenFailed() {
+        _uiState.update { it.copy(photoOpenFailed = false) }
     }
 
     fun consumePaywallRequest() {

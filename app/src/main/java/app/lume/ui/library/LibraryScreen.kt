@@ -127,6 +127,7 @@ import app.lume.core.Preset
 import app.lume.core.RecipeColorMatrix
 import app.lume.core.Geometry
 import app.lume.data.Draft
+import app.lume.data.DraftPhotoStore
 import app.lume.data.DraftThumbnails
 import app.lume.data.photos.DevicePhoto
 import app.lume.data.photos.DevicePhotos
@@ -509,6 +510,10 @@ fun PhotosTab(
                                                     context,
                                                     draft.photoUri
                                                 )
+                                                DraftPhotoStore.delete(
+                                                    context,
+                                                    draft.photoUri
+                                                )
                                                 openSwipeId = null
                                             },
                                             onOpen = {
@@ -561,6 +566,10 @@ fun PhotosTab(
                                                     }?.let { draft ->
                                                         viewModel.deleteDraft(draft.id)
                                                         DraftThumbnails.delete(
+                                                            context,
+                                                            draft.photoUri
+                                                        )
+                                                        DraftPhotoStore.delete(
                                                             context,
                                                             draft.photoUri
                                                         )
