@@ -38,7 +38,7 @@ class DraftPhotoStoreTest {
         }
         val uri = appContext.contentResolver.insert(
             MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values
-        ) ?: fail("não inseriu no MediaStore")
+        ) ?: error("não inseriu no MediaStore")
         appContext.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
             ?: fail("não abriu para escrita")
         return uri
