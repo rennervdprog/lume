@@ -44,13 +44,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -68,6 +68,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -84,6 +85,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -129,8 +131,10 @@ import app.lume.core.Geometry
 import app.lume.data.Draft
 import app.lume.data.DraftPhotoStore
 import app.lume.data.DraftThumbnails
+import android.provider.MediaStore
 import app.lume.data.photos.DevicePhoto
 import app.lume.data.photos.DevicePhotos
+import app.lume.data.photos.PhotoFilter
 import app.lume.data.photos.SamplePhotos
 import app.lume.data.photos.groupByDay
 import app.lume.ui.editor.EditorTool
@@ -145,6 +149,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -311,6 +316,8 @@ fun PhotosTab(
     val draftsListState = rememberLazyListState()
     var query by remember { mutableStateOf("") }
     var searchExpanded by remember { mutableStateOf(false) }
+    // Filtro por tipo (0.15.15): Todas, Fotos, Prints ou Documentos.
+    var filter by remember { mutableStateOf(PhotoFilter.TODAS) }
     var photos by remember { mutableStateOf<List<DevicePhoto>>(emptyList()) }
 
     val status = permissionState.status
@@ -343,11 +350,10 @@ fun PhotosTab(
     val draftUris = remember(state.drafts) {
         state.drafts.map { it.photoUri }.toSet()
     }
-    val visiblePhotos = remember(photos, query) {
-        if (query.isBlank()) {
-            photos
-        } else {
-            photos.filter { it.displayName.contains(query, ignoreCase = true) }
+    val visiblePhotos = remember(photos, query, filter) {
+        photos.filter { photo ->
+            (filter.type == null || photo.type == filter.type) &&
+                (query.isBlank() || photo.displayName.contains(query, ignoreCase = true))
         }
     }
     // Grade agrupada por dia, sem busca: com busca, a lista é plana
@@ -362,9 +368,31 @@ fun PhotosTab(
 
     // A grade rola por baixo da barra translúcida: o estado de
     // rolagem acende o divisor da barra.
-    val gridState = rememberLazyGridState()
+    val gridState = rememberLazyStaggeredGridState()
     val topBarScrolled = gridState.firstVisibleItemIndex > 0 ||
         gridState.firstVisibleItemScrollOffset > 0
+
+    // Pré-carregamento (0.15.15): quando a rolagem mostra uma foto,
+    // as 12 seguintes já entram no cache — a miniatura não é
+    // decodificada na hora em que a célula aparece na tela.
+    val photoIndexById = remember(visiblePhotos) {
+        visiblePhotos.mapIndexed { index, photo -> photo.id to index }.toMap()
+    }
+    LaunchedEffect(gridState, visiblePhotos) {
+        snapshotFlow {
+            gridState.layoutInfo.visibleItemsInfo.mapNotNull { info ->
+                (info.key as? Long)?.let { photoIndexById[it] }
+            }.maxOrNull()
+        }.collect { lastVisible ->
+            if (lastVisible == null) return@collect
+            val next = visiblePhotos.drop(lastVisible + 1).take(12)
+            if (next.isNotEmpty()) {
+                scope.launch {
+                    next.forEach { DevicePhotos.thumbnail(context, it) }
+                }
+            }
+        }
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         when {
@@ -399,14 +427,18 @@ fun PhotosTab(
                 )
             }
             else -> {
-                LazyVerticalGrid(
+                // Mosaico (0.15.15): 2 colunas, cada foto na sua
+                // proporção — retrato alto, paisagem baixa. A grade
+                // antiga de 3 quadrados iguais virou parede de
+                // quadradinhos; o mosaico mostra a foto de verdade.
+                LazyVerticalStaggeredGrid(
                     state = gridState,
-                    columns = GridCells.Fixed(3),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    columns = StaggeredGridCells.Fixed(2),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = PaddingValues(
-                        start = 2.dp,
-                        end = 2.dp,
+                        start = 8.dp,
+                        end = 8.dp,
                         top = 58.dp,
                         bottom = 2.dp
                     ),
@@ -415,7 +447,7 @@ fun PhotosTab(
                         .testTag("photos_grid")
                 ) {
                     if (searchExpanded) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
+                        item(span = StaggeredGridItemSpan.FullLine) {
                             PhotoSearchField(
                                 query = query,
                                 onQueryChange = { query = it },
@@ -429,7 +461,7 @@ fun PhotosTab(
                         }
                     }
                     if (status == PhotoPermissionStatus.PARTIAL) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
+                        item(span = StaggeredGridItemSpan.FullLine) {
                             PartialAccessNotice(
                                 count = photos.size,
                                 onAddMore = requestPhotoPermission,
@@ -441,8 +473,44 @@ fun PhotosTab(
                             )
                         }
                     }
+                    // Filtro por tipo (0.15.15): Todas, Fotos, Prints
+                    // ou Documentos — a grade filtra e os contadores
+                    // por dia atualizam; seção vazia some.
+                    item(span = StaggeredGridItemSpan.FullLine) {
+                        Row(
+                            modifier = Modifier.padding(
+                                start = LumeSpacing.md,
+                                end = LumeSpacing.md,
+                                top = LumeSpacing.xs,
+                                bottom = LumeSpacing.xs
+                            ),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            PhotoFilter.entries.forEach { entry ->
+                                FilterChip(
+                                    selected = filter == entry,
+                                    onClick = { filter = entry },
+                                    label = { Text(entry.label) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme
+                                            .colorScheme.tertiary,
+                                        selectedLabelColor = MaterialTheme
+                                            .colorScheme.onTertiary
+                                    ),
+                                    border = FilterChipDefaults.filterChipBorder(
+                                        borderColor = MaterialTheme.colorScheme
+                                            .surfaceContainerHighest,
+                                        selectedBorderColor = Color.Transparent
+                                    ),
+                                    modifier = Modifier.testTag(
+                                        "photo_filter_${entry.name.lowercase()}"
+                                    )
+                                )
+                            }
+                        }
+                    }
                     if (state.drafts.isNotEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
+                        item(span = StaggeredGridItemSpan.FullLine) {
                             Column(
                                 modifier = Modifier.padding(top = 24.dp)
                             ) {
@@ -615,7 +683,7 @@ fun PhotosTab(
                         }
                     }
                     if (state.drafts.isEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
+                        item(span = StaggeredGridItemSpan.FullLine) {
                             Column(
                                 modifier = Modifier.padding(top = 24.dp)
                             ) {
@@ -673,7 +741,7 @@ fun PhotosTab(
                             }
                         }
                     }
-                    item(span = { GridItemSpan(maxLineSpan) }) {
+                    item(span = StaggeredGridItemSpan.FullLine) {
                         Column(
                             modifier = Modifier.padding(top = 24.dp)
                         ) {
@@ -707,7 +775,7 @@ fun PhotosTab(
                     // A URI é do próprio pacote (recurso): o
                     // ContentResolver abre sem permissão, e o
                     // Editor decodifica como qualquer foto.
-                    item(span = { GridItemSpan(maxLineSpan) }) {
+                    item(span = StaggeredGridItemSpan.FullLine) {
                         Column(
                             modifier = Modifier.padding(top = 24.dp)
                         ) {
@@ -749,7 +817,7 @@ fun PhotosTab(
                     }
                     if (query.isBlank()) {
                         if (groups.isEmpty()) {
-                            item(span = { GridItemSpan(maxLineSpan) }) {
+                            item(span = StaggeredGridItemSpan.FullLine) {
                                 Text(
                                     text = "Nenhuma foto encontrada neste aparelho.",
                                     style = MaterialTheme.typography.bodyMedium,
@@ -762,7 +830,7 @@ fun PhotosTab(
                             }
                         }
                         for (group in groups) {
-                            item(span = { GridItemSpan(maxLineSpan) }) {
+                            item(span = StaggeredGridItemSpan.FullLine) {
                                 DateHeader(
                                     label = group.label,
                                     count = group.items.size
@@ -780,7 +848,7 @@ fun PhotosTab(
                             }
                         }
                     } else {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
+                        item(span = StaggeredGridItemSpan.FullLine) {
                             SectionTitle(
                                 "Suas fotos",
                                 modifier = Modifier.padding(
@@ -790,7 +858,7 @@ fun PhotosTab(
                             )
                         }
                         if (visiblePhotos.isEmpty()) {
-                            item(span = { GridItemSpan(maxLineSpan) }) {
+                            item(span = StaggeredGridItemSpan.FullLine) {
                                 Text(
                                     text = "Nenhuma foto com esse nome.",
                                     style = MaterialTheme.typography.bodyMedium,
@@ -813,7 +881,7 @@ fun PhotosTab(
                             )
                         }
                     }
-                    item(span = { GridItemSpan(maxLineSpan) }) {
+                    item(span = StaggeredGridItemSpan.FullLine) {
                         Text(
                             text = "Solarize — feito para quem vive de foto.",
                             style = MaterialTheme.typography.labelMedium,
@@ -1027,9 +1095,10 @@ private fun DevicePhotoCell(
 
     Box(
         modifier = modifier
-            .aspectRatio(1f)
-            .clickable(onClick = onClick)
+            .aspectRatio(photo.aspectRatio)
+            .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .clickable(onClick = onClick)
     ) {
         val loaded = bitmap
         if (loaded != null) {
@@ -1167,20 +1236,39 @@ fun DraftCard(
                     enabled = !selectionMode
                 )
         ) {
-            Column {
-                Box {
-                    DraftThumbnail(
-                        photoUri = draft.photoUri,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(176.dp)
-                    )
+            // Cartão aprovado na prévia (0.15.15): título e data
+            // DENTRO da foto, sobre o degradê — sem a faixa de texto
+            // embaixo. O cartão inteiro é foto.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(176.dp)
+            ) {
+                DraftThumbnail(
+                    photoUri = draft.photoUri,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color.Black.copy(alpha = 0.65f)
+                                )
+                            )
+                        )
+                )
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(LumeSpacing.xs)
+                ) {
                     if (badges.isNotEmpty()) {
                         Row(
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .padding(LumeSpacing.xs),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(bottom = 4.dp)
                         ) {
                             badges.forEach { label ->
                                 Surface(
@@ -1200,44 +1288,48 @@ fun DraftCard(
                             }
                         }
                     }
-                    if (selected) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(LumeSpacing.xs)
-                                .size(24.dp)
+                    val title = rememberDraftTitle(draft.photoUri)
+                    if (title != null) {
+                        Text(
+                            text = title,
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    // Uma linha só (0.15.9): "Editada · agora mesmo".
+                    Text(
+                        text = "Editada · ${formatDraftDate(draft.updatedAtMillis)}",
+                        color = Color.White.copy(alpha = 0.9f),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (selected) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(LumeSpacing.xs)
+                            .size(24.dp)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.fillMaxSize()
                         ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.fillMaxSize()
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Check,
-                                    contentDescription = "Selecionado",
-                                    tint = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Filled.Check,
+                                contentDescription = "Selecionado",
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
                         }
                     }
                 }
-                // Uma linha só (0.15.9): "Editada · agora mesmo".
-                Text(
-                    text = "Editada · ${formatDraftDate(draft.updatedAtMillis)}",
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            start = LumeSpacing.sm,
-                            end = LumeSpacing.sm,
-                            top = LumeSpacing.xs,
-                            bottom = LumeSpacing.sm
-                        )
-                )
             }
         }
     }
@@ -1304,6 +1396,42 @@ private fun sampleForCollection(
     landscape: ImageBitmap?
 ): ImageBitmap? {
     return draft ?: if (collection == "Pele e Retrato") portrait else landscape
+}
+
+/**
+ * O título do cartão de rascunho (0.15.15): o nome do arquivo da
+ * foto, sem a extensão, lido da MediaStore. A cópia local (0.15.14)
+ * se chama pelo hash — sem título, só a data. URI fora da galeria
+ * (recurso, falsa) também volta sem título, nunca estoura.
+ */
+@Composable
+private fun rememberDraftTitle(photoUri: String): String? {
+    val context = LocalContext.current
+    var title by remember(photoUri) { mutableStateOf<String?>(null) }
+    LaunchedEffect(photoUri) {
+        title = withContext(Dispatchers.IO) {
+            try {
+                val uri = Uri.parse(photoUri)
+                if (uri.scheme == "file") return@withContext null
+                context.contentResolver.query(
+                    uri,
+                    arrayOf(MediaStore.Images.Media.DISPLAY_NAME),
+                    null, null, null
+                )?.use { cursor ->
+                    if (!cursor.moveToFirst()) return@use null
+                    val column =
+                        cursor.getColumnIndex(MediaStore.Images.Media.DISPLAY_NAME)
+                    if (column < 0) return@use null
+                    cursor.getString(column)
+                        ?.substringBeforeLast(".")
+                        ?.takeIf { it.isNotBlank() }
+                }
+            } catch (e: Exception) {
+                null
+            }
+        }
+    }
+    return title
 }
 
 @Composable

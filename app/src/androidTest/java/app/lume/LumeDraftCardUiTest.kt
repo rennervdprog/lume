@@ -87,6 +87,22 @@ class LumeDraftCardUiTest {
     }
 
     @Test
+    fun cartao_mostraDataDentroDaFoto() {
+        // Cartão aprovado na prévia (0.15.15): selos e "Editada · ..."
+        // vivem dentro da foto, sobre o degradê — sem a faixa de
+        // texto embaixo. A URI é falsa, então não há título.
+        setCard(
+            draft(
+                geometry = Geometry(rotationDegrees = 90),
+                textOverlays = listOf(TextOverlay(text = "Olá"))
+            )
+        )
+        composeRule.onNodeWithText("Texto").assertIsDisplayed()
+        composeRule.onNodeWithText("Corte").assertIsDisplayed()
+        composeRule.onNodeWithText("Editada", substring = true).assertIsDisplayed()
+    }
+
+    @Test
     fun cartao_deslizeEsquerda_revelaExcluirETocarApaga() {
         var deleted = false
         var opened = false
