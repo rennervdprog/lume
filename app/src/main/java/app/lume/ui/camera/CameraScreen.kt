@@ -43,11 +43,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.lume.R
 import app.lume.imaging.buildCameraFilterGroup
 import app.lume.ui.library.CameraPermissionDenied
 import app.lume.ui.library.CameraPermissionEducation
@@ -160,6 +162,10 @@ private fun CameraViewfinder(
     var camera by remember { mutableStateOf<Camera?>(null) }
     var isCapturing by remember { mutableStateOf(false) }
     var captureError by remember { mutableStateOf<String?>(null) }
+    // Textos de erro resolvidos aqui (composição): o capturePhoto roda
+    // numa coroutine e não pode chamar stringResource.
+    val saveFailedText = stringResource(R.string.camera_save_failed)
+    val captureFailedText = stringResource(R.string.camera_capture_failed)
 
     // O grupo de filtros do preset selecionado: reconstruído a cada
     // troca de preset (o visor recebe o grupo novo). A grade do LUT
@@ -196,13 +202,13 @@ private fun CameraViewfinder(
                     if (uri != null) {
                         onPhotoCaptured(uri)
                     } else {
-                        captureError = "Não foi possível salvar a foto."
+                        captureError = saveFailedText
                     }
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     isCapturing = false
-                    captureError = "Não foi possível fotografar."
+                    captureError = captureFailedText
                 }
             }
         }
@@ -247,13 +253,13 @@ private fun CameraViewfinder(
             ) {
                 Icon(
                     imageVector = Icons.Filled.ArrowBack,
-                    contentDescription = "Voltar",
+                    contentDescription = stringResource(R.string.common_back),
                     tint = Color.White
                 )
             }
             if (camera == null) {
                 Text(
-                    text = "Não foi possível abrir a câmera.",
+                    text = stringResource(R.string.camera_open_failed),
                     color = Color.White,
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.align(Alignment.Center)
@@ -284,7 +290,7 @@ private fun CameraViewfinder(
                 FilterChip(
                     selected = state.selectedPresetId == null,
                     onClick = { viewModel.selectPreset(null) },
-                    label = { Text("Original", color = Color.White) }
+                    label = { Text(stringResource(R.string.camera_preset_original), color = Color.White) }
                 )
             }
             items(items = state.presets, key = { it.id }) { preset ->

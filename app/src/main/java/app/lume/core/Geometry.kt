@@ -56,6 +56,13 @@ data class Geometry(
      * Resumo em português para a pilha de edição ("Giro 90° · Corte 4:5").
      * Precisa das dimensões da foto: o aspecto do corte só existe em pixels,
      * e o retângulo é normalizado.
+     *
+     * TODO(i18n): os trechos ("Giro %1$d°", "Espelhado", "Invertido",
+     * "Endireitar %1$s", "Corte livre", "Corte %1$s") são exibidos na
+     * pilha de edição, mas esta classe é Kotlin puro, sem Context:
+     * extrair exige passar Resources (ou resolver na UI) e migrar o
+     * consumo em EditorPanels — não trocar String por resId aqui sem
+     * essa migração, senão quebra a compilação da UI.
      */
     fun summary(imageWidth: Int, imageHeight: Int): String {
         val parts = buildList {
@@ -217,6 +224,9 @@ private fun CropRect.withAspect(
 }
 
 /** Proporções de corte prontas. Livre = sem trava de aspecto. */
+// TODO(i18n): CropRatio.label ("Livre") é exibido nos chips de corte
+// (CropPanel), mas o enum é Kotlin puro, sem Context: extrair exige
+// trocar label por resId e resolver com stringResource na UI.
 enum class CropRatio(val label: String, val aspect: Float?) {
     FREE("Livre", null),
     R1_1("1:1", 1f),

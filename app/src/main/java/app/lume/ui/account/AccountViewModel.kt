@@ -59,6 +59,9 @@ class AccountViewModel(
 
     /** E-mail/senha é TODO atrás da interface; a UI mostra isso com clareza. */
     fun emailAuthNotAvailable() {
+        // TODO(i18n): mensagem do ViewModel ainda hardcoded — não há
+        // Context aqui; extrair exige trocar UiState.message por
+        // @StringRes (ou resolver no Composable) sem mudar o fluxo.
         _uiState.update {
             it.copy(
                 message = "Entrar com e-mail ainda não está disponível nesta versão de testes."
@@ -83,6 +86,7 @@ class AccountViewModel(
         viewModelScope.launch {
             val outcome = authRepository.deleteAccount()
             if (outcome is AuthOutcome.Success) {
+                // TODO(i18n): ver emailAuthNotAvailable — mensagem hardcoded.
                 _uiState.update {
                     it.copy(message = "Conta local excluída. Seus presets neste aparelho foram mantidos.")
                 }
@@ -98,6 +102,7 @@ class AccountViewModel(
             val userPresets = presetRepository.presets.first()
                 .filter { !it.isBuiltIn }
             if (userPresets.isEmpty()) {
+                // TODO(i18n): ver emailAuthNotAvailable — mensagem hardcoded.
                 _uiState.update { it.copy(message = "Você ainda não criou presets.") }
                 return@launch
             }
@@ -118,8 +123,12 @@ class AccountViewModel(
     private fun showOutcome(outcome: AuthOutcome) {
         when (outcome) {
             is AuthOutcome.Success -> {
+                // TODO(i18n): ver emailAuthNotAvailable — mensagem hardcoded.
                 _uiState.update { it.copy(message = "Pronto.") }
             }
+            // TODO(i18n): as mensagens de NotAvailable/Failed vêm do
+            // AuthRepository (camada de dados, fora do escopo desta fase)
+            // e também precisam de extração lá.
             is AuthOutcome.NotAvailable -> {
                 _uiState.update { it.copy(message = outcome.message) }
             }

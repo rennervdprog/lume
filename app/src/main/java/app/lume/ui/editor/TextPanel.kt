@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -53,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import app.lume.R
 import app.lume.core.TextAlign as CoreTextAlign
 import app.lume.core.TextFont
 import app.lume.core.TextOverlay
@@ -120,15 +122,15 @@ internal fun TextPanel(
                 onClick = { onLayersChange(listOf(TextOverlay())) },
                 modifier = Modifier.testTag("text_add_layer")
             ) {
-                Text("Adicionar texto")
+                Text(stringResource(R.string.text_add_text))
             }
             return@Column
         }
         OutlinedTextField(
             value = layer.text,
             onValueChange = { newText -> update { it.copy(text = newText) } },
-            label = { Text("Texto na foto") },
-            placeholder = { Text("Escreva aqui") },
+            label = { Text(stringResource(R.string.text_field_label)) },
+            placeholder = { Text(stringResource(R.string.text_field_placeholder)) },
             singleLine = false,
             maxLines = TextOverlay.MAX_LINES,
             trailingIcon = {
@@ -139,7 +141,7 @@ internal fun TextPanel(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Close,
-                            contentDescription = "Limpar texto"
+                            contentDescription = stringResource(R.string.text_clear_text)
                         )
                     }
                 }
@@ -161,7 +163,9 @@ internal fun TextPanel(
             ) {
                 itemsIndexed(layers) { index, item ->
                     val selected = index == clampedIndex
-                    val label = item.text.take(10).ifBlank { "Texto ${index + 1}" }
+                    val label = item.text.take(10).ifBlank {
+                        stringResource(R.string.text_layer_fallback, index + 1)
+                    }
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
@@ -211,7 +215,7 @@ internal fun TextPanel(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "+ Adicionar",
+                                text = stringResource(R.string.text_add_layer),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -229,7 +233,7 @@ internal fun TextPanel(
                     },
                     modifier = Modifier.testTag("text_delete_layer")
                 ) {
-                    Text("Excluir")
+                    Text(stringResource(R.string.common_delete))
                 }
             }
         }
@@ -238,25 +242,25 @@ internal fun TextPanel(
             modifier = Modifier.fillMaxWidth()
         ) {
             TextTab(
-                label = "Estilos",
+                label = stringResource(R.string.text_tab_styles),
                 selected = tab == TextPanelTab.STYLES,
                 onClick = { tab = TextPanelTab.STYLES },
                 modifier = Modifier.weight(1f)
             )
             TextTab(
-                label = "Fonte",
+                label = stringResource(R.string.text_tab_font),
                 selected = tab == TextPanelTab.FONT,
                 onClick = { tab = TextPanelTab.FONT },
                 modifier = Modifier.weight(1f)
             )
             TextTab(
-                label = "Cor",
+                label = stringResource(R.string.text_tab_color),
                 selected = tab == TextPanelTab.COLOR,
                 onClick = { tab = TextPanelTab.COLOR },
                 modifier = Modifier.weight(1f)
             )
             TextTab(
-                label = "Efeito",
+                label = stringResource(R.string.text_tab_effect),
                 selected = tab == TextPanelTab.EFFECT,
                 onClick = { tab = TextPanelTab.EFFECT },
                 modifier = Modifier.weight(1f)
@@ -313,7 +317,7 @@ internal fun TextPanel(
             )
         }
         Text(
-            text = "Toque num texto na foto para selecionar. Arraste para mover, pinça muda o tamanho.",
+            text = stringResource(R.string.text_hint),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -332,7 +336,9 @@ private fun StylesTab(
                 row.forEach { style ->
                     val preview = style.apply(layer)
                     val active = layer.matches(style)
-                    val previewText = layer.text.take(14).ifBlank { "Seu texto" }
+                    val previewText = layer.text.take(14).ifBlank {
+                        stringResource(R.string.text_preview_fallback)
+                    }
                     val fillTransparent = (preview.colorArgb ushr 24) == 0
                     Box(
                         modifier = Modifier
@@ -524,13 +530,13 @@ private fun FontTab(
                 )
             }
             Text(
-                text = "Negrito",
+                text = stringResource(R.string.text_bold),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         SlimSliderRow(
-            caption = "Tamanho",
+            caption = stringResource(R.string.text_size),
             value = layer.sizeFraction * 100f,
             valueRange = TextOverlay.MIN_SIZE_FRACTION * 100f..
                 TextOverlay.MAX_SIZE_FRACTION * 100f,
@@ -542,7 +548,7 @@ private fun FontTab(
             formatValue = { "${it.roundToInt()}%" }
         )
         SlimSliderRow(
-            caption = "Espaçamento",
+            caption = stringResource(R.string.text_letter_spacing),
             value = layer.letterSpacingEm,
             valueRange = TextOverlay.MIN_LETTER_SPACING_EM..
                 TextOverlay.MAX_LETTER_SPACING_EM,
@@ -552,7 +558,7 @@ private fun FontTab(
         )
         Row(horizontalArrangement = Arrangement.spacedBy(LumeSpacing.xs)) {
             TextTab(
-                label = "Esquerda",
+                label = stringResource(R.string.text_align_left),
                 selected = layer.align == CoreTextAlign.LEFT,
                 onClick = { onAlignChange(CoreTextAlign.LEFT) },
                 modifier = Modifier
@@ -560,7 +566,7 @@ private fun FontTab(
                     .testTag("text_align_left")
             )
             TextTab(
-                label = "Centro",
+                label = stringResource(R.string.text_align_center),
                 selected = layer.align == CoreTextAlign.CENTER,
                 onClick = { onAlignChange(CoreTextAlign.CENTER) },
                 modifier = Modifier
@@ -568,7 +574,7 @@ private fun FontTab(
                     .testTag("text_align_center")
             )
             TextTab(
-                label = "Direita",
+                label = stringResource(R.string.text_align_right),
                 selected = layer.align == CoreTextAlign.RIGHT,
                 onClick = { onAlignChange(CoreTextAlign.RIGHT) },
                 modifier = Modifier
@@ -593,7 +599,7 @@ private fun ColorTab(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(LumeSpacing.sm)) {
         Text(
-            text = "Cor — da foto",
+            text = stringResource(R.string.text_color_from_photo),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurface
         )
@@ -616,7 +622,7 @@ private fun ColorTab(
             onHeldChange = onHeldChange
         )
         Text(
-            text = "Seletor de cores",
+            text = stringResource(R.string.text_color_picker),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurface
         )
@@ -650,7 +656,7 @@ private fun EffectTab(
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(
-                text = "Contorno",
+                text = stringResource(R.string.text_outline),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -670,7 +676,7 @@ private fun EffectTab(
         }
         if (outlineOn) {
             SlimSliderRow(
-                caption = "Espessura",
+                caption = stringResource(R.string.text_outline_thickness),
                 value = layer.outlineWidthFraction * 100f,
                 valueRange = 0f..(TextOverlay.MAX_OUTLINE_FRACTION * 100f),
                 onValueChange = { onOutlineChange(it / 100f, layer.outlineColorArgb) },
@@ -690,7 +696,7 @@ private fun EffectTab(
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(
-                text = "Fundo em pílula",
+                text = stringResource(R.string.text_background_pill),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -715,7 +721,7 @@ private fun EffectTab(
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(
-                text = "Sombra",
+                text = stringResource(R.string.text_shadow),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -737,7 +743,7 @@ private fun EffectTab(
         }
         if (shadowOn) {
             SlimSliderRow(
-                caption = "Intensidade",
+                caption = stringResource(R.string.common_intensity),
                 value = layer.shadowIntensity * 100f,
                 valueRange = 0f..100f,
                 onValueChange = { onShadowChange(it / 100f, layer.shadowColorArgb) },
@@ -752,7 +758,7 @@ private fun EffectTab(
             )
         }
         SlimSliderRow(
-            caption = "Girar",
+            caption = stringResource(R.string.common_rotate),
             value = layer.rotationDegrees,
             valueRange = TextOverlay.MIN_ROTATION_DEGREES..
                 TextOverlay.MAX_ROTATION_DEGREES,
@@ -765,11 +771,11 @@ private fun EffectTab(
             verticalAlignment = Alignment.CenterVertically
         ) {
             TextButton(onClick = { onRotateChange(0f) }) {
-                Text("Voltar a 0°")
+                Text(stringResource(R.string.text_reset_rotation))
             }
         }
         SlimSliderRow(
-            caption = "Curva",
+            caption = stringResource(R.string.text_curve),
             value = layer.curveArcDegrees,
             valueRange = TextOverlay.MIN_CURVE_DEGREES..
                 TextOverlay.MAX_CURVE_DEGREES,

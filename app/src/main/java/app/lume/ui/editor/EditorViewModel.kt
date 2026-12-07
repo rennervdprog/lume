@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.datastore.preferences.core.edit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.lume.R
 import app.lume.core.CopiedEditStore
 import app.lume.core.CropRatio
 import app.lume.core.CubeParseResult
@@ -323,7 +324,9 @@ class EditorViewModel(
                 null
             }
             if (bytes == null || bytes.isEmpty() || bytes.size > MAX_CUBE_BYTES) {
-                _uiState.update { it.copy(message = "Não consegui ler este arquivo.") }
+                _uiState.update {
+                    it.copy(message = appContext.getString(R.string.editor_error_read_file))
+                }
                 return@launch
             }
             when (val parsed = CubeParser.parse(String(bytes, Charsets.UTF_8))) {
@@ -341,13 +344,17 @@ class EditorViewModel(
                     )
                     if (saved == null) {
                         _uiState.update {
-                            it.copy(message = "Não consegui salvar este LUT.")
+                            it.copy(message = appContext.getString(R.string.editor_error_save_lut))
                         }
                     } else {
                         refreshUserLuts()
                         withContext(Dispatchers.Main) { applyLut(saved.id) }
                         _uiState.update {
-                            it.copy(message = "LUT \"${saved.name}\" importado.")
+                            it.copy(
+                                message = appContext.getString(
+                                    R.string.editor_lut_imported, saved.name
+                                )
+                            )
                         }
                     }
                 }
@@ -379,7 +386,9 @@ class EditorViewModel(
             UserLutStore.save(appContext, lut.id, lut.name, lut.fileName, lut.cubeSize, grid)
             LutGrids.evict(lut.id)
             refreshUserLuts()
-            _uiState.update { it.copy(message = "LUT restaurado.") }
+            _uiState.update {
+                it.copy(message = appContext.getString(R.string.editor_lut_restored))
+            }
         }
     }
 
@@ -518,7 +527,9 @@ class EditorViewModel(
         viewModelScope.launch(Dispatchers.Default) {
             val decoded = BitmapLoader.decodePreview(appContext, uri)
             if (decoded == null) {
-                _uiState.update { it.copy(message = "Não foi possível abrir esta foto.") }
+                _uiState.update {
+                    it.copy(message = appContext.getString(R.string.editor_error_open_photo))
+                }
                 return@launch
             }
             blendBitmap?.recycle()
@@ -627,7 +638,7 @@ class EditorViewModel(
                 _uiState.update {
                     it.copy(
                         isLoadingPhoto = false,
-                        message = "Não foi possível abrir esta foto.",
+                        message = appContext.getString(R.string.editor_error_open_photo),
                         photoOpenFailed = true
                     )
                 }
@@ -971,7 +982,7 @@ class EditorViewModel(
         if (_uiState.value.photoUri == null) return
         CopiedEditStore.save(history.current, _uiState.value.appliedPresetName)
         _uiState.update {
-            it.copy(message = "Edição copiada. Cole em rascunhos na Biblioteca.")
+            it.copy(message = appContext.getString(R.string.editor_copy_done))
         }
     }
 
@@ -1004,20 +1015,32 @@ class EditorViewModel(
             result.fold(
                 onSuccess = { preset ->
                     _uiState.update {
-                        it.copy(message = "Preset \"${preset.name}\" salvo.")
+                        it.copy(
+                            message = appContext.getString(
+                                R.string.editor_preset_saved, preset.name
+                            )
+                        )
                     }
                 },
                 onFailure = { error ->
                     if (error is PresetLimitReached) {
                         _uiState.update {
                             it.copy(
-                                message = "Limite de ${error.limit} presets no plano grátis.",
+                                // Texto idêntico ao original (o singular "Limite de 1 presets"
+                                // é erro de gramática do original, preservado de propósito).
+                                message = appContext.getString(
+                                    R.string.editor_preset_limit,
+                                    error.limit
+                                ),
                                 paywallRequested = true
                             )
                         }
                     } else {
                         _uiState.update {
-                            it.copy(message = error.message ?: "Não foi possível salvar o preset.")
+                            it.copy(
+                                message = error.message
+                                    ?: appContext.getString(R.string.editor_error_save_preset)
+                            )
                         }
                     }
                 }
@@ -1044,7 +1067,7 @@ class EditorViewModel(
                         it.copy(
                             isExporting = false,
                             exportedUri = savedUri,
-                            message = "Foto exportada para a galeria."
+                            message = appContext.getString(R.string.editor_export_done)
                         )
                     }
                 },
@@ -1052,7 +1075,8 @@ class EditorViewModel(
                     _uiState.update {
                         it.copy(
                             isExporting = false,
-                            message = error.message ?: "Não foi possível exportar a foto."
+                            message = error.message
+                                ?: appContext.getString(R.string.editor_error_export)
                         )
                     }
                 }

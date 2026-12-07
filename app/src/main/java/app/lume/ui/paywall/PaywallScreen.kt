@@ -52,11 +52,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.lume.R
 import app.lume.core.ProPolicy
 import app.lume.data.photos.SamplePhotos
 import app.lume.ui.editor.SolarizeIcons
@@ -88,12 +90,12 @@ fun PaywallScreen(
         modifier = modifier,
         topBar = {
             TopAppBar(
-                title = { Text("Solarize Pro") },
+                title = { Text(stringResource(R.string.paywall_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
                             imageVector = Icons.Filled.ArrowBack,
-                            contentDescription = "Voltar"
+                            contentDescription = stringResource(R.string.common_back)
                         )
                     }
                 }
@@ -114,7 +116,7 @@ fun PaywallScreen(
                         .height(56.dp)
                         .testTag("paywall_cta")
                 ) {
-                    Text("Assinar o Pro")
+                    Text(stringResource(R.string.paywall_subscribe))
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -122,15 +124,14 @@ fun PaywallScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TextButton(onClick = { viewModel.onRestoreClicked() }) {
-                        Text("Restaurar compras")
+                        Text(stringResource(R.string.paywall_restore_purchases))
                     }
                     TextButton(onClick = onBack) {
-                        Text("Continuar grátis")
+                        Text(stringResource(R.string.paywall_continue_free))
                     }
                 }
                 Text(
-                    text = "Exportação em alta resolução, presets e histórico " +
-                        "continuam grátis.",
+                    text = stringResource(R.string.paywall_free_footer),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -154,7 +155,7 @@ fun PaywallScreen(
                 ) {
                     Image(
                         painter = painterResource(id = SamplePhotos.portrait),
-                        contentDescription = "Foto de exemplo",
+                        contentDescription = stringResource(R.string.paywall_sample_photo_desc),
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -162,12 +163,11 @@ fun PaywallScreen(
                             .clip(RoundedCornerShape(16.dp))
                     )
                     Text(
-                        text = "Grátis de verdade. Pro para quem vive de foto.",
+                        text = stringResource(R.string.paywall_headline),
                         style = MaterialTheme.typography.headlineSmall
                     )
                     Text(
-                        text = "As ferramentas de quem edita todo dia — sem tirar " +
-                            "nada de quem edita de vez em quando.",
+                        text = stringResource(R.string.paywall_subheadline),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -185,7 +185,7 @@ fun PaywallScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "Pro ativo nesta versão de testes (simulação).",
+                            text = stringResource(R.string.paywall_pro_active_test),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.padding(LumeSpacing.md)
@@ -197,18 +197,18 @@ fun PaywallScreen(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(LumeSpacing.xs)) {
                     PlanRow(
-                        title = "Anual",
-                        price = "R$ 7,49 por mês",
-                        detail = "R$ 89,90 por ano",
-                        badge = "economize 50%",
+                        title = stringResource(R.string.paywall_plan_yearly),
+                        price = stringResource(R.string.paywall_price_yearly_monthly),
+                        detail = stringResource(R.string.paywall_price_yearly_total),
+                        badge = stringResource(R.string.paywall_yearly_badge),
                         selected = yearlySelected,
                         onClick = { yearlySelected = true },
                         modifier = Modifier.testTag("paywall_plan_yearly")
                     )
                     PlanRow(
-                        title = "Mensal",
-                        price = "R$ 14,90 por mês",
-                        detail = "cancele quando quiser",
+                        title = stringResource(R.string.paywall_plan_monthly),
+                        price = stringResource(R.string.paywall_price_monthly),
+                        detail = stringResource(R.string.paywall_monthly_detail),
                         badge = null,
                         selected = !yearlySelected,
                         onClick = { yearlySelected = false },
@@ -217,7 +217,7 @@ fun PaywallScreen(
                     // O único selo "preços em definição" da tela
                     // (0.15.9): o do cartão e o do rodapé morreram.
                     Text(
-                        text = "preços em definição",
+                        text = stringResource(R.string.paywall_prices_pending),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.tertiary,
                         textAlign = TextAlign.Center,
@@ -233,23 +233,23 @@ fun PaywallScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(LumeSpacing.xs)) {
                     ProFeatureRow(
                         icon = SolarizeIcons.Adjust,
-                        title = "Ajustar Pro",
-                        description = "Curvas, HSL completo e níveis."
+                        title = stringResource(R.string.paywall_feature_adjust_pro_title),
+                        description = stringResource(R.string.paywall_feature_adjust_pro_desc)
                     )
                     ProFeatureRow(
                         icon = SolarizeIcons.Blur,
-                        title = "Desfoque e pele",
-                        description = "Desfoque de fundo e pele suave."
+                        title = stringResource(R.string.paywall_feature_blur_skin_title),
+                        description = stringResource(R.string.paywall_feature_blur_skin_desc)
                     )
                     ProFeatureRow(
                         icon = SolarizeIcons.Filter,
-                        title = "Efeitos artísticos",
-                        description = "10 efeitos com intensidade."
+                        title = stringResource(R.string.paywall_feature_effects_title),
+                        description = stringResource(R.string.paywall_feature_effects_desc)
                     )
                     ProFeatureRow(
                         icon = SolarizeIcons.Blend,
-                        title = "Mistura",
-                        description = "Segunda foto com 8 modos."
+                        title = stringResource(R.string.paywall_feature_blend_title),
+                        description = stringResource(R.string.paywall_feature_blend_desc)
                     )
                 }
             }
@@ -261,9 +261,9 @@ fun PaywallScreen(
                 ) {
                     Text(
                         text = if (showAllFeatures) {
-                            "Esconder todos os recursos"
+                            stringResource(R.string.paywall_hide_all_features)
                         } else {
-                            "Ver todos os recursos"
+                            stringResource(R.string.paywall_show_all_features)
                         }
                     )
                     Icon(
@@ -292,7 +292,7 @@ fun PaywallScreen(
                     onClick = { showTestOptions = !showTestOptions },
                     modifier = Modifier.testTag("paywall_test_options")
                 ) {
-                    Text("Opções de teste")
+                    Text(stringResource(R.string.paywall_test_options))
                     Icon(
                         imageVector = if (showTestOptions) {
                             Icons.Filled.ExpandLess
@@ -320,12 +320,11 @@ fun PaywallScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Simular Pro (só testes)",
+                                    text = stringResource(R.string.paywall_simulate_pro),
                                     style = MaterialTheme.typography.titleSmall
                                 )
                                 Text(
-                                    text = "Liga e desliga o Pro neste aparelho para " +
-                                        "testar os dois planos. Não é uma compra.",
+                                    text = stringResource(R.string.paywall_simulate_pro_desc),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -490,18 +489,18 @@ private fun PaywallTableHeader() {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "Recurso",
+            text = stringResource(R.string.paywall_table_header_feature),
             style = MaterialTheme.typography.labelLarge,
             modifier = Modifier.weight(1f)
         )
         Text(
-            text = "Grátis",
+            text = stringResource(R.string.paywall_table_header_free),
             style = MaterialTheme.typography.labelLarge,
             textAlign = TextAlign.End,
             modifier = Modifier.width(88.dp)
         )
         Text(
-            text = "Pro",
+            text = stringResource(R.string.paywall_table_header_pro),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary,
             textAlign = TextAlign.End,

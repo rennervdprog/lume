@@ -36,6 +36,9 @@ class PaywallViewModel(
     fun setDebugPro(enabled: Boolean) {
         viewModelScope.launch {
             entitlementRepository.setDebugPro(enabled)
+            // TODO(i18n): mensagens do ViewModel ainda hardcoded — não há
+            // Context aqui; extrair exige trocar UiState.message por
+            // @StringRes (ou resolver no Composable) sem mudar o fluxo.
             _uiState.update {
                 it.copy(
                     message = if (enabled) {
@@ -55,6 +58,7 @@ class PaywallViewModel(
      * não validada (estudo §4.5) — nada de prometer preço.
      */
     fun onSubscribeClicked() {
+        // TODO(i18n): ver setDebugPro — mensagem hardcoded, sem Context aqui.
         _uiState.update {
             it.copy(message = "A assinatura ainda não está disponível nesta versão de testes.")
         }
@@ -64,8 +68,12 @@ class PaywallViewModel(
         viewModelScope.launch {
             when (val outcome = entitlementRepository.restorePurchases()) {
                 is RestoreOutcome.Restored -> {
+                    // TODO(i18n): ver setDebugPro — mensagem hardcoded, sem Context aqui.
                     _uiState.update { it.copy(message = "Compras restauradas.") }
                 }
+                // TODO(i18n): as mensagens de NothingToRestore/NotAvailable/
+                // Failed vêm do EntitlementRepository (camada de dados, fora
+                // do escopo desta fase) e também precisam de extração lá.
                 is RestoreOutcome.NothingToRestore -> {
                     _uiState.update { it.copy(message = outcome.message) }
                 }

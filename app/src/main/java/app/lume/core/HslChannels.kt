@@ -49,6 +49,9 @@ object HslChannels {
     const val COUNT: Int = 8
 
     /** Nomes em PT-BR, na ordem dos índices. */
+    // TODO(i18n): NAMES é exibido na UI (legenda/caption do HSL e resumo
+    // da edição), mas este objeto é Kotlin puro, sem Context: extrair
+    // exige trocar a lista por resIds e resolver com stringResource na UI.
     val NAMES: List<String> = listOf(
         "Vermelho", "Laranja", "Amarelo", "Verde",
         "Ciano", "Azul", "Roxo", "Magenta"

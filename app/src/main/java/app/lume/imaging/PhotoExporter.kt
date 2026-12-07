@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import app.lume.R
 import app.lume.core.Geometry
 import app.lume.core.Recipe
 import app.lume.core.RecipeColorMatrix
@@ -61,7 +62,7 @@ object PhotoExporter {
         try {
             val source = BitmapLoader.decodeFull(context, photoUri)
                 ?: return@withContext Result.failure(
-                    IllegalStateException("Não foi possível abrir a foto original.")
+                    IllegalStateException(context.getString(R.string.export_open_original_failed))
                 )
             val rendered = renderWithEngine(source, recipe, lutGrid, blendBitmap)
             if (rendered !== source) {
@@ -77,7 +78,7 @@ object PhotoExporter {
             val savedUri = saveToGallery(context, final)
             final.recycle()
             if (savedUri == null) {
-                Result.failure(IllegalStateException("Não foi possível salvar o arquivo."))
+                Result.failure(IllegalStateException(context.getString(R.string.export_save_failed)))
             } else {
                 Result.success(savedUri)
             }

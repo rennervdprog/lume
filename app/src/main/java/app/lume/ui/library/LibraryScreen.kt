@@ -2,6 +2,7 @@
 
 package app.lume.ui.library
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -111,6 +112,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -212,7 +215,7 @@ private fun HomeTopBar(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Search,
-                        contentDescription = "Buscar"
+                        contentDescription = stringResource(R.string.library_search)
                     )
                 }
             }
@@ -264,22 +267,22 @@ private fun HomeTopBar(
  * saiu daqui (continua no Filtro, aba LUTs) e a Câmera é a 4ª linha. */
 private val startActions = listOf(
     StartAction(
-        "Aplicar preset",
+        R.string.library_start_apply_preset,
         SolarizeIcons.Filter,
         PendingEditorTarget.Target(EditorTool.FILTER)
     ),
     StartAction(
-        "Cortar",
+        R.string.editor_tool_crop,
         SolarizeIcons.Crop,
         PendingEditorTarget.Target(EditorTool.CROP)
     ),
     StartAction(
-        "Ajustar",
+        R.string.editor_tool_adjust,
         SolarizeIcons.Adjust,
         PendingEditorTarget.Target(EditorTool.ADJUST)
     ),
     StartAction(
-        "Câmera",
+        R.string.library_start_camera,
         Icons.Filled.PhotoCamera,
         null,
         isCamera = true
@@ -287,7 +290,7 @@ private val startActions = listOf(
 )
 
 private data class StartAction(
-    val label: String,
+    val labelRes: Int,
     val icon: ImageVector,
     val target: PendingEditorTarget.Target?,
     /** Atalho da câmera: não abre o seletor, abre a câmera do app. */
@@ -490,7 +493,7 @@ fun PhotosTab(
                                 FilterChip(
                                     selected = filter == entry,
                                     onClick = { filter = entry },
-                                    label = { Text(entry.label) },
+                                    label = { Text(stringResource(entry.labelRes)) },
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = MaterialTheme
                                             .colorScheme.tertiary,
@@ -523,7 +526,10 @@ fun PhotosTab(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    SectionTitle("Continuar editando", large = true)
+                                    SectionTitle(
+                                        stringResource(R.string.library_continue_editing),
+                                        large = true
+                                    )
                                     TextButton(
                                         onClick = {
                                             openSwipeId = null
@@ -537,9 +543,9 @@ fun PhotosTab(
                                     ) {
                                         Text(
                                             if (selectionMode) {
-                                                "Cancelar"
+                                                stringResource(R.string.common_cancel)
                                             } else {
-                                                "Selecionar"
+                                                stringResource(R.string.common_select)
                                             }
                                         )
                                     }
@@ -622,7 +628,7 @@ fun PhotosTab(
                                                 selectedIds = emptySet()
                                             }
                                         ) {
-                                            Text("Cancelar")
+                                            Text(stringResource(R.string.common_cancel))
                                         }
                                         Button(
                                             onClick = {
@@ -655,7 +661,12 @@ fun PhotosTab(
                                                     .colorScheme.onError
                                             )
                                         ) {
-                                            Text("Excluir (${selectedIds.size})")
+                                            Text(
+                                                stringResource(
+                                                    R.string.library_delete_selected,
+                                                    selectedIds.size
+                                                )
+                                            )
                                         }
                                         Button(
                                             onClick = {
@@ -666,15 +677,18 @@ fun PhotosTab(
                                             enabled = state.hasCopiedEdit
                                         ) {
                                             Text(
-                                                "Aplicar edição copiada " +
-                                                    "(${selectedIds.size})"
+                                                stringResource(
+                                                    R.string.library_apply_copied_edit,
+                                                    selectedIds.size
+                                                )
                                             )
                                         }
                                     }
                                     if (!state.hasCopiedEdit) {
                                         SupportingText(
-                                            text = "Copie uma edição no Editor primeiro " +
-                                                "(botão Copiar edição).",
+                                            text = stringResource(
+                                                R.string.library_copy_edit_first_hint
+                                            ),
                                             modifier = Modifier.padding(
                                                 horizontal = LumeSpacing.md
                                             )
@@ -690,7 +704,7 @@ fun PhotosTab(
                                 modifier = Modifier.padding(top = 24.dp)
                             ) {
                                 SectionTitle(
-                                    "Suas edições",
+                                    stringResource(R.string.library_your_edits),
                                     large = true,
                                     modifier = Modifier.padding(
                                         horizontal = LumeSpacing.md
@@ -719,14 +733,16 @@ fun PhotosTab(
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
                                         Text(
-                                            text = "Nenhuma edição em andamento",
+                                            text = stringResource(
+                                                R.string.library_no_edits_title
+                                            ),
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
-                                            text = "Escolha uma foto e comece a editar. " +
-                                                "Suas edições aparecem aqui para você " +
-                                                "continuar depois.",
+                                            text = stringResource(
+                                                R.string.library_no_edits_body
+                                            ),
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             textAlign = TextAlign.Center,
@@ -736,7 +752,7 @@ fun PhotosTab(
                                             onClick = onPickPhoto,
                                             modifier = Modifier.padding(top = LumeSpacing.sm)
                                         ) {
-                                            Text("Editar foto")
+                                            Text(stringResource(R.string.library_edit_photo))
                                         }
                                     }
                                 }
@@ -748,7 +764,7 @@ fun PhotosTab(
                             modifier = Modifier.padding(top = 24.dp)
                         ) {
                             SectionTitle(
-                                "Começar",
+                                stringResource(R.string.library_get_started),
                                 modifier = Modifier.padding(
                                     horizontal = LumeSpacing.md
                                 )
@@ -782,7 +798,7 @@ fun PhotosTab(
                             modifier = Modifier.padding(top = 24.dp)
                         ) {
                             SectionTitle(
-                                "Fotos de exemplo",
+                                stringResource(R.string.library_sample_photos),
                                 modifier = Modifier.padding(
                                     horizontal = LumeSpacing.md
                                 )
@@ -821,7 +837,9 @@ fun PhotosTab(
                         if (groups.isEmpty()) {
                             item(span = { GridItemSpan(maxLineSpan) }) {
                                 Text(
-                                    text = "Nenhuma foto encontrada neste aparelho.",
+                                    text = stringResource(
+                                        R.string.library_no_photos_on_device
+                                    ),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(
@@ -852,7 +870,7 @@ fun PhotosTab(
                     } else {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             SectionTitle(
-                                "Suas fotos",
+                                stringResource(R.string.library_your_photos),
                                 modifier = Modifier.padding(
                                     start = LumeSpacing.md,
                                     top = LumeSpacing.md
@@ -862,7 +880,9 @@ fun PhotosTab(
                         if (visiblePhotos.isEmpty()) {
                             item(span = { GridItemSpan(maxLineSpan) }) {
                                 Text(
-                                    text = "Nenhuma foto com esse nome.",
+                                    text = stringResource(
+                                        R.string.library_no_photo_with_name
+                                    ),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(
@@ -885,7 +905,7 @@ fun PhotosTab(
                     }
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Text(
-                            text = "Solarize — feito para quem vive de foto.",
+                            text = stringResource(R.string.library_footer_tagline),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
@@ -920,11 +940,11 @@ fun PhotosTab(
             icon = {
                 Icon(
                     imageVector = Icons.Filled.Add,
-                    contentDescription = "Nova edição",
+                    contentDescription = stringResource(R.string.library_new_edit),
                     modifier = Modifier.size(24.dp)
                 )
             },
-            text = { Text("Nova edição") },
+            text = { Text(stringResource(R.string.library_new_edit)) },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(LumeSpacing.md)
@@ -979,7 +999,7 @@ private fun StartRow(
             )
         }
         Text(
-            text = action.label,
+            text = stringResource(action.labelRes),
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.weight(1f)
         )
@@ -1012,7 +1032,7 @@ private fun SampleTile(
     ) {
         Image(
             painter = painterResource(id = resId),
-            contentDescription = "Foto de exemplo para editar",
+            contentDescription = stringResource(R.string.library_sample_photo_desc),
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
         )
@@ -1044,7 +1064,7 @@ private fun DateHeader(
             fontWeight = FontWeight.Bold
         )
         Text(
-            text = if (count == 1) "1 foto" else "$count fotos",
+            text = pluralStringResource(R.plurals.library_photo_count, count, count),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -1060,7 +1080,7 @@ private fun PhotoSearchField(
     OutlinedTextField(
         value = query,
         onValueChange = onQueryChange,
-        placeholder = { Text("Buscar nas suas fotos") },
+        placeholder = { Text(stringResource(R.string.library_search_photos_hint)) },
         leadingIcon = {
             Icon(
                 imageVector = Icons.Filled.Search,
@@ -1128,7 +1148,9 @@ private fun DevicePhotoCell(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Check,
-                        contentDescription = "Foto com edição salva",
+                        contentDescription = stringResource(
+                            R.string.library_photo_edited_desc
+                        ),
                         tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(11.dp)
                     )
@@ -1162,6 +1184,11 @@ fun DraftCard(
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
+    val context = LocalContext.current
+    // Selos resolvidos aqui (composição): o remember abaixo não pode
+    // chamar stringResource.
+    val textBadge = stringResource(R.string.editor_tool_text)
+    val cropBadge = stringResource(R.string.library_draft_badge_crop)
     val deleteWidthPx = with(density) { 96.dp.toPx() }
     val decaySpec = rememberSplineBasedDecay<Float>()
     val swipeState = remember(density, decaySpec) {
@@ -1194,8 +1221,8 @@ fun DraftCard(
     }
     val badges = remember(draft) {
         buildList {
-            if (draft.textOverlays.any { !it.isEmpty }) add("Texto")
-            if (draft.geometry != Geometry.IDENTITY) add("Corte")
+            if (draft.textOverlays.any { !it.isEmpty }) add(textBadge)
+            if (draft.geometry != Geometry.IDENTITY) add(cropBadge)
         }
     }
     Box(
@@ -1216,7 +1243,7 @@ fun DraftCard(
             contentAlignment = Alignment.CenterEnd
         ) {
             Text(
-                text = "Excluir",
+                text = stringResource(R.string.common_delete),
                 color = MaterialTheme.colorScheme.onError,
                 style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier
@@ -1305,7 +1332,10 @@ fun DraftCard(
                     }
                     // Uma linha só (0.15.9): "Editada · agora mesmo".
                     Text(
-                        text = "Editada · ${formatDraftDate(draft.updatedAtMillis)}",
+                        text = stringResource(
+                            R.string.library_draft_edited,
+                            formatDraftDate(context, draft.updatedAtMillis)
+                        ),
                         color = Color.White.copy(alpha = 0.9f),
                         style = MaterialTheme.typography.labelMedium,
                         maxLines = 1,
@@ -1327,7 +1357,9 @@ fun DraftCard(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Check,
-                                contentDescription = "Selecionado",
+                                contentDescription = stringResource(
+                                    R.string.library_draft_selected
+                                ),
                                 tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -1472,21 +1504,25 @@ private fun DraftThumbnail(photoUri: String, modifier: Modifier = Modifier) {
         if (loadedBitmap != null) {
             Image(
                 bitmap = loadedBitmap.asImageBitmap(),
-                contentDescription = "Miniatura do rascunho",
+                contentDescription = stringResource(R.string.library_draft_thumbnail_desc),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
         } else {
             Icon(
                 imageVector = Icons.Filled.PhotoLibrary,
-                contentDescription = if (failed) "Foto indisponível" else null,
+                contentDescription = if (failed) {
+                    stringResource(R.string.library_photo_unavailable)
+                } else {
+                    null
+                },
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
 }
 
-private fun formatDraftDate(millis: Long): String {
+private fun formatDraftDate(context: Context, millis: Long): String {
     // Nunca java.time (minSdk 24). SimpleDateFormat + catch (Throwable).
     return try {
         val diff = System.currentTimeMillis() - millis
@@ -1494,23 +1530,29 @@ private fun formatDraftDate(millis: Long): String {
         val hour = 60 * minute
         val day = 24 * hour
         when {
-            diff < minute -> "agora mesmo"
+            diff < minute -> context.getString(R.string.library_time_now)
             diff < hour -> {
                 val value = diff / minute
-                if (value == 1L) "há 1 min" else "há $value min"
+                context.resources.getQuantityString(
+                    R.plurals.library_time_minutes_ago, value.toInt(), value
+                )
             }
             diff < day -> {
                 val value = diff / hour
-                if (value == 1L) "há 1 h" else "há $value h"
+                context.resources.getQuantityString(
+                    R.plurals.library_time_hours_ago, value.toInt(), value
+                )
             }
             diff < 7 * day -> {
                 val value = diff / day
-                if (value == 1L) "há 1 dia" else "há $value dias"
+                context.resources.getQuantityString(
+                    R.plurals.library_time_days_ago, value.toInt(), value
+                )
             }
-            else -> SimpleDateFormat("dd/MM/yyyy", Locale("pt", "BR")).format(Date(millis))
+            else -> SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date(millis))
         }
     } catch (t: Throwable) {
-        "Rascunho"
+        context.getString(R.string.library_draft_fallback)
     }
 }
 
@@ -1603,7 +1645,7 @@ fun PresetsTab(
                     modifier = Modifier.padding(top = LumeSpacing.lg)
                 ) {
                     SectionTitle(
-                        "Coleções de presets",
+                        stringResource(R.string.library_preset_collections),
                         modifier = Modifier.padding(start = LumeSpacing.md)
                     )
                     LazyRow(
@@ -1655,11 +1697,11 @@ fun PresetsTab(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         SectionTitle(
-                            "Presets",
+                            stringResource(R.string.library_presets),
                             modifier = Modifier.testTag("presets_title")
                         )
                         TextButton(onClick = onImportPresets) {
-                            Text("Importar presets")
+                            Text(stringResource(R.string.library_import_presets))
                         }
                     }
                     LazyRow(
@@ -1673,7 +1715,7 @@ fun PresetsTab(
                             FilterChip(
                                 selected = selectedCollection == null,
                                 onClick = { selectedCollection = null },
-                                label = { Text("Todos") }
+                                label = { Text(stringResource(R.string.library_presets_all)) }
                             )
                         }
                         items(collections) { collection ->
@@ -1855,7 +1897,9 @@ private fun HomeWipeBanner(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "Coleção ${preset.collection}",
+                    text = stringResource(
+                        R.string.library_collection_name, preset.collection
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White.copy(alpha = 0.85f),
                     maxLines = 1,
@@ -1871,7 +1915,7 @@ private fun HomeWipeBanner(
                     .padding(end = 16.dp, bottom = 16.dp)
             ) {
                 Text(
-                    text = "Usar este preset",
+                    text = stringResource(R.string.library_use_preset),
                     style = MaterialTheme.typography.labelLarge,
                     color = Color(0xFF111111),
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
@@ -1969,7 +2013,9 @@ private fun CollectionCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = if (count == 1) "1 preset" else "$count presets",
+                    text = pluralStringResource(
+                        R.plurals.library_preset_count, count, count
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = Color.White.copy(alpha = 0.85f)
                 )
@@ -2017,7 +2063,7 @@ private fun CreatePresetCard(
                 modifier = Modifier.size(28.dp)
             )
             Text(
-                text = "Criar preset",
+                text = stringResource(R.string.library_create_preset),
                 style = MaterialTheme.typography.labelLarge,
                 color = primary
             )
@@ -2095,7 +2141,9 @@ private fun PresetGridCard(
                     IconButton(onClick = onDelete) {
                         Icon(
                             imageVector = Icons.Filled.Delete,
-                            contentDescription = "Apagar preset"
+                            contentDescription = stringResource(
+                                R.string.library_delete_preset
+                            )
                         )
                     }
                 }

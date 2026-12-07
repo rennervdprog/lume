@@ -27,7 +27,7 @@ fun <T> groupByDay(
     dateAddedSeconds: (T) -> Long
 ): List<DayGroup<T>> {
     if (items.isEmpty()) return emptyList()
-    val locale = Locale("pt", "BR")
+    val locale = Locale.getDefault()
     val todayStart = startOfDay(nowMillis)
     val yesterdayStart = startOfDay(todayStart - 24 * 60 * 60 * 1000L)
     val dayFormat = SimpleDateFormat("d 'de' MMMM", locale)
@@ -59,6 +59,10 @@ private fun labelFor(
     dayFormat: SimpleDateFormat,
     fullFormat: SimpleDateFormat
 ): String {
+    // TODO(i18n): "Hoje, " e "Ontem, " são literais visíveis (cabeçalho da
+    // grade da Biblioteca), mas groupByDay é pura e testável na JVM
+    // (PhotoGroupsTest afirma os rótulos) e não recebe Context — extrair
+    // exige mudar a assinatura (passar os rótulos ou um resolvedor).
     return when (dayStart) {
         todayStart -> "Hoje, ${dayFormat.format(Date(dayStart))}"
         yesterdayStart -> "Ontem, ${dayFormat.format(Date(dayStart))}"

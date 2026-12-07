@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.core.content.ContextCompat
+import app.lume.R
 
 /** Compartilhamento via share sheet do sistema. Sem SDK de rede social. */
 object ShareHelper {
@@ -14,7 +15,7 @@ object ShareHelper {
             putExtra(Intent.EXTRA_STREAM, imageUri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        val chooser = Intent.createChooser(intent, "Compartilhar foto")
+        val chooser = Intent.createChooser(intent, context.getString(R.string.share_photo_chooser_title))
         ContextCompat.startActivity(context, chooser, null)
     }
 

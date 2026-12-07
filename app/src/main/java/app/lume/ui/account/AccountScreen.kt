@@ -32,7 +32,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.lume.R
 import app.lume.data.auth.AccountState
 import app.lume.imaging.ShareHelper
 import app.lume.ui.components.SectionTitle
@@ -59,10 +61,12 @@ fun AccountScreen(
         onConsume = { viewModel.consumeMessage() }
     )
 
+    val sharePresetsTitle = stringResource(R.string.account_share_presets_title)
+
     LaunchedEffect(state.exportPayload) {
         val payload = state.exportPayload
         if (payload != null) {
-            ShareHelper.shareText(context, "Meus presets (Solarize)", payload)
+            ShareHelper.shareText(context, sharePresetsTitle, payload)
             viewModel.consumeExportPayload()
         }
     }
@@ -71,12 +75,12 @@ fun AccountScreen(
         modifier = modifier,
         topBar = {
             TopAppBar(
-                title = { Text("Conta") },
+                title = { Text(stringResource(R.string.account_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
                             imageVector = Icons.Filled.ArrowBack,
-                            contentDescription = "Voltar"
+                            contentDescription = stringResource(R.string.common_back)
                         )
                     }
                 }
@@ -105,84 +109,92 @@ fun AccountScreen(
                     when (val account = state.accountState) {
                         is AccountState.Guest -> {
                             Text(
-                                text = "Você está como visitante",
+                                text = stringResource(R.string.account_guest_title),
                                 style = MaterialTheme.typography.titleMedium
                             )
                             SupportingText(
-                                text = "Sem conta, você edita e exporta normalmente. " +
-                                    "A conta serve para não perder seus presets ao " +
-                                    "trocar de celular."
+                                text = stringResource(R.string.account_guest_body)
                             )
                             Text(
-                                text = "ID do visitante: ${shortId(account.userId)}",
+                                text = stringResource(
+                                    R.string.account_guest_id,
+                                    shortId(account.userId)
+                                ),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         is AccountState.SignedIn -> {
                             Text(
-                                text = account.displayName ?: "Conta criada",
+                                text = account.displayName
+                                    ?: stringResource(R.string.account_created_fallback),
                                 style = MaterialTheme.typography.titleMedium
                             )
                             SupportingText(
-                                text = account.email ?: "Sem e-mail cadastrado."
+                                text = account.email
+                                    ?: stringResource(R.string.account_no_email)
                             )
                         }
                     }
                     Text(
-                        text = "${state.userPresetCount} presets criados · " +
-                            "${state.draftCount} rascunhos neste aparelho",
+                        // Texto idêntico ao original: "%1$d presets criados · %2$d rascunhos
+                        // neste aparelho" (o singular "1 presets criados" é erro de gramática
+                        // do original, preservado de propósito — a correção fica para um
+                        // passo futuro, não nesta extração).
+                        text = stringResource(
+                            R.string.account_stats,
+                            state.userPresetCount,
+                            state.draftCount
+                        ),
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
             }
 
-            SectionTitle("Entrar ou criar conta")
+            SectionTitle(stringResource(R.string.account_sign_in_title))
             SupportingText(
-                text = "A conta é opcional. Ela nunca bloqueia a edição " +
-                    "nem a exportação."
+                text = stringResource(R.string.account_sign_in_body)
             )
             Button(
                 onClick = { viewModel.signInWithGoogle() },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Entrar com Google")
+                Text(stringResource(R.string.account_sign_in_google))
             }
             OutlinedButton(
                 onClick = { viewModel.emailAuthNotAvailable() },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Entrar com e-mail")
+                Text(stringResource(R.string.account_sign_in_email))
             }
             if (state.accountState is AccountState.SignedIn) {
                 TextButton(
                     onClick = { viewModel.signOut() },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Sair da conta")
+                    Text(stringResource(R.string.account_sign_out))
                 }
             }
 
             VerticalGap()
-            SectionTitle("Seus dados")
+            SectionTitle(stringResource(R.string.account_your_data))
             OutlinedButton(
                 onClick = { viewModel.prepareExport() },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Exportar meus presets")
+                Text(stringResource(R.string.account_export_presets))
             }
             TextButton(
                 onClick = { showDeleteDialog = true },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = "Excluir conta",
+                    text = stringResource(R.string.account_delete_account),
                     color = MaterialTheme.colorScheme.error
                 )
             }
             SupportingText(
-                text = "Excluir a conta não cancela uma assinatura na Play " +
-                    "Store. Assinaturas são gerenciadas na Play."
+                text = stringResource(R.string.account_delete_warning)
             )
         }
     }
@@ -190,13 +202,10 @@ fun AccountScreen(
     if (showDeleteDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
-            title = { Text("Excluir conta?") },
+            title = { Text(stringResource(R.string.account_delete_dialog_title)) },
             text = {
                 Text(
-                    "O registro da conta neste aparelho será apagado. " +
-                        "Seus presets e rascunhos neste aparelho serão mantidos. " +
-                        "Suas fotos nunca saíram do aparelho. " +
-                        "Exporte seus presets antes, se quiser guardá-los."
+                    stringResource(R.string.account_delete_dialog_body)
                 )
             },
             confirmButton = {
@@ -207,14 +216,14 @@ fun AccountScreen(
                     }
                 ) {
                     Text(
-                        text = "Excluir",
+                        text = stringResource(R.string.common_delete),
                         color = MaterialTheme.colorScheme.error
                     )
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteDialog = false }) {
-                    Text("Voltar")
+                    Text(stringResource(R.string.common_back))
                 }
             }
         )

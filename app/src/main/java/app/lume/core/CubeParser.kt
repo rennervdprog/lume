@@ -39,6 +39,10 @@ data class ParsedCube(
 /** Resultado da leitura de um .cube: a grade, ou o motivo da recusa. */
 sealed interface CubeParseResult {
     data class Ok(val cube: ParsedCube) : CubeParseResult
+    // TODO(i18n): Fail.reason é exibido ao usuário (EditorViewModel copia
+    // para uiState.message), mas o parser é Kotlin puro, sem Context:
+    // extrair exige trocar reason: String por resId + args e migrar o
+    // consumo na UI. Chaves propostas: core_cube_* (ver relatório Fase 1).
     data class Fail(val reason: String) : CubeParseResult
 }
 
