@@ -360,10 +360,16 @@ fun PhotosTab(
         }
     }
     // Grade agrupada por dia, sem busca: com busca, a lista é plana
-    // (o grupo de um resultado só não ajuda ninguém).
-    val groups = remember(visiblePhotos, query) {
+    // (o grupo de um resultado só não ajuda ninguém). Os rótulos do
+    // cabeçalho do dia são resolvidos fora do remember (a lambda do
+    // remember não aceita chamadas @Composable) e passados junto com
+    // o locale do aparelho para o groupByDay.
+    val todayLabel = stringResource(R.string.library_today)
+    val yesterdayLabel = stringResource(R.string.library_yesterday)
+    val deviceLocale = Locale.getDefault()
+    val groups = remember(visiblePhotos, query, todayLabel, yesterdayLabel, deviceLocale) {
         if (query.isBlank()) {
-            groupByDay(visiblePhotos) { it.dateAddedSeconds }
+            groupByDay(visiblePhotos, deviceLocale, todayLabel, yesterdayLabel) { it.dateAddedSeconds }
         } else {
             emptyList()
         }

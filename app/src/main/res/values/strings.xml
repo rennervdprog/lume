@@ -260,6 +260,8 @@
     <string name="library_draft_thumbnail_desc">Miniatura do rascunho</string>
     <string name="library_photo_unavailable">Foto indisponível</string>
     <string name="library_time_now">agora mesmo</string>
+    <string name="library_today">Hoje</string>
+    <string name="library_yesterday">Ontem</string>
     <string name="library_draft_fallback">Rascunho</string>
     <string name="library_preset_collections">Coleções de presets</string>
     <string name="library_import_presets">Importar presets</string>
