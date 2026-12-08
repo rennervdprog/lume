@@ -72,12 +72,16 @@ fun AccountScreen(
     val systemName = remember { systemLanguageName() }
 
     /** Troca o idioma: persiste ANTES do recreate, senão o
-     * `attachBaseContext` lê o valor antigo. O app reabre na Biblioteca
-     * (a aba selecionada não sobrevive ao recreate). */
+     * `attachBaseContext` lê o valor antigo. O recreate vai pela main
+     * thread: a continuação da coroutine pode retomar fora dela (no
+     * harness de teste o Dispatchers.Main é interceptado) e o
+     * `Activity.recreate()` exige a main thread. O app reabre na
+     * Biblioteca (a aba selecionada não sobrevive ao recreate). */
     fun changeLanguage(tag: String) {
         scope.launch {
             viewModel.setLanguage(tag)
-            findActivity(context)?.recreate()
+            val activity = findActivity(context)
+            activity?.runOnUiThread { activity.recreate() }
         }
     }
 
