@@ -46,6 +46,11 @@
     <string name="paywall_table_header_pro">Pro</string>
     <string name="account_share_presets_title">My presets (Solarize)</string>
     <string name="account_title">Account</string>
+    <string name="account_language_title">Language</string>
+    <string name="account_language_system">System language</string>
+    <string name="account_language_pt_br">Português (Brasil)</string>
+    <string name="account_language_english">English</string>
+    <string name="account_language_note">Applies to the whole app.</string>
     <string name="account_guest_title">You\'re a guest</string>
     <string name="account_guest_body">Without an account, you can edit and export normally. The account just keeps your presets when you switch phones.</string>
     <string name="account_guest_id">Guest ID: %1$s</string>

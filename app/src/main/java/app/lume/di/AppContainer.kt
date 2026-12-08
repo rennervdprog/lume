@@ -83,7 +83,8 @@ class AppContainer(private val context: Context) {
         AccountViewModel(
             authRepository = authRepository,
             presetRepository = presetRepository,
-            draftRepository = draftRepository
+            draftRepository = draftRepository,
+            dataStore = context.appDataStore
         )
     }
 

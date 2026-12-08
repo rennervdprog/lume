@@ -28,4 +28,11 @@ object PreferenceKeys {
     /** Últimas cores usadas no Texto, em hex "#RRGGBB", separadas por vírgula (máx. 8). */
     val RECENT_COLOR_HEXES: Preferences.Key<String> =
         stringPreferencesKey("recent_color_hexes")
+    /**
+     * Idioma escolhido no seletor da tela da Conta: "system" (padrão,
+     * segue o idioma do celular) | "pt-BR" | "en". Aplicado em
+     * `MainActivity.attachBaseContext` via [LocaleHelper].
+     */
+    val APP_LANGUAGE: Preferences.Key<String> =
+        stringPreferencesKey("app_language")
 }
