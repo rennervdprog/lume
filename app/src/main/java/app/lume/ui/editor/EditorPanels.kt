@@ -109,6 +109,7 @@ import app.lume.imaging.GlEngine
 import app.lume.imaging.LutGrids
 import app.lume.ui.components.PresetSwatch
 import app.lume.ui.theme.LumeSpacing
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -127,7 +128,7 @@ internal fun formatSigned(value: Float): String {
 
 /** Formata exposição com uma casa decimal: "+0.3", "-0.4", "0.0". */
 internal fun formatExposure(value: Float): String {
-    val text = String.format("%.1f", value)
+    val text = String.format(Locale.US, "%.1f", value)
     return if (value > 0f) "+$text" else text
 }
 
