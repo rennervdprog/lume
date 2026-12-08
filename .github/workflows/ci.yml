@@ -118,8 +118,16 @@ jobs:
             adb wait-for-device
             for i in $(seq 1 60); do boot=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r'); sdk=$(adb shell getprop ro.build.version.sdk 2>/dev/null | tr -d '\r'); if [ "$boot" = "1" ] && [ -n "$sdk" ] && [ "$sdk" != "1" ]; then echo "Device pronto: boot=$boot sdk=$sdk"; break; fi; sleep 5; done
             # Locale pt-BR via setprop + reboot (-prop no emulator-options
-            # é rejeitado; ver comentário acima). O reboot exige esperar
-            # o segundo boot — mesmo loop de espera, copiado verbatim.
+            # é rejeitado; ver comentário acima). Propriedades persist.*
+            # só são graváveis como root — por isso o adb root vem antes
+            # do setprop (no emulador é permitido; as props persistem no
+            # reboot, que é o sentido de serem persistentes). Se o adb
+            # root falhar (imagem de produção), o log mostra e o próximo
+            # fallback é -change-locale pt-BR no emulator-options.
+            # O reboot exige esperar o segundo boot — mesmo loop de
+            # espera, copiado verbatim.
+            adb root
+            adb wait-for-device
             adb shell "setprop persist.sys.locale pt-BR; setprop persist.sys.language pt; setprop persist.sys.country BR"
             adb reboot
             adb wait-for-device
