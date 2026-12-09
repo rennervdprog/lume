@@ -93,11 +93,12 @@ class AccountLanguageUiTest {
     }
 
     @Test
-    fun seletorMostraTresOpcoes() {
+    fun seletorMostraQuatroOpcoes() {
         openAccount()
         composeRule.onNodeWithTag("language_system").assertIsDisplayed()
         composeRule.onNodeWithTag("language_pt_br").assertIsDisplayed()
         composeRule.onNodeWithTag("language_en").assertIsDisplayed()
+        composeRule.onNodeWithTag("language_ja").assertIsDisplayed()
         composeRule.onNodeWithText("Vale para o app inteiro.")
             .assertIsDisplayed()
     }
