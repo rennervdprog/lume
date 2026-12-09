@@ -348,6 +348,8 @@
     <string name="editor_preset_code_copied">プリセットコードがコピーされました。</string>
     <string name="editor_topbar_discard_desc">ツールの調整を破棄する</string>
     <string name="editor_topbar_confirm_desc">ツールを確認して閉じる</string>
+    <!-- TODO(i18n): DeepL devolveu 「前」と「後」を比較する; adaptado p/ ビフォー/アフター (termos já usados no app); confirmar com nativo. -->
+    <string name="editor_topbar_split_desc">ビフォーとアフターを比較する</string>
     <!-- TODO(i18n): エクスポート vs 書き出し (Lightroom); confirmar. -->
     <string name="editor_export">エクスポート</string>
     <string name="editor_save_preset_title">プリセットとして保存</string>

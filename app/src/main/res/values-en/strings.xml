@@ -328,6 +328,7 @@
     <string name="editor_preset_code_copied">Preset code copied.</string>
     <string name="editor_topbar_discard_desc">Discard tool adjustments</string>
     <string name="editor_topbar_confirm_desc">Confirm and close the tool</string>
+    <string name="editor_topbar_split_desc">Compare before and after</string>
     <string name="editor_export">Export</string>
     <string name="editor_save_preset_title">Save as preset</string>
     <string name="editor_preset_name_label">Preset name</string>

@@ -2,15 +2,19 @@ package app.lume
 
 import android.net.Uri
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.filterToOne
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.lume.core.TextStylePreset
 import app.lume.core.TextStylePreset.Companion.matches
@@ -161,5 +165,47 @@ class EditorScreenUiTest {
         viewModel.openPhoto(Uri.parse("content://media/external/images/media/999999999"))
         composeRule.waitUntil(timeoutMillis = 8000) { backPressed }
         assertTrue(backPressed)
+    }
+
+    /**
+     * Comparar (split) antes/depois (R-1): o botão da top bar liga
+     * o modo dividido, o arrastar na foto move o divisor e o botão
+     * de novo desliga. Teste que TOCA: o arrastar é na alça e a
+     * posição dela é comparada antes/depois — um teste que só
+     * afirmasse que o botão existe não provaria que o divisor move.
+     */
+    @Test
+    fun splitLigaPeloBotaoEDivisorMove() {
+        setEditorContent(withPhoto = true)
+        // Sem foto a top bar nem existe; com foto, Ajustar é a
+        // ferramenta inicial e o botão de comparar está visível.
+        composeRule.onNodeWithTag("editor_topbar_split").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("ANTES").assertIsDisplayed()
+        composeRule.onNodeWithText("DEPOIS").assertIsDisplayed()
+        val antes = composeRule.onNodeWithTag("editor_split_handle")
+            .getBoundsInRoot().center
+        // Arrastar longo para a esquerda (300 px): o swipeLeft()
+        // padrão só anda metade da alça (20 dp) e a margem do
+        // assert ficaria apertada; 300 px levam a fração de 0,5
+        // para ~0,2 — longe do ímã ao centro (0,5 ± 0,04).
+        composeRule.onNodeWithTag("editor_split_handle")
+            .performTouchInput {
+                swipe(
+                    start = center,
+                    end = center + Offset(-300f, 0f),
+                    durationMillis = 300
+                )
+            }
+        composeRule.waitForIdle()
+        val depois = composeRule.onNodeWithTag("editor_split_handle")
+            .getBoundsInRoot().center
+        assertTrue(depois.x < antes.x)
+        // Desligar: os rótulos somem e a alça sai da árvore.
+        composeRule.onNodeWithTag("editor_topbar_split").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("ANTES").assertDoesNotExist()
+        composeRule.onNodeWithText("DEPOIS").assertDoesNotExist()
+        composeRule.onNodeWithTag("editor_split_handle").assertDoesNotExist()
     }
 }
