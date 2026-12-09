@@ -184,7 +184,7 @@ class EditorScreenUiTest {
         composeRule.onNodeWithText("ANTES").assertIsDisplayed()
         composeRule.onNodeWithText("DEPOIS").assertIsDisplayed()
         val antes = composeRule.onNodeWithTag("editor_split_handle")
-            .getBoundsInRoot().center
+            .fetchSemanticsNodes().first().boundsInRoot.center
         // Arrastar longo para a esquerda (300 px): o swipeLeft()
         // padrão só anda metade da alça (20 dp) e a margem do
         // assert ficaria apertada; 300 px levam a fração de 0,5
@@ -199,7 +199,7 @@ class EditorScreenUiTest {
             }
         composeRule.waitForIdle()
         val depois = composeRule.onNodeWithTag("editor_split_handle")
-            .getBoundsInRoot().center
+            .fetchSemanticsNodes().first().boundsInRoot.center
         assertTrue(depois.x < antes.x)
         // Desligar: os rótulos somem e a alça sai da árvore.
         composeRule.onNodeWithTag("editor_topbar_split").performClick()
