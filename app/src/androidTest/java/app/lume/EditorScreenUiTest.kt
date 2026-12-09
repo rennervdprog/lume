@@ -14,7 +14,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipe
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.lume.core.TextStylePreset
 import app.lume.core.TextStylePreset.Companion.matches
@@ -185,17 +184,21 @@ class EditorScreenUiTest {
         composeRule.onNodeWithText("DEPOIS").assertIsDisplayed()
         val antes = composeRule.onNodeWithTag("editor_split_handle")
             .fetchSemanticsNode().boundsInRoot.center
-        // Arrastar longo para a esquerda (300 px): o swipeLeft()
-        // padrão só anda metade da alça (20 dp) e a margem do
-        // assert ficaria apertada; 300 px levam a fração de 0,5
-        // para ~0,2 — longe do ímã ao centro (0,5 ± 0,04).
+        // Arrastar longo para a esquerda (300 px em 10 passos de
+        // 30 px): o swipe() de uma vez só não moveu a alça no
+        // emulador — o dedo real move (veredito do dono no
+        // aparelho) — então o arrastar é feito passo a passo, como
+        // um dedo de verdade. Cada moveBy é um evento de movimento
+        // que o detector observa: trava o modo SPLIT após a folga
+        // de 8 dp e atualiza a fração a cada passo. 300 px levam a
+        // fração de 0,5 para ~0,2 — longe do ímã ao centro
+        // (0,5 ± 0,04) — e a velocidade baixa na soltura
+        // (~500 px/s) não dispara o ímã de volta.
         composeRule.onNodeWithTag("editor_split_handle")
             .performTouchInput {
-                swipe(
-                    start = center,
-                    end = center + Offset(-300f, 0f),
-                    durationMillis = 300
-                )
+                down(0, center)
+                repeat(10) { moveBy(0, Offset(-30f, 0f), 60) }
+                up(0)
             }
         composeRule.waitForIdle()
         val depois = composeRule.onNodeWithTag("editor_split_handle")
