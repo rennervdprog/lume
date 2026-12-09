@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
@@ -263,7 +264,7 @@ fun CameraPermissionEducation(
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = "A foto fica no seu aparelho",
+                        text = stringResource(R.string.permission_camera_photo_stays),
                         style = MaterialTheme.typography.labelLarge,
                         color = Color.White
                     )
@@ -271,41 +272,39 @@ fun CameraPermissionEducation(
             }
         }
         Text(
-            text = "Fotografe dentro do Solarize",
+            text = stringResource(R.string.permission_camera_title),
             style = MaterialTheme.typography.headlineSmall,
             modifier = Modifier.padding(top = LumeSpacing.sm)
         )
         Text(
-            text = "Para abrir a câmera com os seus presets ao vivo, o " +
-                "Solarize precisa da sua permissão para usar a câmera.",
+            text = stringResource(R.string.permission_camera_body),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         CameraPermissionBullet(
-            "O Solarize só fotografa quando você toca no botão. Nada é enviado para lugar nenhum."
+            stringResource(R.string.permission_camera_bullet_shutter)
         )
         CameraPermissionBullet(
-            "A foto vai para a sua galeria só quando você exportar."
+            stringResource(R.string.permission_camera_bullet_gallery)
         )
         CameraPermissionBullet(
-            "Dá para mudar de ideia a qualquer momento, nos ajustes do aparelho."
+            stringResource(R.string.permission_change_anytime)
         )
         Spacer(modifier = Modifier.height(LumeSpacing.md))
         Button(
             onClick = onAllow,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Permitir acesso à câmera")
+            Text(stringResource(R.string.permission_camera_allow))
         }
         TextButton(
             onClick = onNotNow,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Agora não")
+            Text(stringResource(R.string.common_not_now))
         }
         Text(
-            text = "Sem permissão, o botão + continua funcionando: ele " +
-                "abre o seletor de fotos do aparelho.",
+            text = stringResource(R.string.permission_camera_no_permission_note),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -368,14 +367,13 @@ fun CameraPermissionDenied(
             }
         }
         Text(
-            text = "Sem acesso à câmera",
+            text = stringResource(R.string.permission_camera_denied_title),
             style = MaterialTheme.typography.titleLarge,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = LumeSpacing.lg)
         )
         Text(
-            text = "Você não permitiu. O visor fica fechado, mas nada " +
-                "no app quebra por isso.",
+            text = stringResource(R.string.permission_camera_denied_body),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -389,14 +387,14 @@ fun CameraPermissionDenied(
         ) {
             Text(
                 if (canReask) {
-                    "Pedir permissão de novo"
+                    stringResource(R.string.permission_ask_again)
                 } else {
-                    "Permitir nas Configurações"
+                    stringResource(R.string.permission_allow_in_settings)
                 }
             )
         }
         TextButton(onClick = onBack) {
-            Text("Voltar")
+            Text(stringResource(R.string.common_back))
         }
         Surface(
             shape = RoundedCornerShape(14.dp),
@@ -406,10 +404,7 @@ fun CameraPermissionDenied(
                 .padding(top = LumeSpacing.md)
         ) {
             Text(
-                text = "O botão + continua funcionando. Ele abre o " +
-                    "seletor de fotos do próprio Android, que não " +
-                    "precisa de nenhuma permissão — você escolhe a " +
-                    "foto e edita normal.",
+                text = stringResource(R.string.permission_photos_denied_note),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(LumeSpacing.md)

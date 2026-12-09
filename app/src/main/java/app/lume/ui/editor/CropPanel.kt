@@ -33,6 +33,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import app.lume.R
 import app.lume.core.CropRatio
 import app.lume.core.Geometry
 import app.lume.core.formatDegrees
@@ -81,17 +83,17 @@ internal fun CropPanel(
             horizontalArrangement = Arrangement.spacedBy(LumeSpacing.md)
         ) {
             TextTab(
-                label = "Cortar",
+                label = stringResource(R.string.editor_tool_crop),
                 selected = cropTab == CropTab.CROP,
                 onClick = { onCropTabChange(CropTab.CROP) }
             )
             TextTab(
-                label = "Corrigir",
+                label = stringResource(R.string.crop_tab_straighten),
                 selected = cropTab == CropTab.STRAIGHTEN,
                 onClick = { onCropTabChange(CropTab.STRAIGHTEN) }
             )
             TextTab(
-                label = "Girar",
+                label = stringResource(R.string.common_rotate),
                 selected = cropTab == CropTab.ROTATE,
                 onClick = { onCropTabChange(CropTab.ROTATE) }
             )
@@ -120,7 +122,7 @@ internal fun CropPanel(
             }
             CropTab.STRAIGHTEN -> {
                 SlimSliderRow(
-                    caption = "Endireitar",
+                    caption = stringResource(R.string.crop_straighten),
                     value = geometry.straightenDegrees,
                     valueRange = -Geometry.MAX_STRAIGHTEN..Geometry.MAX_STRAIGHTEN,
                     onValueChange = {
@@ -130,7 +132,7 @@ internal fun CropPanel(
                     formatValue = ::formatDegrees
                 )
                 Text(
-                    text = "Corta as bordas para não deixar cantos vazios.",
+                    text = stringResource(R.string.crop_straighten_hint),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -141,25 +143,25 @@ internal fun CropPanel(
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
                     RotateAction(
-                        label = "Direita 90°",
+                        label = stringResource(R.string.crop_rotate_right),
                         icon = Icons.AutoMirrored.Filled.RotateRight,
                         rotateStep = 90,
                         onRotateStep = onRotate
                     )
                     RotateAction(
-                        label = "Esquerda 90°",
+                        label = stringResource(R.string.crop_rotate_left),
                         icon = Icons.AutoMirrored.Filled.RotateLeft,
                         rotateStep = -90,
                         onRotateStep = onRotate
                     )
                     RotateAction(
-                        label = "Espelhar",
+                        label = stringResource(R.string.crop_flip_horizontal),
                         icon = Icons.Filled.Flip,
                         active = geometry.flipHorizontal,
                         onClick = { onFlip(true) }
                     )
                     RotateAction(
-                        label = "Inverter",
+                        label = stringResource(R.string.crop_flip_vertical),
                         icon = Icons.Filled.SwapVert,
                         active = geometry.flipVertical,
                         onClick = { onFlip(false) }
@@ -168,7 +170,7 @@ internal fun CropPanel(
                 val rotation = ((geometry.rotationDegrees % 360) + 360) % 360
                 if (rotation != 0) {
                     Text(
-                        text = "Giro atual: $rotation°",
+                        text = stringResource(R.string.crop_current_rotation, rotation),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

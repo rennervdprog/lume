@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -96,7 +97,7 @@ private fun SolarizeDock(
                     } else {
                         R.drawable.ic_dock_fotos_off
                     },
-                    label = "Fotos",
+                    label = stringResource(R.string.photo_filter_photos),
                     contentDescription = null,
                     selectedColor = selectedColor,
                     unselectedColor = unselectedColor,
@@ -111,7 +112,7 @@ private fun SolarizeDock(
                     } else {
                         R.drawable.ic_dock_presets_off
                     },
-                    label = "Presets",
+                    label = stringResource(R.string.library_presets),
                     contentDescription = null,
                     selectedColor = selectedColor,
                     unselectedColor = unselectedColor,
@@ -126,8 +127,8 @@ private fun SolarizeDock(
                     } else {
                         R.drawable.ic_dock_conta_off
                     },
-                    label = "Conta",
-                    contentDescription = "Conta",
+                    label = stringResource(R.string.library_account),
+                    contentDescription = stringResource(R.string.library_account),
                     selectedColor = selectedColor,
                     unselectedColor = unselectedColor,
                     selectedBg = selectedBg,

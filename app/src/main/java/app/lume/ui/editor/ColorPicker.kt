@@ -38,9 +38,11 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import app.lume.R
 import app.lume.core.argbToHex
 import app.lume.ui.theme.LumeSpacing
 import app.lume.core.argbToHsv
@@ -222,7 +224,7 @@ fun ColorPickerSection(
         val validRecents = recentHexes.mapNotNull { hexToArgbOrNull(it) }
         if (validRecents.isNotEmpty()) {
             Text(
-                text = "Recentes",
+                text = stringResource(R.string.common_recents),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurface
             )

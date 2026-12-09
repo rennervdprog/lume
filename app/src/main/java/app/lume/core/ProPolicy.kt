@@ -135,7 +135,16 @@ object ProPolicy {
         val proText: String
     )
 
-    /** Tabela exibida no paywall — mesmo conteúdo da §4.4, resumido. */
+    /** Tabela exibida no paywall — mesmo conteúdo da §4.4, resumido.
+     *
+     * TODO(i18n): os textos desta tabela ainda estão hardcoded aqui
+     * porque [PaywallRow] guarda Strings cruas. Extrair exige trocar os
+     * 3 campos por @StringRes e resolver com stringResource no
+     * PaywallTableRow — o que muda a API pública e quebra o ProPolicyTest
+     * (asserts sobre os rótulos literais, ex.: contains("Exportação")).
+     * Arquivos de teste estão fora do escopo desta fase: deixar a
+     * conversão para uma mudança coordenada ProPolicy + testes.
+     */
     val paywallRows: List<PaywallRow> = listOf(
         PaywallRow("Luz e cor", "Total", "Total"),
         PaywallRow("Curvas", "Master + RGB", "Curvas salvas"),

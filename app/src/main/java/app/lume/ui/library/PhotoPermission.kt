@@ -50,6 +50,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
@@ -294,7 +296,7 @@ fun PhotoPermissionEducation(
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = "Suas fotos ficam no seu aparelho",
+                        text = stringResource(R.string.permission_photos_stay_on_device),
                         style = MaterialTheme.typography.labelLarge,
                         color = Color.White
                     )
@@ -302,41 +304,39 @@ fun PhotoPermissionEducation(
             }
         }
         Text(
-            text = "Suas fotos, aqui dentro",
+            text = stringResource(R.string.permission_photos_title),
             style = MaterialTheme.typography.headlineSmall,
             modifier = Modifier.padding(top = LumeSpacing.sm)
         )
         Text(
-            text = "Para mostrar suas fotos na tela inicial, o Solarize " +
-                "precisa da sua permissão para ver a galeria.",
+            text = stringResource(R.string.permission_photos_body),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         PermissionBullet(
-            "O Solarize só lê as fotos. Nada é enviado para lugar nenhum."
+            stringResource(R.string.permission_photos_bullet_read_only)
         )
         PermissionBullet(
-            "Você pode liberar só algumas fotos, em vez da galeria toda."
+            stringResource(R.string.permission_photos_bullet_partial)
         )
         PermissionBullet(
-            "Dá para mudar de ideia a qualquer momento, nos ajustes do aparelho."
+            stringResource(R.string.permission_change_anytime)
         )
         Spacer(modifier = Modifier.height(LumeSpacing.md))
         Button(
             onClick = onAllow,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Permitir acesso às fotos")
+            Text(stringResource(R.string.permission_photos_allow))
         }
         TextButton(
             onClick = onNotNow,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Agora não")
+            Text(stringResource(R.string.common_not_now))
         }
         Text(
-            text = "Sem permissão, o botão + continua funcionando: " +
-                "ele abre o seletor do sistema.",
+            text = stringResource(R.string.permission_photos_no_permission_note),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -400,14 +400,13 @@ fun PhotoPermissionDenied(
             }
         }
         Text(
-            text = "Sem acesso às suas fotos",
+            text = stringResource(R.string.permission_photos_denied_title),
             style = MaterialTheme.typography.titleLarge,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = LumeSpacing.lg)
         )
         Text(
-            text = "Você não permitiu. A grade fica vazia, mas nada " +
-                "no app quebra por isso.",
+            text = stringResource(R.string.permission_photos_denied_body),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -421,9 +420,9 @@ fun PhotoPermissionDenied(
         ) {
             Text(
                 if (canReask) {
-                    "Pedir permissão de novo"
+                    stringResource(R.string.permission_ask_again)
                 } else {
-                    "Permitir nas Configurações"
+                    stringResource(R.string.permission_allow_in_settings)
                 }
             )
         }
@@ -435,10 +434,7 @@ fun PhotoPermissionDenied(
                 .padding(top = LumeSpacing.md)
         ) {
             Text(
-                text = "O botão + continua funcionando. Ele abre o " +
-                    "seletor de fotos do próprio Android, que não " +
-                    "precisa de nenhuma permissão — você escolhe a " +
-                    "foto e edita normal.",
+                text = stringResource(R.string.permission_photos_denied_note),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(LumeSpacing.md)
@@ -475,17 +471,15 @@ fun PartialAccessNotice(
                 modifier = Modifier.size(22.dp)
             )
             Text(
-                text = if (count == 1) {
-                    "Você liberou 1 foto. Só ela aparece aqui."
-                } else {
-                    "Você liberou $count fotos. Só elas aparecem aqui."
-                },
+                text = pluralStringResource(
+                    R.plurals.permission_photos_partial_count, count, count
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier.weight(1f)
             )
             Button(onClick = onAddMore) {
-                Text("Adicionar")
+                Text(stringResource(R.string.common_add))
             }
         }
     }

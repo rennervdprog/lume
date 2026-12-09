@@ -18,16 +18,20 @@ data class DayGroup<T>(
  * novembro" e "17 de novembro de 2026" para os demais dias.
  *
  * Genérica e pura (sem Context nem Uri) para poder ser testada
- * na JVM: o chamador passa como extrair a data de cada item.
+ * na JVM: o chamador passa como extrair a data de cada item, o
+ * locale dos nomes de mês e os rótulos de hoje/ontem — assim o
+ * resultado é determinístico e não depende do locale da máquina.
  * Sem java.time (minSdk 24): Calendar + SimpleDateFormat.
  */
 fun <T> groupByDay(
     items: List<T>,
+    locale: Locale,
+    todayLabel: String,
+    yesterdayLabel: String,
     nowMillis: Long = System.currentTimeMillis(),
     dateAddedSeconds: (T) -> Long
 ): List<DayGroup<T>> {
     if (items.isEmpty()) return emptyList()
-    val locale = Locale("pt", "BR")
     val todayStart = startOfDay(nowMillis)
     val yesterdayStart = startOfDay(todayStart - 24 * 60 * 60 * 1000L)
     val dayFormat = SimpleDateFormat("d 'de' MMMM", locale)
@@ -38,7 +42,18 @@ fun <T> groupByDay(
         byDay.getOrPut(key) { ArrayList() }.add(item)
     }
     return byDay.entries.map { (key, list) ->
-        DayGroup(labelFor(key, todayStart, yesterdayStart, dayFormat, fullFormat), list)
+        DayGroup(
+            labelFor(
+                key,
+                todayStart,
+                yesterdayStart,
+                todayLabel,
+                yesterdayLabel,
+                dayFormat,
+                fullFormat
+            ),
+            list
+        )
     }
 }
 
@@ -56,12 +71,14 @@ private fun labelFor(
     dayStart: Long,
     todayStart: Long,
     yesterdayStart: Long,
+    todayLabel: String,
+    yesterdayLabel: String,
     dayFormat: SimpleDateFormat,
     fullFormat: SimpleDateFormat
 ): String {
     return when (dayStart) {
-        todayStart -> "Hoje, ${dayFormat.format(Date(dayStart))}"
-        yesterdayStart -> "Ontem, ${dayFormat.format(Date(dayStart))}"
+        todayStart -> "$todayLabel, ${dayFormat.format(Date(dayStart))}"
+        yesterdayStart -> "$yesterdayLabel, ${dayFormat.format(Date(dayStart))}"
         else -> fullFormat.format(Date(dayStart))
     }
 }

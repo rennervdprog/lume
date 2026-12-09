@@ -21,6 +21,13 @@ import kotlinx.coroutines.launch
  * Login real (Google / e-mail) é TODO atrás da interface — estes métodos
  * retornam [AuthOutcome.NotAvailable] com mensagem honesta, nunca fingem
  * que entraram e nunca guardam senha.
+ *
+ * TODO(i18n): as 4 mensagens abaixo chegam à tela via AccountViewModel
+ * (uiState.message), mas este repositório não tem Context: extrair exige
+ * trocar AuthOutcome.NotAvailable/Failed para carregar resId e migrar o
+ * consumo na UI. Chaves propostas: data_auth_google_unavailable,
+ * data_auth_email_unavailable, data_auth_signup_unavailable,
+ * data_auth_delete_failed (ver relatório Fase 1).
  */
 class LocalGuestAuthRepository(
     private val dataStore: DataStore<Preferences>,

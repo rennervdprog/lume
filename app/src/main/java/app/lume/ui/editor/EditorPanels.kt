@@ -83,11 +83,13 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import android.graphics.Bitmap
+import app.lume.R
 import app.lume.core.BuiltInLuts
 import app.lume.core.CurvePoint
 import app.lume.core.Feature
@@ -107,6 +109,7 @@ import app.lume.imaging.GlEngine
 import app.lume.imaging.LutGrids
 import app.lume.ui.components.PresetSwatch
 import app.lume.ui.theme.LumeSpacing
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -125,7 +128,7 @@ internal fun formatSigned(value: Float): String {
 
 /** Formata exposição com uma casa decimal: "+0.3", "-0.4", "0.0". */
 internal fun formatExposure(value: Float): String {
-    val text = String.format("%.1f", value)
+    val text = String.format(Locale.US, "%.1f", value)
     return if (value > 0f) "+$text" else text
 }
 
@@ -152,6 +155,15 @@ internal fun adjustGroupOf(subId: String): String = when (subId) {
     else -> "Efeito"
 }
 
+/** Rótulo visível de um grupo do Ajustar (a chave interna segue "Luz"/"Cor"/"Tom"/"Efeito"). */
+@Composable
+private fun adjustGroupLabel(group: String): String = when (group) {
+    "Luz" -> stringResource(R.string.editor_group_light)
+    "Cor" -> stringResource(R.string.editor_group_color)
+    "Tom" -> stringResource(R.string.editor_group_tone)
+    else -> stringResource(R.string.editor_group_effect)
+}
+
 enum class EditorTool {
     CROP, FILTER, ADJUST, TEXT, BLEND, HISTORY
 }
@@ -171,12 +183,12 @@ internal fun EditorToolRail(
     modifier: Modifier = Modifier
 ) {
     val tools = listOf(
-        Triple(EditorTool.CROP, "Cortar", SolarizeIcons.Crop),
-        Triple(EditorTool.FILTER, "Filtro", SolarizeIcons.Filter),
-        Triple(EditorTool.ADJUST, "Ajustar", SolarizeIcons.Adjust),
-        Triple(EditorTool.TEXT, "Texto", SolarizeIcons.Text),
-        Triple(EditorTool.BLEND, "Mistura", SolarizeIcons.Blend),
-        Triple(EditorTool.HISTORY, "Histórico", SolarizeIcons.History)
+        Triple(EditorTool.CROP, stringResource(R.string.editor_tool_crop), SolarizeIcons.Crop),
+        Triple(EditorTool.FILTER, stringResource(R.string.editor_tool_filter), SolarizeIcons.Filter),
+        Triple(EditorTool.ADJUST, stringResource(R.string.editor_tool_adjust), SolarizeIcons.Adjust),
+        Triple(EditorTool.TEXT, stringResource(R.string.editor_tool_text), SolarizeIcons.Text),
+        Triple(EditorTool.BLEND, stringResource(R.string.editor_tool_blend), SolarizeIcons.Blend),
+        Triple(EditorTool.HISTORY, stringResource(R.string.editor_tool_history), SolarizeIcons.History)
     )
     val latestOnDragSelect by rememberUpdatedState(onDragSelect)
     Column(
@@ -311,7 +323,7 @@ internal fun AdjustPanel(
             ) {
                 ADJUST_GROUP_ORDER.forEach { group ->
                     TextTab(
-                        label = group,
+                        label = adjustGroupLabel(group),
                         selected = group == currentGroup,
                         onClick = {
                             val firstId = ADJUST_TOOL_ORDER.first {
@@ -330,7 +342,7 @@ internal fun AdjustPanel(
                     }
                 ) {
                     Text(
-                        text = "Redefinir",
+                        text = stringResource(R.string.editor_reset_group),
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
@@ -339,42 +351,42 @@ internal fun AdjustPanel(
         when (currentGroup) {
             "Luz" -> {
                 AdjustSliderRow(
-                    id = "exposure", label = "Exposição", value = recipe.exposure,
+                    id = "exposure", label = stringResource(R.string.editor_exposure), value = recipe.exposure,
                     valueRange = -2f..2f, formatValue = ::formatExposure,
                     recipe = recipe, onSubSelect = onSubSelect,
                     onDraft = onDraft, onCommit = onCommit,
                     update = { r, v -> r.copy(exposure = v) }
                 )
                 AdjustSliderRow(
-                    id = "contrast", label = "Contraste", value = recipe.contrast,
+                    id = "contrast", label = stringResource(R.string.editor_contrast), value = recipe.contrast,
                     valueRange = -100f..100f, formatValue = ::formatSigned,
                     recipe = recipe, onSubSelect = onSubSelect,
                     onDraft = onDraft, onCommit = onCommit,
                     update = { r, v -> r.copy(contrast = v) }
                 )
                 AdjustSliderRow(
-                    id = "highlights", label = "Realces", value = recipe.highlights,
+                    id = "highlights", label = stringResource(R.string.editor_highlights), value = recipe.highlights,
                     valueRange = -100f..100f, formatValue = ::formatSigned,
                     recipe = recipe, onSubSelect = onSubSelect,
                     onDraft = onDraft, onCommit = onCommit,
                     update = { r, v -> r.copy(highlights = v) }
                 )
                 AdjustSliderRow(
-                    id = "shadows", label = "Sombras", value = recipe.shadows,
+                    id = "shadows", label = stringResource(R.string.editor_shadows), value = recipe.shadows,
                     valueRange = -100f..100f, formatValue = ::formatSigned,
                     recipe = recipe, onSubSelect = onSubSelect,
                     onDraft = onDraft, onCommit = onCommit,
                     update = { r, v -> r.copy(shadows = v) }
                 )
                 AdjustSliderRow(
-                    id = "whites", label = "Brancos", value = recipe.whites,
+                    id = "whites", label = stringResource(R.string.editor_whites), value = recipe.whites,
                     valueRange = -100f..100f, formatValue = ::formatSigned,
                     recipe = recipe, onSubSelect = onSubSelect,
                     onDraft = onDraft, onCommit = onCommit,
                     update = { r, v -> r.copy(whites = v) }
                 )
                 AdjustSliderRow(
-                    id = "blacks", label = "Pretos", value = recipe.blacks,
+                    id = "blacks", label = stringResource(R.string.editor_blacks), value = recipe.blacks,
                     valueRange = -100f..100f, formatValue = ::formatSigned,
                     recipe = recipe, onSubSelect = onSubSelect,
                     onDraft = onDraft, onCommit = onCommit,
@@ -383,7 +395,7 @@ internal fun AdjustPanel(
             }
             "Cor" -> {
                 AdjustSliderRow(
-                    id = "temperature", label = "Temperatura",
+                    id = "temperature", label = stringResource(R.string.editor_temperature),
                     value = recipe.temperature,
                     valueRange = -100f..100f, formatValue = ::formatSigned,
                     recipe = recipe, onSubSelect = onSubSelect,
@@ -391,21 +403,21 @@ internal fun AdjustPanel(
                     update = { r, v -> r.copy(temperature = v) }
                 )
                 AdjustSliderRow(
-                    id = "tint", label = "Matiz", value = recipe.tint,
+                    id = "tint", label = stringResource(R.string.editor_hue), value = recipe.tint,
                     valueRange = -100f..100f, formatValue = ::formatSigned,
                     recipe = recipe, onSubSelect = onSubSelect,
                     onDraft = onDraft, onCommit = onCommit,
                     update = { r, v -> r.copy(tint = v) }
                 )
                 AdjustSliderRow(
-                    id = "vibrance", label = "Vibração", value = recipe.vibrance,
+                    id = "vibrance", label = stringResource(R.string.editor_vibrance), value = recipe.vibrance,
                     valueRange = -100f..100f, formatValue = ::formatSigned,
                     recipe = recipe, onSubSelect = onSubSelect,
                     onDraft = onDraft, onCommit = onCommit,
                     update = { r, v -> r.copy(vibrance = v) }
                 )
                 AdjustSliderRow(
-                    id = "saturation", label = "Saturação",
+                    id = "saturation", label = stringResource(R.string.editor_saturation),
                     value = recipe.saturation,
                     valueRange = -100f..100f, formatValue = ::formatSigned,
                     recipe = recipe, onSubSelect = onSubSelect,
@@ -432,7 +444,7 @@ internal fun AdjustPanel(
                 )
                 if (adjustProLocked) {
                     LockedAdjustRow(
-                        label = "Balanço",
+                        label = stringResource(R.string.editor_balance),
                         onRequestPaywall = onRequestPaywall
                     )
                 } else {
@@ -446,7 +458,7 @@ internal fun AdjustPanel(
             }
             "Tom" -> {
                 val curveName =
-                    ToneCurve.presetNameFor(recipe.curve.master) ?: "Personalizada"
+                    ToneCurve.presetNameFor(recipe.curve.master) ?: stringResource(R.string.editor_curve_custom)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -459,7 +471,7 @@ internal fun AdjustPanel(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Curva de tons",
+                        text = stringResource(R.string.editor_tone_curve),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f)
@@ -489,7 +501,7 @@ internal fun AdjustPanel(
                 }
                 if (adjustProLocked) {
                     LockedAdjustRow(
-                        label = "Níveis",
+                        label = stringResource(R.string.editor_levels),
                         onRequestPaywall = onRequestPaywall
                     )
                 } else {
@@ -502,34 +514,34 @@ internal fun AdjustPanel(
                 }
                 if (adjustProLocked) {
                     LockedAdjustRow(
-                        label = "Névoa",
+                        label = stringResource(R.string.editor_haze),
                         onRequestPaywall = onRequestPaywall
                     )
                     LockedAdjustRow(
-                        label = "Gama",
+                        label = stringResource(R.string.editor_gamma),
                         onRequestPaywall = onRequestPaywall
                     )
                     LockedAdjustRow(
-                        label = "Giro de cor",
+                        label = stringResource(R.string.editor_hue_shift),
                         onRequestPaywall = onRequestPaywall
                     )
                 } else {
                     AdjustSliderRow(
-                        id = "haze", label = "Névoa", value = recipe.haze,
+                        id = "haze", label = stringResource(R.string.editor_haze), value = recipe.haze,
                         valueRange = -100f..100f, formatValue = ::formatSigned,
                         recipe = recipe, onSubSelect = onSubSelect,
                         onDraft = onDraft, onCommit = onCommit,
                         update = { r, v -> r.copy(haze = v) }
                     )
                     AdjustSliderRow(
-                        id = "gamma", label = "Gama", value = recipe.gamma,
+                        id = "gamma", label = stringResource(R.string.editor_gamma), value = recipe.gamma,
                         valueRange = -100f..100f, formatValue = ::formatSigned,
                         recipe = recipe, onSubSelect = onSubSelect,
                         onDraft = onDraft, onCommit = onCommit,
                         update = { r, v -> r.copy(gamma = v) }
                     )
                     AdjustSliderRow(
-                        id = "hueShift", label = "Giro de cor",
+                        id = "hueShift", label = stringResource(R.string.editor_hue_shift),
                         value = recipe.hueShift,
                         valueRange = -100f..100f, formatValue = ::formatSigned,
                         recipe = recipe, onSubSelect = onSubSelect,
@@ -540,14 +552,14 @@ internal fun AdjustPanel(
             }
             else -> {
                 AdjustSliderRow(
-                    id = "clarity", label = "Claridade", value = recipe.clarity,
+                    id = "clarity", label = stringResource(R.string.editor_clarity), value = recipe.clarity,
                     valueRange = -100f..100f, formatValue = ::formatSigned,
                     recipe = recipe, onSubSelect = onSubSelect,
                     onDraft = onDraft, onCommit = onCommit,
                     update = { r, v -> r.copy(clarity = v) }
                 )
                 AdjustSliderRow(
-                    id = "vignette", label = "Vinheta",
+                    id = "vignette", label = stringResource(R.string.editor_vignette),
                     value = recipe.vignette.coerceAtLeast(0f),
                     valueRange = 0f..100f, formatValue = ::formatSigned,
                     recipe = recipe, onSubSelect = onSubSelect,
@@ -555,7 +567,7 @@ internal fun AdjustPanel(
                     update = { r, v -> r.copy(vignette = v) }
                 )
                 AdjustSliderRow(
-                    id = "fade", label = "Desbotado", value = recipe.fade,
+                    id = "fade", label = stringResource(R.string.editor_fade), value = recipe.fade,
                     valueRange = -100f..100f, formatValue = ::formatSigned,
                     recipe = recipe, onSubSelect = onSubSelect,
                     onDraft = onDraft, onCommit = onCommit,
@@ -563,16 +575,16 @@ internal fun AdjustPanel(
                 )
                 if (blurSkinLocked) {
                     LockedAdjustRow(
-                        label = "Desfoque",
+                        label = stringResource(R.string.editor_blur),
                         onRequestPaywall = onRequestPaywall
                     )
                     LockedAdjustRow(
-                        label = "Pele",
+                        label = stringResource(R.string.editor_skin),
                         onRequestPaywall = onRequestPaywall
                     )
                 } else {
                     AdjustSliderRow(
-                        id = "blur", label = "Desfoque", value = recipe.blur,
+                        id = "blur", label = stringResource(R.string.editor_blur), value = recipe.blur,
                         valueRange = 0f..100f,
                         formatValue = { "${it.roundToInt()}%" },
                         recipe = recipe, onSubSelect = onSubSelect,
@@ -580,7 +592,7 @@ internal fun AdjustPanel(
                         update = { r, v -> r.copy(blur = v) }
                     )
                     AdjustSliderRow(
-                        id = "smooth", label = "Pele", value = recipe.smoothSkin,
+                        id = "smooth", label = stringResource(R.string.editor_skin), value = recipe.smoothSkin,
                         valueRange = 0f..100f,
                         formatValue = { "${it.roundToInt()}%" },
                         recipe = recipe, onSubSelect = onSubSelect,
@@ -689,7 +701,7 @@ private fun LevelsSection(
         verticalArrangement = Arrangement.spacedBy(LumeSpacing.xs)
     ) {
         SlimSliderRow(
-            caption = "Ponto preto",
+            caption = stringResource(R.string.editor_levels_black_point),
             value = recipe.levelsBlack,
             valueRange = 0f..100f,
             onValueChange = { onDraft(recipe.copy(levelsBlack = it)) },
@@ -698,7 +710,7 @@ private fun LevelsSection(
             onSelect = onSelect,
         )
         SlimSliderRow(
-            caption = "Meio-tom",
+            caption = stringResource(R.string.editor_levels_midtone),
             value = recipe.levelsMid,
             valueRange = -100f..100f,
             onValueChange = { onDraft(recipe.copy(levelsMid = it)) },
@@ -707,7 +719,7 @@ private fun LevelsSection(
             onSelect = onSelect
         )
         SlimSliderRow(
-            caption = "Ponto branco",
+            caption = stringResource(R.string.editor_levels_white_point),
             value = recipe.levelsWhite,
             valueRange = 0f..100f,
             onValueChange = { onDraft(recipe.copy(levelsWhite = it)) },
@@ -738,7 +750,7 @@ private fun BalanceSection(
         verticalArrangement = Arrangement.spacedBy(LumeSpacing.xs)
     ) {
         SlimSliderRow(
-            caption = "Sombras",
+            caption = stringResource(R.string.editor_shadows),
             value = recipe.cbShadows,
             valueRange = -100f..100f,
             onValueChange = { onDraft(recipe.copy(cbShadows = it)) },
@@ -747,7 +759,7 @@ private fun BalanceSection(
             onSelect = onSelect
         )
         SlimSliderRow(
-            caption = "Meios-tons",
+            caption = stringResource(R.string.editor_balance_midtones),
             value = recipe.cbMidtones,
             valueRange = -100f..100f,
             onValueChange = { onDraft(recipe.copy(cbMidtones = it)) },
@@ -756,7 +768,7 @@ private fun BalanceSection(
             onSelect = onSelect
         )
         SlimSliderRow(
-            caption = "Realces",
+            caption = stringResource(R.string.editor_highlights),
             value = recipe.cbHighlights,
             valueRange = -100f..100f,
             onValueChange = { onDraft(recipe.copy(cbHighlights = it)) },
@@ -786,7 +798,7 @@ private fun RgbSection(
         verticalArrangement = Arrangement.spacedBy(LumeSpacing.xs)
     ) {
         SlimSliderRow(
-            caption = "Vermelho",
+            caption = stringResource(R.string.editor_red),
             value = recipe.rgbR,
             valueRange = -100f..100f,
             onValueChange = { onDraft(recipe.copy(rgbR = it)) },
@@ -796,7 +808,7 @@ private fun RgbSection(
             onSelect = onSelect
         )
         SlimSliderRow(
-            caption = "Verde",
+            caption = stringResource(R.string.editor_green),
             value = recipe.rgbG,
             valueRange = -100f..100f,
             onValueChange = { onDraft(recipe.copy(rgbG = it)) },
@@ -806,7 +818,7 @@ private fun RgbSection(
             onSelect = onSelect
         )
         SlimSliderRow(
-            caption = "Azul",
+            caption = stringResource(R.string.editor_blue),
             value = recipe.rgbB,
             valueRange = -100f..100f,
             onValueChange = { onDraft(recipe.copy(rgbB = it)) },
@@ -1212,7 +1224,7 @@ internal fun HslSection(
                         if (locked) {
                             ProSealBadge(
                                 modifier = Modifier.offset(x = 4.dp, y = (-4).dp),
-                                contentDescription = "Canal Pro"
+                                contentDescription = stringResource(R.string.editor_pro_channel)
                             )
                         }
                     }
@@ -1227,9 +1239,9 @@ internal fun HslSection(
             )
         ) {
             listOf(
-                "hue" to "Matiz",
-                "saturation" to "Saturação",
-                "luminance" to "Luminância"
+                "hue" to stringResource(R.string.editor_hue),
+                "saturation" to stringResource(R.string.editor_saturation),
+                "luminance" to stringResource(R.string.editor_luminance)
             ).forEach { (id, label) ->
                 FilterChip(
                     selected = selectedAttr == id,
@@ -1243,17 +1255,17 @@ internal fun HslSection(
         val attrUpdate: (Float) -> Recipe
         when (selectedAttr) {
             "saturation" -> {
-                attrLabel = "Saturação"
+                attrLabel = stringResource(R.string.editor_saturation)
                 attrValue = channel.saturation
                 attrUpdate = { updateChannel(selectedChannel, channel.copy(saturation = it)) }
             }
             "luminance" -> {
-                attrLabel = "Luminância"
+                attrLabel = stringResource(R.string.editor_luminance)
                 attrValue = channel.luminance
                 attrUpdate = { updateChannel(selectedChannel, channel.copy(luminance = it)) }
             }
             else -> {
-                attrLabel = "Matiz"
+                attrLabel = stringResource(R.string.editor_hue)
                 attrValue = channel.hue
                 attrUpdate = { updateChannel(selectedChannel, channel.copy(hue = it)) }
             }
@@ -1338,8 +1350,7 @@ internal fun BlendPanel(
         verticalArrangement = Arrangement.spacedBy(LumeSpacing.xs)
     ) {
         Text(
-            text = "Uma segunda foto sobre a primeira. Escolha a foto, " +
-                "o modo e a opacidade.",
+            text = stringResource(R.string.editor_blend_intro),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -1372,7 +1383,7 @@ internal fun BlendPanel(
                         .background(Color.Black.copy(alpha = 0.35f))
                 ) {
                     Text(
-                        text = "Trocar segunda foto",
+                        text = stringResource(R.string.editor_blend_change_photo),
                         style = MaterialTheme.typography.labelLarge,
                         color = Color.White
                     )
@@ -1391,7 +1402,7 @@ internal fun BlendPanel(
                         )
                     }
                     Text(
-                        text = "Escolher segunda foto",
+                        text = stringResource(R.string.editor_blend_choose_photo),
                         style = MaterialTheme.typography.labelMedium
                     )
                 }
@@ -1403,7 +1414,7 @@ internal fun BlendPanel(
                 horizontalArrangement = Arrangement.End
             ) {
                 TextButton(onClick = onClearBlendPhoto) {
-                    Text("Remover")
+                    Text(stringResource(R.string.common_remove))
                 }
             }
         }
@@ -1416,7 +1427,7 @@ internal fun BlendPanel(
         ) {
             item {
                 LutThumbSquare(
-                    label = "Sem mistura",
+                    label = stringResource(R.string.editor_blend_none),
                     selected = recipe.blendMode == null,
                     enabled = hasBlendPhoto,
                     onClick = { onApplyBlendMode(null) }
@@ -1460,7 +1471,7 @@ internal fun BlendPanel(
         }
         // Opacidade sempre visível; desativada sem modo aplicado.
         SlimSliderRow(
-            caption = "Opacidade",
+            caption = stringResource(R.string.editor_opacity),
             value = if (recipe.blendMode != null) recipe.blendOpacity * 100f else 100f,
             valueRange = 0f..100f,
             onValueChange = { onBlendOpacityChange(it / 100f) },
@@ -1474,8 +1485,7 @@ internal fun BlendPanel(
         )
         if (!hasBlendPhoto) {
             Text(
-                text = "Sem a segunda foto, o modo não aparece na foto — " +
-                    "escolha uma foto para ver a mistura.",
+                text = stringResource(R.string.editor_blend_no_photo_hint),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1592,7 +1602,7 @@ internal fun HistoryPanel(
         if (appliedPresetName != null) {
             add(
                 Triple(
-                    "Preset · $appliedPresetName",
+                    stringResource(R.string.editor_history_preset, appliedPresetName),
                     "${(presetIntensity * 100f).roundToInt()}%",
                     null as Recipe?
                 )
@@ -1601,7 +1611,7 @@ internal fun HistoryPanel(
         if (recipe.lutId != null) {
             add(
                 Triple(
-                    "LUT · ${lutDisplayName ?: "LUT"}",
+                    stringResource(R.string.editor_history_lut, lutDisplayName ?: "LUT"),
                     "${(recipe.lutIntensity * 100f).roundToInt()}%",
                     recipe.copy(lutId = null, lutIntensity = 0f)
                 )
@@ -1610,7 +1620,7 @@ internal fun HistoryPanel(
         if (recipe.levelsBlack != 0f) {
             add(
                 Triple(
-                    "Níveis · Preto",
+                    stringResource(R.string.editor_history_levels_black),
                     "${recipe.levelsBlack.roundToInt()}%",
                     recipe.copy(levelsBlack = 0f)
                 )
@@ -1619,7 +1629,7 @@ internal fun HistoryPanel(
         if (recipe.levelsMid != 0f) {
             add(
                 Triple(
-                    "Níveis · Meio-tom",
+                    stringResource(R.string.editor_history_levels_mid),
                     formatSigned(recipe.levelsMid),
                     recipe.copy(levelsMid = 0f)
                 )
@@ -1628,7 +1638,7 @@ internal fun HistoryPanel(
         if (recipe.levelsWhite != 0f) {
             add(
                 Triple(
-                    "Níveis · Branco",
+                    stringResource(R.string.editor_history_levels_white),
                     "${recipe.levelsWhite.roundToInt()}%",
                     recipe.copy(levelsWhite = 0f)
                 )
@@ -1637,7 +1647,7 @@ internal fun HistoryPanel(
         if (recipe.cbShadows != 0f) {
             add(
                 Triple(
-                    "Balanço · Sombras",
+                    stringResource(R.string.editor_history_balance_shadows),
                     formatSigned(recipe.cbShadows),
                     recipe.copy(cbShadows = 0f)
                 )
@@ -1646,7 +1656,7 @@ internal fun HistoryPanel(
         if (recipe.cbMidtones != 0f) {
             add(
                 Triple(
-                    "Balanço · Meios-tons",
+                    stringResource(R.string.editor_history_balance_midtones),
                     formatSigned(recipe.cbMidtones),
                     recipe.copy(cbMidtones = 0f)
                 )
@@ -1655,34 +1665,34 @@ internal fun HistoryPanel(
         if (recipe.cbHighlights != 0f) {
             add(
                 Triple(
-                    "Balanço · Realces",
+                    stringResource(R.string.editor_history_balance_highlights),
                     formatSigned(recipe.cbHighlights),
                     recipe.copy(cbHighlights = 0f)
                 )
             )
         }
         if (recipe.haze != 0f) {
-            add(Triple("Névoa", formatSigned(recipe.haze), recipe.copy(haze = 0f)))
+            add(Triple(stringResource(R.string.editor_haze), formatSigned(recipe.haze), recipe.copy(haze = 0f)))
         }
         if (recipe.gamma != 0f) {
-            add(Triple("Gama", formatSigned(recipe.gamma), recipe.copy(gamma = 0f)))
+            add(Triple(stringResource(R.string.editor_gamma), formatSigned(recipe.gamma), recipe.copy(gamma = 0f)))
         }
         if (recipe.hueShift != 0f) {
-            add(Triple("Giro de cor", formatSigned(recipe.hueShift), recipe.copy(hueShift = 0f)))
+            add(Triple(stringResource(R.string.editor_hue_shift), formatSigned(recipe.hueShift), recipe.copy(hueShift = 0f)))
         }
         if (recipe.rgbR != 0f) {
-            add(Triple("RGB · Vermelho", formatSigned(recipe.rgbR), recipe.copy(rgbR = 0f)))
+            add(Triple(stringResource(R.string.editor_history_rgb_red), formatSigned(recipe.rgbR), recipe.copy(rgbR = 0f)))
         }
         if (recipe.rgbG != 0f) {
-            add(Triple("RGB · Verde", formatSigned(recipe.rgbG), recipe.copy(rgbG = 0f)))
+            add(Triple(stringResource(R.string.editor_history_rgb_green), formatSigned(recipe.rgbG), recipe.copy(rgbG = 0f)))
         }
         if (recipe.rgbB != 0f) {
-            add(Triple("RGB · Azul", formatSigned(recipe.rgbB), recipe.copy(rgbB = 0f)))
+            add(Triple(stringResource(R.string.editor_history_rgb_blue), formatSigned(recipe.rgbB), recipe.copy(rgbB = 0f)))
         }
         if (recipe.blur != 0f) {
             add(
                 Triple(
-                    "Desfoque",
+                    stringResource(R.string.editor_blur),
                     "${recipe.blur.roundToInt()}%",
                     recipe.copy(blur = 0f)
                 )
@@ -1691,7 +1701,7 @@ internal fun HistoryPanel(
         if (recipe.smoothSkin != 0f) {
             add(
                 Triple(
-                    "Suavizar pele",
+                    stringResource(R.string.editor_smooth_skin),
                     "${recipe.smoothSkin.roundToInt()}%",
                     recipe.copy(smoothSkin = 0f)
                 )
@@ -1701,7 +1711,7 @@ internal fun HistoryPanel(
             val effect = ArtisticEffect.fromId(recipe.artisticEffect)
             add(
                 Triple(
-                    "Efeito · ${effect?.label ?: "Efeito"}",
+                    stringResource(R.string.editor_history_effect, effect?.label ?: stringResource(R.string.editor_group_effect)),
                     "${(recipe.artisticIntensity * 100f).roundToInt()}%",
                     recipe.copy(artisticEffect = null, artisticIntensity = 1f)
                 )
@@ -1711,57 +1721,57 @@ internal fun HistoryPanel(
             val mode = BlendMode.fromId(recipe.blendMode)
             add(
                 Triple(
-                    "Mistura · ${mode?.label ?: "Mistura"}",
+                    stringResource(R.string.editor_history_blend, mode?.label ?: stringResource(R.string.editor_tool_blend)),
                     "${(recipe.blendOpacity * 100f).roundToInt()}%",
                     recipe.copy(blendMode = null, blendOpacity = 1f)
                 )
             )
         }
         if (recipe.exposure != 0f) {
-            add(Triple("Exposição", formatExposure(recipe.exposure), recipe.copy(exposure = 0f)))
+            add(Triple(stringResource(R.string.editor_exposure), formatExposure(recipe.exposure), recipe.copy(exposure = 0f)))
         }
         if (recipe.contrast != 0f) {
-            add(Triple("Contraste", formatSigned(recipe.contrast), recipe.copy(contrast = 0f)))
+            add(Triple(stringResource(R.string.editor_contrast), formatSigned(recipe.contrast), recipe.copy(contrast = 0f)))
         }
         if (recipe.highlights != 0f) {
-            add(Triple("Realces", formatSigned(recipe.highlights), recipe.copy(highlights = 0f)))
+            add(Triple(stringResource(R.string.editor_highlights), formatSigned(recipe.highlights), recipe.copy(highlights = 0f)))
         }
         if (recipe.shadows != 0f) {
-            add(Triple("Sombras", formatSigned(recipe.shadows), recipe.copy(shadows = 0f)))
+            add(Triple(stringResource(R.string.editor_shadows), formatSigned(recipe.shadows), recipe.copy(shadows = 0f)))
         }
         if (recipe.whites != 0f) {
-            add(Triple("Brancos", formatSigned(recipe.whites), recipe.copy(whites = 0f)))
+            add(Triple(stringResource(R.string.editor_whites), formatSigned(recipe.whites), recipe.copy(whites = 0f)))
         }
         if (recipe.blacks != 0f) {
-            add(Triple("Pretos", formatSigned(recipe.blacks), recipe.copy(blacks = 0f)))
+            add(Triple(stringResource(R.string.editor_blacks), formatSigned(recipe.blacks), recipe.copy(blacks = 0f)))
         }
         if (recipe.temperature != 0f) {
-            add(Triple("Temperatura", formatSigned(recipe.temperature), recipe.copy(temperature = 0f)))
+            add(Triple(stringResource(R.string.editor_temperature), formatSigned(recipe.temperature), recipe.copy(temperature = 0f)))
         }
         if (recipe.tint != 0f) {
-            add(Triple("Matiz", formatSigned(recipe.tint), recipe.copy(tint = 0f)))
+            add(Triple(stringResource(R.string.editor_hue), formatSigned(recipe.tint), recipe.copy(tint = 0f)))
         }
         if (recipe.vibrance != 0f) {
-            add(Triple("Vibração", formatSigned(recipe.vibrance), recipe.copy(vibrance = 0f)))
+            add(Triple(stringResource(R.string.editor_vibrance), formatSigned(recipe.vibrance), recipe.copy(vibrance = 0f)))
         }
         if (recipe.saturation != 0f) {
-            add(Triple("Saturação", formatSigned(recipe.saturation), recipe.copy(saturation = 0f)))
+            add(Triple(stringResource(R.string.editor_saturation), formatSigned(recipe.saturation), recipe.copy(saturation = 0f)))
         }
         if (recipe.clarity != 0f) {
-            add(Triple("Claridade", formatSigned(recipe.clarity), recipe.copy(clarity = 0f)))
+            add(Triple(stringResource(R.string.editor_clarity), formatSigned(recipe.clarity), recipe.copy(clarity = 0f)))
         }
         if (recipe.vignette != 0f) {
-            add(Triple("Vinheta", formatSigned(recipe.vignette), recipe.copy(vignette = 0f)))
+            add(Triple(stringResource(R.string.editor_vignette), formatSigned(recipe.vignette), recipe.copy(vignette = 0f)))
         }
         if (recipe.grain != 0f) {
-            add(Triple("Grão", formatSigned(recipe.grain), recipe.copy(grain = 0f)))
+            add(Triple(stringResource(R.string.editor_grain), formatSigned(recipe.grain), recipe.copy(grain = 0f)))
         }
         if (recipe.fade != 0f) {
-            add(Triple("Desbotado", formatSigned(recipe.fade), recipe.copy(fade = 0f)))
+            add(Triple(stringResource(R.string.editor_fade), formatSigned(recipe.fade), recipe.copy(fade = 0f)))
         }
         if (!recipe.curve.isEffectiveIdentity()) {
-            val curveName = ToneCurve.presetNameFor(recipe.curve.master) ?: "Personalizada"
-            add(Triple("Curva de tons", curveName, recipe.copy(curve = ToneCurve())))
+            val curveName = ToneCurve.presetNameFor(recipe.curve.master) ?: stringResource(R.string.editor_curve_custom)
+            add(Triple(stringResource(R.string.editor_tone_curve), curveName, recipe.copy(curve = ToneCurve())))
         }
         HslChannels.normalize(recipe.hsl).forEachIndexed { index, channel ->
             if (!channel.isIdentity()) {
@@ -1769,7 +1779,7 @@ internal fun HistoryPanel(
                 clearedHsl[index] = HslChannel()
                 add(
                     Triple(
-                        "HSL · ${HslChannels.NAMES[index]}",
+                        stringResource(R.string.editor_history_hsl, HslChannels.NAMES[index]),
                         formatHslSummary(channel),
                         recipe.copy(hsl = clearedHsl)
                     )
@@ -1800,14 +1810,13 @@ internal fun HistoryPanel(
                         onConfirm = onReset
                     )
                 ) {
-                    Text("Limpar tudo")
+                    Text(stringResource(R.string.editor_history_clear_all))
                 }
             }
         }
         if (steps.isEmpty() && !hasGeometry) {
             Text(
-                text = "Nenhuma edição ainda. Mexa num controle ou aplique " +
-                    "um preset — cada passo aparece aqui para remover um só.",
+                text = stringResource(R.string.editor_history_empty),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1828,7 +1837,7 @@ internal fun HistoryPanel(
                     photoWidth, photoHeight
                 )
                 HistoryStepRow(
-                    label = "Geometria",
+                    label = stringResource(R.string.editor_geometry),
                     value = geometry.summary(rotatedWidth, rotatedHeight),
                     onClear = onClearGeometry
                 )
@@ -1848,7 +1857,7 @@ internal fun HistoryPanel(
             }
             }
             OutlinedButton(onClick = onCopyEdit) {
-                Text("Copiar edição")
+                Text(stringResource(R.string.editor_copy_edit))
             }
         }
     }
@@ -1921,28 +1930,28 @@ internal fun FilterPanel(
         ) {
             item {
                 TextTab(
-                    label = "Todos",
+                    label = stringResource(R.string.editor_filter_all),
                     selected = selectedTab == FilterTab.All,
                     onClick = { selectedTab = FilterTab.All }
                 )
             }
             item {
                 TextTab(
-                    label = "LUTs",
+                    label = stringResource(R.string.editor_filter_luts),
                     selected = selectedTab == FilterTab.Luts,
                     onClick = { selectedTab = FilterTab.Luts }
                 )
             }
             item {
                 TextTab(
-                    label = "Meus LUTs",
+                    label = stringResource(R.string.editor_filter_my_luts),
                     selected = selectedTab == FilterTab.MyLuts,
                     onClick = { selectedTab = FilterTab.MyLuts }
                 )
             }
             item {
                 TextTab(
-                    label = "Categorias",
+                    label = stringResource(R.string.editor_filter_categories),
                     selected = selectedTab == FilterTab.Categories ||
                         selectedTab is FilterTab.Collection,
                     onClick = { selectedTab = FilterTab.Categories }
@@ -1950,7 +1959,7 @@ internal fun FilterPanel(
             }
             item {
                 TextTab(
-                    label = "Efeitos",
+                    label = stringResource(R.string.editor_filter_effects),
                     selected = selectedTab == FilterTab.Effects,
                     onClick = { selectedTab = FilterTab.Effects }
                 )
@@ -1963,7 +1972,7 @@ internal fun FilterPanel(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(LumeSpacing.xxs)) {
                 Text(
-                    text = "Recentes",
+                    text = stringResource(R.string.common_recents),
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.padding(horizontal = LumeSpacing.md)
                 )
@@ -2032,7 +2041,7 @@ internal fun FilterPanel(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = "Todas as categorias",
+                            text = stringResource(R.string.editor_all_categories),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -2069,7 +2078,7 @@ internal fun FilterPanel(
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = "Embaralhar",
+                    text = stringResource(R.string.editor_shuffle),
                     style = MaterialTheme.typography.labelMedium,
                     maxLines = 1,
                     modifier = Modifier.padding(start = 6.dp)
@@ -2104,7 +2113,7 @@ internal fun FilterPanel(
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = "Salvar",
+                    text = stringResource(R.string.common_save),
                     style = MaterialTheme.typography.labelMedium,
                     maxLines = 1,
                     modifier = Modifier.padding(start = 6.dp)
@@ -2114,7 +2123,7 @@ internal fun FilterPanel(
         // Intensidade sempre visível; desativada sem preset aplicado.
         // Duplo toque volta a 100%.
         SlimSliderRow(
-            caption = "Intensidade",
+            caption = stringResource(R.string.common_intensity),
             value = if (appliedPreset != null) presetIntensity * 100f else 100f,
             valueRange = 0f..100f,
             onValueChange = { onIntensityChange(it / 100f) },
@@ -2128,7 +2137,7 @@ internal fun FilterPanel(
             modifier = Modifier.padding(horizontal = LumeSpacing.md)
         )
         SlimSliderRow(
-            caption = "Intensidade do LUT",
+            caption = stringResource(R.string.editor_lut_intensity),
             value = if (selectedLutId != null) lutIntensity * 100f else 100f,
             valueRange = 0f..100f,
             onValueChange = { onLutIntensityChange(it / 100f) },
@@ -2147,7 +2156,7 @@ internal fun FilterPanel(
         val selectedEffect = ArtisticEffect.fromId(selectedArtisticId)
         if (selectedEffect == null || selectedEffect.hasIntensity) {
             SlimSliderRow(
-                caption = "Intensidade do efeito",
+                caption = stringResource(R.string.editor_effect_intensity),
                 value = if (selectedEffect != null) artisticIntensity * 100f else 100f,
                 valueRange = 0f..100f,
                 onValueChange = { onArtisticIntensityChange(it / 100f) },
@@ -2191,7 +2200,7 @@ private fun PresetRows(
     ) {
         item {
             PresetRow(
-                label = "Original",
+                label = stringResource(R.string.editor_original),
                 selected = appliedPresetName == null,
                 onClick = onClearPreset,
                 onPeek = null
@@ -2267,7 +2276,7 @@ private fun PresetRow(
         if (selected) {
             Icon(
                 imageVector = Icons.Filled.Check,
-                contentDescription = "Aplicado",
+                contentDescription = stringResource(R.string.editor_applied),
                 tint = MaterialTheme.colorScheme.primary
             )
         }
@@ -2451,7 +2460,7 @@ private fun LutFilmstrip(
         }
         item {
             LutThumbSquare(
-                label = "Sem LUT",
+                label = stringResource(R.string.editor_no_lut),
                 selected = selectedLutId == null,
                 onClick = { onApplyLut(null) }
             ) {
@@ -2536,8 +2545,7 @@ private fun MyLutFilmstrip(
         }
         if (userLuts.isEmpty()) {
             Text(
-                text = "Nenhum LUT importado ainda. Toque em Importar " +
-                    "e escolha um arquivo .cube de qualquer fotógrafo ou pacote.",
+                text = stringResource(R.string.editor_no_luts_yet),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = LumeSpacing.md)
@@ -2562,7 +2570,7 @@ private fun EffectsFilmstrip(
     ) {
         item {
             LutThumbSquare(
-                label = "Sem efeito",
+                label = stringResource(R.string.editor_no_effect),
                 selected = selectedArtisticId == null,
                 onClick = { onApplyArtistic(null) }
             ) {
@@ -2781,7 +2789,7 @@ private fun LutThumbSquare(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Close,
-                            contentDescription = "Apagar $label",
+                            contentDescription = stringResource(R.string.editor_delete_lut, label),
                             tint = Color.White,
                             modifier = Modifier.size(13.dp)
                         )
@@ -2828,7 +2836,7 @@ private fun LutImportCard(onClick: () -> Unit) {
             )
         }
         Text(
-            text = "Importar",
+            text = stringResource(R.string.editor_import),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
@@ -2892,72 +2900,72 @@ private fun PresetThumbSquare(
 internal fun PresetRecipeStack(preset: Preset, modifier: Modifier = Modifier) {
     val recipe = preset.recipe
     val rows = buildList {
-        if (recipe.exposure != 0f) add("Exposição" to formatExposure(recipe.exposure))
-        if (recipe.contrast != 0f) add("Contraste" to formatSigned(recipe.contrast))
-        if (recipe.highlights != 0f) add("Realces" to formatSigned(recipe.highlights))
-        if (recipe.shadows != 0f) add("Sombras" to formatSigned(recipe.shadows))
-        if (recipe.whites != 0f) add("Brancos" to formatSigned(recipe.whites))
-        if (recipe.blacks != 0f) add("Pretos" to formatSigned(recipe.blacks))
-        if (recipe.temperature != 0f) add("Temperatura" to formatSigned(recipe.temperature))
-        if (recipe.tint != 0f) add("Matiz" to formatSigned(recipe.tint))
-        if (recipe.vibrance != 0f) add("Vibração" to formatSigned(recipe.vibrance))
-        if (recipe.saturation != 0f) add("Saturação" to formatSigned(recipe.saturation))
-        if (recipe.clarity != 0f) add("Claridade" to formatSigned(recipe.clarity))
-        if (recipe.vignette != 0f) add("Vinheta" to formatSigned(recipe.vignette))
-        if (recipe.grain != 0f) add("Grão" to formatSigned(recipe.grain))
-        if (recipe.fade != 0f) add("Desbotado" to formatSigned(recipe.fade))
+        if (recipe.exposure != 0f) add(stringResource(R.string.editor_exposure) to formatExposure(recipe.exposure))
+        if (recipe.contrast != 0f) add(stringResource(R.string.editor_contrast) to formatSigned(recipe.contrast))
+        if (recipe.highlights != 0f) add(stringResource(R.string.editor_highlights) to formatSigned(recipe.highlights))
+        if (recipe.shadows != 0f) add(stringResource(R.string.editor_shadows) to formatSigned(recipe.shadows))
+        if (recipe.whites != 0f) add(stringResource(R.string.editor_whites) to formatSigned(recipe.whites))
+        if (recipe.blacks != 0f) add(stringResource(R.string.editor_blacks) to formatSigned(recipe.blacks))
+        if (recipe.temperature != 0f) add(stringResource(R.string.editor_temperature) to formatSigned(recipe.temperature))
+        if (recipe.tint != 0f) add(stringResource(R.string.editor_hue) to formatSigned(recipe.tint))
+        if (recipe.vibrance != 0f) add(stringResource(R.string.editor_vibrance) to formatSigned(recipe.vibrance))
+        if (recipe.saturation != 0f) add(stringResource(R.string.editor_saturation) to formatSigned(recipe.saturation))
+        if (recipe.clarity != 0f) add(stringResource(R.string.editor_clarity) to formatSigned(recipe.clarity))
+        if (recipe.vignette != 0f) add(stringResource(R.string.editor_vignette) to formatSigned(recipe.vignette))
+        if (recipe.grain != 0f) add(stringResource(R.string.editor_grain) to formatSigned(recipe.grain))
+        if (recipe.fade != 0f) add(stringResource(R.string.editor_fade) to formatSigned(recipe.fade))
         if (recipe.lutId != null) {
             add("LUT" to (BuiltInLuts.displayName(recipe.lutId) ?: "LUT importado"))
         }
         if (recipe.levelsBlack != 0f) {
-            add("Níveis · Preto" to "${recipe.levelsBlack.roundToInt()}%")
+            add(stringResource(R.string.editor_history_levels_black) to "${recipe.levelsBlack.roundToInt()}%")
         }
         if (recipe.levelsMid != 0f) {
-            add("Níveis · Meio-tom" to formatSigned(recipe.levelsMid))
+            add(stringResource(R.string.editor_history_levels_mid) to formatSigned(recipe.levelsMid))
         }
         if (recipe.levelsWhite != 0f) {
-            add("Níveis · Branco" to "${recipe.levelsWhite.roundToInt()}%")
+            add(stringResource(R.string.editor_history_levels_white) to "${recipe.levelsWhite.roundToInt()}%")
         }
         if (recipe.cbShadows != 0f) {
-            add("Balanço · Sombras" to formatSigned(recipe.cbShadows))
+            add(stringResource(R.string.editor_history_balance_shadows) to formatSigned(recipe.cbShadows))
         }
         if (recipe.cbMidtones != 0f) {
-            add("Balanço · Meios-tons" to formatSigned(recipe.cbMidtones))
+            add(stringResource(R.string.editor_history_balance_midtones) to formatSigned(recipe.cbMidtones))
         }
         if (recipe.cbHighlights != 0f) {
-            add("Balanço · Realces" to formatSigned(recipe.cbHighlights))
+            add(stringResource(R.string.editor_history_balance_highlights) to formatSigned(recipe.cbHighlights))
         }
-        if (recipe.haze != 0f) add("Névoa" to formatSigned(recipe.haze))
-        if (recipe.gamma != 0f) add("Gama" to formatSigned(recipe.gamma))
-        if (recipe.hueShift != 0f) add("Giro de cor" to formatSigned(recipe.hueShift))
-        if (recipe.rgbR != 0f) add("RGB · Vermelho" to formatSigned(recipe.rgbR))
-        if (recipe.rgbG != 0f) add("RGB · Verde" to formatSigned(recipe.rgbG))
-        if (recipe.rgbB != 0f) add("RGB · Azul" to formatSigned(recipe.rgbB))
-        if (recipe.blur != 0f) add("Desfoque" to "${recipe.blur.roundToInt()}%")
+        if (recipe.haze != 0f) add(stringResource(R.string.editor_haze) to formatSigned(recipe.haze))
+        if (recipe.gamma != 0f) add(stringResource(R.string.editor_gamma) to formatSigned(recipe.gamma))
+        if (recipe.hueShift != 0f) add(stringResource(R.string.editor_hue_shift) to formatSigned(recipe.hueShift))
+        if (recipe.rgbR != 0f) add(stringResource(R.string.editor_history_rgb_red) to formatSigned(recipe.rgbR))
+        if (recipe.rgbG != 0f) add(stringResource(R.string.editor_history_rgb_green) to formatSigned(recipe.rgbG))
+        if (recipe.rgbB != 0f) add(stringResource(R.string.editor_history_rgb_blue) to formatSigned(recipe.rgbB))
+        if (recipe.blur != 0f) add(stringResource(R.string.editor_blur) to "${recipe.blur.roundToInt()}%")
         if (recipe.smoothSkin != 0f) {
-            add("Suavizar pele" to "${recipe.smoothSkin.roundToInt()}%")
+            add(stringResource(R.string.editor_smooth_skin) to "${recipe.smoothSkin.roundToInt()}%")
         }
         if (recipe.artisticEffect != null) {
             val effect = ArtisticEffect.fromId(recipe.artisticEffect)
             add(
-                "Efeito · ${effect?.label ?: "Efeito"}" to
+                stringResource(R.string.editor_history_effect, effect?.label ?: stringResource(R.string.editor_group_effect)) to
                     "${(recipe.artisticIntensity * 100f).roundToInt()}%"
             )
         }
         if (recipe.blendMode != null) {
             val mode = BlendMode.fromId(recipe.blendMode)
             add(
-                "Mistura · ${mode?.label ?: "Mistura"}" to
+                stringResource(R.string.editor_history_blend, mode?.label ?: stringResource(R.string.editor_tool_blend)) to
                     "${(recipe.blendOpacity * 100f).roundToInt()}%"
             )
         }
         if (!recipe.curve.isEffectiveIdentity()) {
-            val curveName = ToneCurve.presetNameFor(recipe.curve.master) ?: "Personalizada"
-            add("Curva de tons" to curveName)
+            val curveName = ToneCurve.presetNameFor(recipe.curve.master) ?: stringResource(R.string.editor_curve_custom)
+            add(stringResource(R.string.editor_tone_curve) to curveName)
         }
         HslChannels.normalize(recipe.hsl).forEachIndexed { index, channel ->
             if (!channel.isIdentity()) {
-                add("HSL · ${HslChannels.NAMES[index]}" to formatHslSummary(channel))
+                add(stringResource(R.string.editor_history_hsl, HslChannels.NAMES[index]) to formatHslSummary(channel))
             }
         }
     }
@@ -2967,7 +2975,7 @@ internal fun PresetRecipeStack(preset: Preset, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(LumeSpacing.xxs)
     ) {
         Text(
-            text = "Receita do preset",
+            text = stringResource(R.string.editor_preset_recipe),
             style = MaterialTheme.typography.titleSmall
         )
         rows.forEach { (label, value) ->

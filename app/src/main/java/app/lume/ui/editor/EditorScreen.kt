@@ -103,6 +103,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -114,6 +115,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.lume.R
 import app.lume.core.BuiltInLuts
 import app.lume.core.CropRatio
 import app.lume.core.Feature
@@ -176,6 +178,7 @@ private data class AdjustGestureSpec(
 )
 
 private fun adjustGestureSpec(
+    context: Context,
     recipe: Recipe,
     subId: String,
     hslChannel: Int,
@@ -200,95 +203,95 @@ private fun adjustGestureSpec(
     )
     return when (subId) {
         "exposure" -> single(
-            "Exposição", recipe.exposure, -2f..2f, ::formatExposure
+            context.getString(R.string.editor_adjust_exposure), recipe.exposure, -2f..2f, ::formatExposure
         ) { recipe.copy(exposure = it) }
         "contrast" -> single(
-            "Contraste", recipe.contrast, -100f..100f, ::formatSigned
+            context.getString(R.string.editor_adjust_contrast), recipe.contrast, -100f..100f, ::formatSigned
         ) { recipe.copy(contrast = it) }
         "highlights" -> single(
-            "Realces", recipe.highlights, -100f..100f, ::formatSigned
+            context.getString(R.string.editor_adjust_highlights), recipe.highlights, -100f..100f, ::formatSigned
         ) { recipe.copy(highlights = it) }
         "shadows" -> single(
-            "Sombras", recipe.shadows, -100f..100f, ::formatSigned
+            context.getString(R.string.editor_adjust_shadows), recipe.shadows, -100f..100f, ::formatSigned
         ) { recipe.copy(shadows = it) }
         "whites" -> single(
-            "Brancos", recipe.whites, -100f..100f, ::formatSigned
+            context.getString(R.string.editor_adjust_whites), recipe.whites, -100f..100f, ::formatSigned
         ) { recipe.copy(whites = it) }
         "blacks" -> single(
-            "Pretos", recipe.blacks, -100f..100f, ::formatSigned
+            context.getString(R.string.editor_adjust_blacks), recipe.blacks, -100f..100f, ::formatSigned
         ) { recipe.copy(blacks = it) }
         "temperature" -> single(
-            "Temperatura", recipe.temperature, -100f..100f, ::formatSigned
+            context.getString(R.string.editor_adjust_temperature), recipe.temperature, -100f..100f, ::formatSigned
         ) { recipe.copy(temperature = it) }
         "tint" -> single(
-            "Matiz", recipe.tint, -100f..100f, ::formatSigned
+            context.getString(R.string.editor_adjust_tint), recipe.tint, -100f..100f, ::formatSigned
         ) { recipe.copy(tint = it) }
         "vibrance" -> single(
-            "Vibração", recipe.vibrance, -100f..100f, ::formatSigned
+            context.getString(R.string.editor_adjust_vibrance), recipe.vibrance, -100f..100f, ::formatSigned
         ) { recipe.copy(vibrance = it) }
         "saturation" -> single(
-            "Saturação", recipe.saturation, -100f..100f, ::formatSigned
+            context.getString(R.string.editor_adjust_saturation), recipe.saturation, -100f..100f, ::formatSigned
         ) { recipe.copy(saturation = it) }
         "clarity" -> single(
-            "Claridade", recipe.clarity, -100f..100f, ::formatSigned
+            context.getString(R.string.editor_adjust_clarity), recipe.clarity, -100f..100f, ::formatSigned
         ) { recipe.copy(clarity = it) }
         "vignette" -> single(
-            "Vinheta", recipe.vignette.coerceAtLeast(0f), 0f..100f, ::formatSigned
+            context.getString(R.string.editor_adjust_vignette), recipe.vignette.coerceAtLeast(0f), 0f..100f, ::formatSigned
         ) { recipe.copy(vignette = it) }
         "fade" -> single(
-            "Desbotado", recipe.fade, -100f..100f, ::formatSigned
+            context.getString(R.string.editor_adjust_fade), recipe.fade, -100f..100f, ::formatSigned
         ) { recipe.copy(fade = it) }
         "haze" -> if (adjustLocked) {
             null
         } else {
             single(
-                "Névoa", recipe.haze, -100f..100f, ::formatSigned
+                context.getString(R.string.editor_adjust_haze), recipe.haze, -100f..100f, ::formatSigned
             ) { recipe.copy(haze = it) }
         }
         "gamma" -> if (adjustLocked) {
             null
         } else {
             single(
-                "Gama", recipe.gamma, -100f..100f, ::formatSigned
+                context.getString(R.string.editor_adjust_gamma), recipe.gamma, -100f..100f, ::formatSigned
             ) { recipe.copy(gamma = it) }
         }
         "hueShift" -> if (adjustLocked) {
             null
         } else {
             single(
-                "Giro de cor", recipe.hueShift, -100f..100f, ::formatSigned
+                context.getString(R.string.editor_adjust_hue_shift), recipe.hueShift, -100f..100f, ::formatSigned
             ) { recipe.copy(hueShift = it) }
         }
         "blur" -> if (blurLocked) {
             null
         } else {
             single(
-                "Desfoque", recipe.blur, 0f..100f, { "${it.roundToInt()}%" }
+                context.getString(R.string.editor_adjust_blur), recipe.blur, 0f..100f, { "${it.roundToInt()}%" }
             ) { recipe.copy(blur = it) }
         }
         "smooth" -> if (blurLocked) {
             null
         } else {
             single(
-                "Pele", recipe.smoothSkin, 0f..100f, { "${it.roundToInt()}%" }
+                context.getString(R.string.editor_adjust_smooth_skin), recipe.smoothSkin, 0f..100f, { "${it.roundToInt()}%" }
             ) { recipe.copy(smoothSkin = it) }
         }
         "levels" -> if (adjustLocked) {
             null
         } else {
             single(
-                "Ponto preto", recipe.levelsBlack, 0f..100f, { "${it.roundToInt()}%" }
+                context.getString(R.string.editor_adjust_levels_black_point), recipe.levelsBlack, 0f..100f, { "${it.roundToInt()}%" }
             ) { recipe.copy(levelsBlack = it) }
         }
         "balance" -> if (adjustLocked) {
             null
         } else {
             single(
-                "Sombras", recipe.cbShadows, -100f..100f, ::formatSigned
+                context.getString(R.string.editor_adjust_shadows), recipe.cbShadows, -100f..100f, ::formatSigned
             ) { recipe.copy(cbShadows = it) }
         }
         "rgb" -> single(
-            "Vermelho", recipe.rgbR, -100f..100f, ::formatSigned
+            context.getString(R.string.editor_adjust_rgb_red), recipe.rgbR, -100f..100f, ::formatSigned
         ) { recipe.copy(rgbR = it) }
         "hsl" -> {
             if (!ProPolicy.hslChannelUnlocked(hslChannel, isPro)) {
@@ -303,17 +306,21 @@ private fun adjustGestureSpec(
                 }
                 val (attrLabel, attrValue, attrUpdate) = when (hslAttr) {
                     "saturation" -> Triple(
-                        "Saturação", channel.saturation
+                        context.getString(R.string.editor_adjust_saturation), channel.saturation
                     ) { v: Float -> updateChannel(channel.copy(saturation = v)) }
                     "luminance" -> Triple(
-                        "Luminância", channel.luminance
+                        context.getString(R.string.editor_adjust_luminance), channel.luminance
                     ) { v: Float -> updateChannel(channel.copy(luminance = v)) }
                     else -> Triple(
-                        "Matiz", channel.hue
+                        context.getString(R.string.editor_adjust_tint), channel.hue
                     ) { v: Float -> updateChannel(channel.copy(hue = v)) }
                 }
                 single(
-                    "${HslChannels.NAMES[hslChannel]} · $attrLabel",
+                    context.getString(
+                        R.string.editor_hsl_channel_label,
+                        HslChannels.NAMES[hslChannel],
+                        attrLabel
+                    ),
                     attrValue, -100f..100f, ::formatSigned, attrUpdate
                 )
             }
@@ -636,18 +643,18 @@ fun EditorScreen(
     // na foto cheia ela some como o painel e o trilho, e volta com o
     // mesmo duplo toque; o conteúdo troca com panelVisible.
     val editorTitle = when (selectedTool) {
-        EditorTool.ADJUST -> "Ajustar"
+        EditorTool.ADJUST -> stringResource(R.string.editor_tool_adjust)
         EditorTool.CROP -> when (cropTab) {
-            CropTab.CROP -> "Cortar"
-            CropTab.STRAIGHTEN -> "Cortar · Corrigir"
-            CropTab.ROTATE -> "Cortar · Girar"
+            CropTab.CROP -> stringResource(R.string.editor_tool_crop)
+            CropTab.STRAIGHTEN -> stringResource(R.string.editor_tool_crop_straighten)
+            CropTab.ROTATE -> stringResource(R.string.editor_tool_crop_rotate)
         }
-        EditorTool.FILTER -> "Filtro"
-        EditorTool.TEXT -> "Texto"
+        EditorTool.FILTER -> stringResource(R.string.editor_tool_filter)
+        EditorTool.TEXT -> stringResource(R.string.editor_tool_text)
         EditorTool.BLEND -> BlendMode.fromId(state.recipe.blendMode)?.let {
-            "Mistura · ${it.label}"
-        } ?: "Mistura"
-        EditorTool.HISTORY -> "Histórico"
+            stringResource(R.string.editor_tool_blend_mode, it.label)
+        } ?: stringResource(R.string.editor_tool_blend)
+        EditorTool.HISTORY -> stringResource(R.string.editor_tool_history)
     }
 
     // Alvo do gesto na foto: a ferramenta atual do Ajustar como valor
@@ -655,7 +662,7 @@ fun EditorScreen(
     // O loop de gestos lê via rememberUpdatedState (não reinicia o
     // gesto quando a ferramenta muda entre gestos).
     val adjustSpec = if (selectedTool == EditorTool.ADJUST) {
-        adjustGestureSpec(state.recipe, adjustSub, hslChannel, hslAttr, state.isPro) {
+        adjustGestureSpec(context, state.recipe, adjustSub, hslChannel, hslAttr, state.isPro) {
             viewModel.updateRecipeDraft(it)
         }
     } else {
@@ -679,7 +686,7 @@ fun EditorScreen(
             steps++
             val candidate = order[index]
             val spec = adjustGestureSpec(
-                state.recipe, candidate, hslChannel, hslAttr, state.isPro
+                context, state.recipe, candidate, hslChannel, hslAttr, state.isPro
             ) { viewModel.updateRecipeDraft(it) }
             if (spec != null) {
                 found = candidate
@@ -804,7 +811,7 @@ fun EditorScreen(
                 ) {
                     FloatingPhotoButton(
                         imageVector = Icons.Filled.ArrowBack,
-                        contentDescription = "Voltar",
+                        contentDescription = stringResource(R.string.common_back),
                         onClick = onBack,
                         modifier = Modifier
                             .align(Alignment.TopStart)
@@ -824,16 +831,16 @@ fun EditorScreen(
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                text = "Nenhuma foto aberta",
+                                text = stringResource(R.string.editor_no_photo_open),
                                 style = MaterialTheme.typography.titleMedium,
                                 textAlign = TextAlign.Center
                             )
                             SupportingText(
-                                text = "Abra uma foto do aparelho para começar a editar.",
+                                text = stringResource(R.string.editor_no_photo_hint),
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Button(onClick = openPicker) {
-                                Text("Abrir foto")
+                                Text(stringResource(R.string.editor_open_photo))
                             }
                         }
                     }
@@ -1163,7 +1170,7 @@ fun EditorScreen(
                                                         // só atualiza na
                                                         // próxima recomposição).
                                                         adjustGestureSpec(
-                                                            state.recipe, next,
+                                                            context, state.recipe, next,
                                                             hslChannel, hslAttr, state.isPro
                                                         ) {
                                                             viewModel.updateRecipeDraft(it)
@@ -1287,7 +1294,9 @@ fun EditorScreen(
                         if (splitMode) {
                             Image(
                                 bitmap = preview,
-                                contentDescription = "Foto em edição, lado esquerdo original.",
+                                contentDescription = stringResource(
+                                    R.string.editor_photo_split_desc
+                                ),
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier.fillMaxSize()
                             )
@@ -1344,7 +1353,7 @@ fun EditorScreen(
                                     .padding(LumeSpacing.sm)
                             ) {
                                 Text(
-                                    text = "ANTES",
+                                    text = stringResource(R.string.editor_compare_before),
                                     color = Color.White,
                                     style = MaterialTheme.typography.labelSmall,
                                     modifier = Modifier.padding(
@@ -1361,7 +1370,7 @@ fun EditorScreen(
                                     .padding(LumeSpacing.sm)
                             ) {
                                 Text(
-                                    text = "DEPOIS",
+                                    text = stringResource(R.string.editor_compare_after),
                                     color = Color.White,
                                     style = MaterialTheme.typography.labelSmall,
                                     modifier = Modifier.padding(
@@ -1373,7 +1382,9 @@ fun EditorScreen(
                         } else {
                             Image(
                                 bitmap = if (showOriginal) preview else edited,
-                                contentDescription = "Foto em edição. Segure para ver a original.",
+                                contentDescription = stringResource(
+                                    R.string.editor_photo_hold_desc
+                                ),
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier.fillMaxSize()
                             )
@@ -1782,7 +1793,7 @@ fun EditorScreen(
                         ) {
                             TextButton(onClick = { histogramVisible = true }) {
                                 Text(
-                                    text = "Histograma",
+                                    text = stringResource(R.string.editor_histogram),
                                     color = Color.White,
                                     style = MaterialTheme.typography.labelSmall
                                 )
@@ -1804,7 +1815,9 @@ fun EditorScreen(
                                 onClick = { viewModel.markOriginalHintShown() }
                             ) {
                                 Text(
-                                    text = "Segure a foto para ver a original",
+                                    text = stringResource(
+                                        R.string.editor_hold_original_hint
+                                    ),
                                     color = Color.White,
                                     style = MaterialTheme.typography.labelSmall
                                 )
@@ -1900,7 +1913,9 @@ fun EditorScreen(
                                     )
                                     Icon(
                                         imageVector = Icons.Filled.KeyboardArrowDown,
-                                        contentDescription = "Escolher proporção",
+                                        contentDescription = stringResource(
+                                            R.string.editor_choose_ratio
+                                        ),
                                         tint = Color.White,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -1952,7 +1967,7 @@ fun EditorScreen(
                             tint = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = "Exportada para a galeria.",
+                            text = stringResource(R.string.editor_exported_to_gallery),
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.weight(1f)
                         )
@@ -1962,7 +1977,7 @@ fun EditorScreen(
                                 viewModel.clearExportedUri()
                             }
                         ) {
-                            Text("Compartilhar")
+                            Text(stringResource(R.string.common_share))
                         }
                     }
                 }
@@ -2010,11 +2025,19 @@ fun EditorScreen(
                                     Context.CLIPBOARD_SERVICE
                                 ) as ClipboardManager
                                 clipboard.setPrimaryClip(
-                                    ClipData.newPlainText("Cor da foto", hexString(argb))
+                                    ClipData.newPlainText(
+                                        context.getString(
+                                            R.string.editor_clipboard_color_label
+                                        ),
+                                        hexString(argb)
+                                    )
                                 )
                                 scope.launch {
                                     snackbarHostState.showSnackbar(
-                                        "Cor ${hexString(argb)} copiada."
+                                        context.getString(
+                                            R.string.editor_color_copied,
+                                            hexString(argb)
+                                        )
                                     )
                                 }
                             },
@@ -2066,8 +2089,10 @@ fun EditorScreen(
                                 viewModel.deleteUserLut(id)
                                 scope.launch {
                                     val result = snackbarHostState.showSnackbar(
-                                        message = "LUT apagado.",
-                                        actionLabel = "Desfazer"
+                                        message = context.getString(
+                                            R.string.editor_lut_deleted
+                                        ),
+                                        actionLabel = context.getString(R.string.common_undo)
                                     )
                                     if (result == SnackbarResult.ActionPerformed) {
                                         viewModel.undoDeleteUserLut()
@@ -2128,8 +2153,10 @@ fun EditorScreen(
                                 viewModel.commitRecipe()
                                 scope.launch {
                                     val result = snackbarHostState.showSnackbar(
-                                        message = "Passo removido.",
-                                        actionLabel = "Desfazer"
+                                        message = context.getString(
+                                            R.string.editor_step_removed
+                                        ),
+                                        actionLabel = context.getString(R.string.common_undo)
                                     )
                                     if (result == SnackbarResult.ActionPerformed) {
                                         viewModel.updateRecipeDraft(before)
@@ -2146,8 +2173,10 @@ fun EditorScreen(
                                 viewModel.clearPreset()
                                 scope.launch {
                                     val result = snackbarHostState.showSnackbar(
-                                        message = "Preset removido.",
-                                        actionLabel = "Desfazer"
+                                        message = context.getString(
+                                            R.string.editor_preset_removed
+                                        ),
+                                        actionLabel = context.getString(R.string.common_undo)
                                     )
                                     if (result == SnackbarResult.ActionPerformed) {
                                         if (preset != null) {
@@ -2170,8 +2199,10 @@ fun EditorScreen(
                                 viewModel.resetGeometry()
                                 scope.launch {
                                     val result = snackbarHostState.showSnackbar(
-                                        message = "Corte removido.",
-                                        actionLabel = "Desfazer"
+                                        message = context.getString(
+                                            R.string.editor_crop_removed
+                                        ),
+                                        actionLabel = context.getString(R.string.common_undo)
                                     )
                                     if (result == SnackbarResult.ActionPerformed) {
                                         viewModel.updateGeometry(before)
@@ -2190,8 +2221,10 @@ fun EditorScreen(
                                 viewModel.resetAdjustments()
                                 scope.launch {
                                     val result = snackbarHostState.showSnackbar(
-                                        message = "Tudo limpo.",
-                                        actionLabel = "Desfazer"
+                                        message = context.getString(
+                                            R.string.editor_all_cleared
+                                        ),
+                                        actionLabel = context.getString(R.string.common_undo)
                                     )
                                     if (result == SnackbarResult.ActionPerformed) {
                                         viewModel.updateRecipeDraft(beforeRecipe)
@@ -2270,10 +2303,16 @@ fun EditorScreen(
             onCopyCode = { json ->
                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE)
                     as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("Preset Solarize", json))
+                clipboard.setPrimaryClip(
+                    ClipData.newPlainText(
+                        context.getString(R.string.editor_clipboard_preset_label), json
+                    )
+                )
                 qrPreset = null
                 scope.launch {
-                    snackbarHostState.showSnackbar("Código do preset copiado.")
+                    snackbarHostState.showSnackbar(
+                        context.getString(R.string.editor_preset_code_copied)
+                    )
                 }
             }
         )
@@ -2343,7 +2382,9 @@ internal fun EditorTopBar(
             ) {
                 Icon(
                     imageVector = Icons.Filled.Close,
-                    contentDescription = "Descartar ajustes da ferramenta"
+                    contentDescription = stringResource(
+                        R.string.editor_topbar_discard_desc
+                    )
                 )
             }
             Text(
@@ -2362,7 +2403,9 @@ internal fun EditorTopBar(
             ) {
                 Icon(
                     imageVector = Icons.Filled.Check,
-                    contentDescription = "Confirmar e fechar a ferramenta",
+                    contentDescription = stringResource(
+                        R.string.editor_topbar_confirm_desc
+                    ),
                     tint = MaterialTheme.colorScheme.primary
                 )
             }
@@ -2375,7 +2418,7 @@ internal fun EditorTopBar(
             ) {
                 Icon(
                     imageVector = Icons.Filled.ArrowBack,
-                    contentDescription = "Voltar"
+                    contentDescription = stringResource(R.string.common_back)
                 )
             }
             if (panelOpen) {
@@ -2405,7 +2448,7 @@ internal fun EditorTopBar(
             ) {
                 Icon(
                     imageVector = Icons.Filled.Undo,
-                    contentDescription = "Desfazer",
+                    contentDescription = stringResource(R.string.common_undo),
                     tint = MaterialTheme.colorScheme.onSurface.copy(
                         alpha = if (canUndo) 1f else 0.4f
                     )
@@ -2420,7 +2463,7 @@ internal fun EditorTopBar(
             ) {
                 Icon(
                     imageVector = Icons.Filled.Redo,
-                    contentDescription = "Refazer",
+                    contentDescription = stringResource(R.string.common_redo),
                     tint = MaterialTheme.colorScheme.onSurface.copy(
                         alpha = if (canRedo) 1f else 0.4f
                     )
@@ -2440,7 +2483,7 @@ internal fun EditorTopBar(
                     .height(48.dp)
                     .testTag("editor_topbar_export")
             ) {
-                Text("Exportar")
+                Text(stringResource(R.string.editor_export))
             }
         }
     }
@@ -2490,20 +2533,22 @@ private fun SavePresetDialog(
     var collection by remember { mutableStateOf("Meus presets") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Salvar como preset") },
+        title = { Text(stringResource(R.string.editor_save_preset_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(LumeSpacing.sm)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Nome do preset") },
+                    label = { Text(stringResource(R.string.editor_preset_name_label)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = collection,
                     onValueChange = { collection = it },
-                    label = { Text("Coleção") },
+                    label = {
+                        Text(stringResource(R.string.editor_preset_collection_label))
+                    },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -2514,12 +2559,12 @@ private fun SavePresetDialog(
                 onClick = { onConfirm(name, collection) },
                 enabled = name.isNotBlank()
             ) {
-                Text("Salvar")
+                Text(stringResource(R.string.common_save))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancelar")
+                Text(stringResource(R.string.common_cancel))
             }
         }
     )
@@ -2543,17 +2588,16 @@ private fun ExportSheet(
             verticalArrangement = Arrangement.spacedBy(LumeSpacing.xs)
         ) {
             Text(
-                text = "Exportar",
+                text = stringResource(R.string.editor_export),
                 style = MaterialTheme.typography.titleLarge
             )
             Text(
-                text = "JPEG · Qualidade 92% · Pasta Solarize na galeria",
+                text = stringResource(R.string.editor_export_format_info),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = "A foto original nunca é alterada. Outros formatos " +
-                    "chegam nas próximas fases.",
+                text = stringResource(R.string.editor_export_original_note),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -2562,10 +2606,10 @@ private fun ExportSheet(
                 horizontalArrangement = Arrangement.End
             ) {
                 TextButton(onClick = onDismiss) {
-                    Text("Cancelar")
+                    Text(stringResource(R.string.common_cancel))
                 }
                 Button(onClick = onSave) {
-                    Text("Salvar na galeria")
+                    Text(stringResource(R.string.editor_save_to_gallery))
                 }
             }
         }
@@ -2593,20 +2637,20 @@ private fun PresetQrDialog(
                 if (bitmap != null) {
                     Image(
                         bitmap = bitmap.asImageBitmap(),
-                        contentDescription = "QR code do preset",
+                        contentDescription = stringResource(
+                            R.string.editor_preset_qr_desc
+                        ),
                         modifier = Modifier.size(200.dp)
                     )
                 } else {
                     Text(
-                        text = "Não foi possível gerar o QR deste preset.",
+                        text = stringResource(R.string.editor_qr_generate_failed),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Text(
-                    text = "Quem ler o QR recebe o JSON do preset. Para " +
-                        "importar, salve o código como arquivo .json e use " +
-                        "Importar presets na Biblioteca.",
+                    text = stringResource(R.string.editor_qr_explanation),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -2615,12 +2659,12 @@ private fun PresetQrDialog(
         },
         confirmButton = {
             TextButton(onClick = { onCopyCode(json) }) {
-                Text("Copiar código")
+                Text(stringResource(R.string.editor_copy_code))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Fechar")
+                Text(stringResource(R.string.common_close))
             }
         }
     )

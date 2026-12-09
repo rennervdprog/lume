@@ -44,6 +44,11 @@ class LocalEntitlementRepository(
     }
 
     override suspend fun restorePurchases(): RestoreOutcome {
+        // TODO(i18n): esta mensagem chega à tela via PaywallViewModel
+        // (uiState.message), mas este repositório não tem Context: extrair
+        // exige trocar RestoreOutcome.NotAvailable para carregar resId e
+        // migrar o consumo na UI. Chave proposta:
+        // data_pro_restore_unavailable ("Restaurar compras ainda não está disponível nesta versão de testes.")
         return RestoreOutcome.NotAvailable(
             "Restaurar compras ainda não está disponível nesta versão de testes."
         )

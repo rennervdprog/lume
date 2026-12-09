@@ -34,6 +34,11 @@ interface PresetRepository {
     suspend fun getById(id: String): Preset?
 }
 
+// TODO(i18n): a mensagem é exibida via error.message quando a UI mostra
+// a falha (e o EditorViewModel reconstrói o mesmo texto a partir de
+// limit), mas esta classe é Kotlin puro, sem Context: extrair exige
+// trocar a mensagem por resId + arg e migrar o consumo na UI.
+// Chave proposta: data_preset_limit_reached ("Limite de %1$d presets no plano grátis.")
 class PresetLimitReached(val limit: Int) : Exception(
     "Limite de $limit presets no plano grátis."
 )
@@ -63,6 +68,10 @@ class LocalPresetRepository(
         recipe: Recipe
     ): Result<Preset> {
         val trimmedName = name.trim()
+        // TODO(i18n): esta mensagem chega à tela via error.message, mas o
+        // repositório é Kotlin puro, sem Context: extrair exige trocar por
+        // resId e migrar o consumo na UI. Chave proposta:
+        // data_preset_name_required ("O preset precisa de um nome.")
         if (trimmedName.isEmpty()) {
             return Result.failure(IllegalArgumentException("O preset precisa de um nome."))
         }

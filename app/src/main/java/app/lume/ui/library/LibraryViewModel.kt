@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.lume.R
 import app.lume.core.Preset
 import app.lume.data.PresetLimitReached
 import app.lume.core.CopiedEditStore
@@ -63,6 +64,10 @@ class LibraryViewModel(
     fun deletePreset(id: String) {
         viewModelScope.launch {
             presetRepository.deleteUserPreset(id)
+            // TODO(i18n): "Preset apagado." é texto visível (snackbar), mas o
+            // ViewModel não recebe Context (o construtor só tem repositórios
+            // e a criação vive no AppContainer) — extrair exige levar o
+            // Context até aqui ou trocar a mensagem por um id de recurso.
             _uiState.update { it.copy(message = "Preset apagado.") }
         }
     }
@@ -83,6 +88,11 @@ class LibraryViewModel(
                 draftRepository.saveDraft(draft.photoUri, copied.recipe)
                 applied++
             }
+            // TODO(i18n): "Edição aplicada em $applied rascunho(s)." é texto
+            // visível (snackbar), mas o ViewModel não recebe Context (o
+            // construtor só tem repositórios e a criação vive no
+            // AppContainer) — extrair exige levar o Context até aqui ou
+            // trocar a mensagem por um id de recurso.
             _uiState.update {
                 it.copy(message = "Edição aplicada em $applied rascunho(s).")
             }
@@ -106,13 +116,21 @@ class LibraryViewModel(
                 }
             }
             if (raw.isNullOrBlank()) {
-                _uiState.update { it.copy(message = "Não foi possível ler o arquivo.") }
+                _uiState.update {
+                    it.copy(message = context.getString(R.string.library_import_read_error))
+                }
                 return@launch
             }
             val imported = RecipeJson.decodePresetList(raw)
                 ?: RecipeJson.decodePreset(raw)?.let { listOf(it) }
             if (imported.isNullOrEmpty()) {
-                _uiState.update { it.copy(message = "Arquivo sem presets válidos.") }
+                _uiState.update {
+                    it.copy(
+                        message = context.getString(
+                            R.string.library_import_no_valid_presets
+                        )
+                    )
+                }
                 return@launch
             }
             var saved = 0
@@ -133,9 +151,9 @@ class LibraryViewModel(
             _uiState.update {
                 it.copy(
                     message = if (hitLimit) {
-                        "Importados $saved presets. Limite do plano grátis atingido."
+                        context.getString(R.string.library_imported_limit, saved)
                     } else {
-                        "Importados $saved presets."
+                        context.getString(R.string.library_imported, saved)
                     },
                     paywallRequested = hitLimit
                 )

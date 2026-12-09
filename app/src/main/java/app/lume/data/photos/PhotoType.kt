@@ -1,14 +1,16 @@
 package app.lume.data.photos
 
+import app.lume.R
+
 /** O tipo de uma foto da galeria, para o filtro da Biblioteca (0.15.15). */
 enum class PhotoType { FOTO, PRINT, DOCUMENTO }
 
 /** Filtro da Biblioteca (0.15.15): Todas, Fotos, Prints ou Documentos. */
-enum class PhotoFilter(val label: String, val type: PhotoType?) {
-    TODAS("Todas", null),
-    FOTOS("Fotos", PhotoType.FOTO),
-    PRINTS("Prints", PhotoType.PRINT),
-    DOCUMENTOS("Documentos", PhotoType.DOCUMENTO)
+enum class PhotoFilter(val labelRes: Int, val type: PhotoType?) {
+    TODAS(R.string.photo_filter_all, null),
+    FOTOS(R.string.photo_filter_photos, PhotoType.FOTO),
+    PRINTS(R.string.photo_filter_screenshots, PhotoType.PRINT),
+    DOCUMENTOS(R.string.photo_filter_documents, PhotoType.DOCUMENTO)
 }
 
 /** Pastas de scanner: foto de documento quase sempre nasce numa delas. */
