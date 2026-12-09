@@ -120,7 +120,9 @@ class LumeAppUiTest {
         composeRule.waitUntil(timeoutMillis = 8000) {
             nodesWith("Você está como visitante")
         }
-        composeRule.onNodeWithText("Entrar com Google").assertIsDisplayed()
+        // A seção Idioma empurrou o botão para baixo da dobra: rola até
+        // ele antes de afirmar que está visível.
+        composeRule.onNodeWithText("Entrar com Google").performScrollTo().assertIsDisplayed()
         uitestShot("04_conta")
         composeRule.onNodeWithTag("nav_fotos").performClick()
         composeRule.waitUntil(timeoutMillis = 8000) {
