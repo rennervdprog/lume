@@ -27,6 +27,9 @@ object LocaleHelper {
     /** Inglês. */
     const val ENGLISH: String = "en"
 
+    /** Japonês. */
+    const val JAPANESE: String = "ja"
+
     /**
      * Envolve [base] com o idioma da tag (`"pt-BR"`, `"en"`) ou devolve
      * o contexto sem tocar quando a tag é nula, vazia ou `"system"`.

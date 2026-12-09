@@ -1,0 +1,398 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Textos da FASE 3 i18n (2026-12-09): tradução pt-BR -> japonês
+  via DeepL Free + revisão manual termo a termo (129 correções).
+  NÃO PUBLICAR sem revisão de falante nativo: os termos marcados
+  TODO(i18n) abaixo precisam de confirmação. Preços mantidos em
+  reais, como na Fase 2 (EN). Placeholders e plurals idênticos
+  aos do pt-BR.
+-->
+<resources>
+    <string name="app_name">Solarize</string>
+    <string name="common_back">戻る</string>
+    <string name="common_delete">削除</string>
+    <string name="paywall_title">Solarize Pro</string>
+    <string name="paywall_subscribe">Proに申し込む</string>
+    <string name="paywall_restore_purchases">購入を復元する</string>
+    <string name="paywall_continue_free">無料で続ける</string>
+    <string name="paywall_free_footer">高解像度でのエクスポート、プリセット、履歴機能は引き続き無料でご利用いただけます。</string>
+    <string name="paywall_sample_photo_desc">サンプル写真</string>
+    <!-- TODO(i18n): headline reescrita à mão; confirmar tom natural. -->
+    <string name="paywall_headline">本当に無料。写真で生計を立てる人のためのPro。</string>
+    <!-- TODO(i18n): reescrita à mão; confirmar que soa natural. -->
+    <string name="paywall_subheadline">毎日編集する人のためのツール。たまにしか編集しない人から機能を奪うことはありません。</string>
+    <!-- TODO(i18n): DeepL omitiu "Pro"; reinserido à mão. -->
+    <string name="paywall_pro_active_test">このテスト版ではProが有効になっています（シミュレーション）。</string>
+    <string name="paywall_plan_yearly">年間</string>
+    <!-- TODO(i18n): mantido em português como na Fase 2 (EN). -->
+    <string name="paywall_price_yearly_monthly">R$ 7,49 por mês</string>
+    <!-- TODO(i18n): mantido em português como na Fase 2 (EN). -->
+    <string name="paywall_price_yearly_total">R$ 89,90 por ano</string>
+    <!-- TODO(i18n): badge reescrito como 50%%お得; confirmar. -->
+    <string name="paywall_yearly_badge">50%%お得</string>
+    <string name="paywall_plan_monthly">月額</string>
+    <!-- TODO(i18n): mantido em português como na Fase 2 (EN); confirmar se vira 月額. -->
+    <string name="paywall_price_monthly">R$ 14,90 por mês</string>
+    <string name="paywall_monthly_detail">いつでもキャンセルできます</string>
+    <string name="paywall_prices_pending">価格は現在検討中</string>
+    <string name="paywall_feature_adjust_pro_title">Pro調整</string>
+    <string name="paywall_feature_adjust_pro_desc">曲線、HSLの全機能、レベル調整。</string>
+    <string name="paywall_feature_blur_skin_title">ぼかしと肌</string>
+    <string name="paywall_feature_blur_skin_desc">背景のボケと滑らかな肌。</string>
+    <string name="paywall_feature_effects_title">芸術的効果</string>
+    <string name="paywall_feature_effects_desc">強さ調整付きのエフェクト10種類。</string>
+    <string name="paywall_feature_blend_title">ブレンド</string>
+    <string name="paywall_feature_blend_desc">2枚目の写真を8つのモードで合成。</string>
+    <string name="paywall_hide_all_features">すべての機能を非表示にする</string>
+    <string name="paywall_show_all_features">すべての機能を表示する</string>
+    <string name="paywall_test_options">テスト用オプション</string>
+    <string name="paywall_simulate_pro">Proをシミュレート（テスト専用）</string>
+    <string name="paywall_simulate_pro_desc">この端末で「Pro」機能をオン・オフして、2つのプランを試してみてください。購入ではありません。</string>
+    <string name="paywall_table_header_feature">機能</string>
+    <string name="paywall_table_header_free">無料</string>
+    <string name="paywall_table_header_pro">Pro</string>
+    <string name="account_share_presets_title">私のプリセット（Solarize）</string>
+    <string name="account_title">アカウント</string>
+    <string name="account_language_title">言語</string>
+    <string name="account_language_system">システムの言語</string>
+    <string name="account_language_pt_br">Português (Brasil)</string>
+    <string name="account_language_english">English</string>
+    <string name="account_language_japanese">日本語</string>
+    <string name="account_language_note">アプリ全体に適用されます。</string>
+    <string name="account_guest_title">ゲストとして利用中</string>
+    <string name="account_guest_body">アカウントがなくても、通常通り編集やエクスポートが可能です。アカウントは、スマートフォンを乗り換えた際にプリセットが失われないようにするためのものです。</string>
+    <string name="account_guest_id">訪問者ID：%1$s</string>
+    <string name="account_created_fallback">アカウントが作成されました</string>
+    <string name="account_no_email">登録済みのメールアドレスがありません。</string>
+    <string name="account_sign_in_title">ログインまたはアカウントを作成</string>
+    <string name="account_sign_in_body">アカウントは任意です。編集やエクスポートが制限されることはありません。</string>
+    <string name="account_sign_in_google">Googleでログイン</string>
+    <string name="account_sign_in_email">メールアドレスでログイン</string>
+    <string name="account_sign_out">アカウントからログアウトする</string>
+    <string name="account_your_data">あなたのデータ</string>
+    <string name="account_export_presets">プリセットをエクスポートする</string>
+    <string name="account_delete_account">アカウントを削除する</string>
+    <string name="account_delete_warning">アカウントを削除しても、Play ストアのサブスクリプションは解約されません。サブスクリプションの管理は Play で行います。</string>
+    <string name="account_delete_dialog_title">アカウントを削除しますか？</string>
+    <string name="account_delete_dialog_body">この端末のアカウント登録情報は削除されます。この端末に保存されているプリセットや下書きは保持されます。写真は端末から一度も外部に送信されたことはありません。プリセットを保存したい場合は、事前にエクスポートしてください。</string>
+    <string name="common_save">保存</string>
+    <string name="common_remove">削除</string>
+    <string name="common_recents">最近</string>
+    <string name="common_intensity">強度</string>
+    <string name="common_rotate">回転</string>
+    <string name="editor_tool_crop">切り抜き</string>
+    <string name="editor_tool_filter">フィルター</string>
+    <string name="editor_tool_adjust">調整</string>
+    <string name="editor_tool_text">テキスト</string>
+    <!-- TODO(i18n): ブレンド vs 合成; confirmar. -->
+    <string name="editor_tool_blend">ブレンド</string>
+    <string name="editor_tool_history">履歴</string>
+    <!-- TODO(i18n): ライト (termo do Lightroom JA) vs 光; confirmar. -->
+    <string name="editor_group_light">ライト</string>
+    <string name="editor_group_color">色</string>
+    <string name="editor_group_tone">トーン</string>
+    <string name="editor_group_effect">効果</string>
+    <string name="editor_reset_group">リセット</string>
+    <string name="editor_exposure">露出</string>
+    <string name="editor_contrast">コントラスト</string>
+    <string name="editor_highlights">ハイライト</string>
+    <string name="editor_shadows">シャドウ</string>
+    <string name="editor_whites">ホワイト</string>
+    <string name="editor_blacks">ブラック</string>
+    <string name="editor_temperature">色温度</string>
+    <string name="editor_hue">色相</string>
+    <string name="editor_vibrance">自然な彩度</string>
+    <string name="editor_saturation">彩度</string>
+    <string name="editor_luminance">輝度</string>
+    <string name="editor_tone_curve">トーンカーブ</string>
+    <string name="editor_curve_custom">カスタム</string>
+    <string name="editor_levels">レベル</string>
+    <string name="editor_balance">バランス</string>
+    <!-- TODO(i18n): かすみ; Lightroom usa かすみ除去. -->
+    <string name="editor_haze">かすみ</string>
+    <string name="editor_gamma">ガンマ</string>
+    <string name="editor_hue_shift">色相シフト</string>
+    <string name="editor_clarity">明瞭度</string>
+    <!-- TODO(i18n): ビネット; confirmar. -->
+    <string name="editor_vignette">ビネット</string>
+    <string name="editor_fade">フェード</string>
+    <string name="editor_blur">ぼかし</string>
+    <string name="editor_skin">肌</string>
+    <string name="editor_grain">粒子</string>
+    <string name="editor_smooth_skin">肌をなめらかにする</string>
+    <string name="editor_levels_black_point">ブラックポイント</string>
+    <string name="editor_levels_midtone">中間調</string>
+    <string name="editor_levels_white_point">ホワイトポイント</string>
+    <string name="editor_balance_midtones">中間調</string>
+    <string name="editor_red">赤</string>
+    <string name="editor_green">緑</string>
+    <string name="editor_blue">青</string>
+    <!-- TODO(i18n): Proチャンネル; confirmar. -->
+    <string name="editor_pro_channel">Proチャンネル</string>
+    <string name="editor_blend_intro">最初の写真の上に2枚目の写真を重ねます。写真、モード、不透明度を選択してください。</string>
+    <string name="editor_blend_change_photo">2枚目の写真を変更する</string>
+    <string name="editor_blend_choose_photo">2枚目の写真を選ぶ</string>
+    <string name="editor_blend_none">ブレンドなし</string>
+    <string name="editor_opacity">不透明度</string>
+    <string name="editor_blend_no_photo_hint">2枚目の写真がないと、そのモードは写真に表示されません。写真を1枚選んで、合成された様子をご覧ください。</string>
+    <string name="editor_geometry">ジオメトリ</string>
+    <string name="editor_history_clear_all">すべてクリア</string>
+    <string name="editor_history_empty">まだ編集は行っていません。コントロールを調整するか、プリセットを適用してください。各ステップは、1つずつ削除するためにここに表示されます。</string>
+    <string name="editor_copy_edit">編集内容をコピー</string>
+    <string name="editor_filter_all">すべて</string>
+    <string name="editor_filter_luts">LUTs</string>
+    <string name="editor_filter_my_luts">私のLUT</string>
+    <string name="editor_filter_categories">カテゴリー</string>
+    <string name="editor_filter_effects">効果</string>
+    <string name="editor_all_categories">すべてのカテゴリー</string>
+    <string name="editor_shuffle">シャッフル</string>
+    <string name="editor_lut_intensity">LUTの強度</string>
+    <string name="editor_effect_intensity">効果の強度</string>
+    <string name="editor_original">オリジナル</string>
+    <string name="editor_applied">適用済み</string>
+    <string name="editor_no_lut">LUTなし</string>
+    <string name="editor_no_luts_yet">まだインポートされたLUTはありません。「インポート」をタップし、任意のフォトグラファーやパッケージの.cubeファイルを選択してください。</string>
+    <string name="editor_no_effect">効果なし</string>
+    <string name="editor_delete_lut">%1$s を削除する</string>
+    <string name="editor_import">インポート</string>
+    <string name="editor_preset_recipe">プリセットのレシピ</string>
+    <!-- TODO(i18n): separador normalizado p/ ・; confirmar. -->
+    <string name="editor_history_preset">プリセット・%1$s</string>
+    <string name="editor_history_lut">LUT・%1$s</string>
+    <string name="editor_history_levels_black">レベル・ブラック</string>
+    <string name="editor_history_levels_mid">レベル・中間調</string>
+    <string name="editor_history_levels_white">レベル・ホワイト</string>
+    <string name="editor_history_balance_shadows">バランス・シャドウ</string>
+    <string name="editor_history_balance_midtones">バランス・中間調</string>
+    <string name="editor_history_balance_highlights">バランス・ハイライト</string>
+    <string name="editor_history_rgb_red">RGB・赤</string>
+    <string name="editor_history_rgb_green">RGB・緑</string>
+    <string name="editor_history_rgb_blue">RGB・青</string>
+    <string name="editor_history_effect">効果・%1$s</string>
+    <string name="editor_history_blend">ブレンド・%1$s</string>
+    <string name="editor_history_hsl">HSL・%1$s</string>
+    <string name="editor_error_read_file">このファイルを開くことができませんでした。</string>
+    <string name="editor_error_save_lut">このLUTを保存できませんでした。</string>
+    <string name="editor_lut_imported">LUT「%1$s」をインポートしました。</string>
+    <string name="editor_lut_restored">LUTが復元されました。</string>
+    <string name="editor_error_open_photo">この写真を開くことができませんでした。</string>
+    <string name="editor_copy_done">編集内容がコピーされました。ライブラリの「下書き」に貼り付けてください。</string>
+    <string name="editor_preset_saved">プリセット「%1$s」が保存されました。</string>
+    <string name="editor_error_save_preset">プリセットを保存できませんでした。</string>
+    <string name="editor_export_done">写真がギャラリーにエクスポートされました。</string>
+    <string name="editor_error_export">写真をエクスポートできませんでした。</string>
+    <string name="text_add_text">テキストを追加する</string>
+    <string name="text_field_label">写真内のテキスト</string>
+    <string name="text_field_placeholder">ここに記入してください</string>
+    <string name="text_clear_text">テキストを消去する</string>
+    <string name="text_layer_fallback">テキスト %1$d</string>
+    <string name="text_add_layer">+ 追加</string>
+    <string name="text_tab_styles">スタイル</string>
+    <string name="text_tab_font">フォント</string>
+    <string name="text_tab_color">色</string>
+    <string name="text_tab_effect">効果</string>
+    <string name="text_hint">写真上のテキストをタップして選択します。ドラッグして移動し、ピンチ操作でサイズを変更します。</string>
+    <!-- TODO(i18n): reescrito como テキストを入力; confirmar. -->
+    <string name="text_preview_fallback">テキストを入力</string>
+    <string name="text_bold">太字</string>
+    <string name="text_size">サイズ</string>
+    <string name="text_letter_spacing">間隔</string>
+    <string name="text_align_left">左</string>
+    <string name="text_align_center">中央</string>
+    <string name="text_align_right">右</string>
+    <string name="text_color_from_photo">写真の色</string>
+    <string name="text_color_picker">カラーピッカー</string>
+    <string name="text_outline">アウトライン</string>
+    <string name="text_outline_thickness">太さ</string>
+    <!-- TODO(i18n): termo criado (ピル型の背景); confirmar. -->
+    <string name="text_background_pill">ピル型の背景</string>
+    <string name="text_shadow">シャドウ</string>
+    <string name="text_reset_rotation">0°に戻る</string>
+    <string name="text_curve">カーブ</string>
+    <string name="crop_tab_straighten">補正</string>
+    <!-- TODO(i18n): 傾き補正; confirmar. -->
+    <string name="crop_straighten">傾き補正</string>
+    <string name="crop_straighten_hint">角に隙間ができないように、端を切り落としてください。</string>
+    <string name="crop_rotate_right">右に90°</string>
+    <string name="crop_rotate_left">左に90°</string>
+    <string name="crop_flip_horizontal">左右反転</string>
+    <string name="crop_flip_vertical">上下反転</string>
+    <string name="crop_current_rotation">現在の角度：%1$d°</string>
+    <!-- TODO(i18n): reescrita compacta; confirmar. -->
+    <string name="account_stats">プリセット%1$d件・この端末の下書き%2$d件</string>
+    <string name="editor_preset_limit">無料プランでは、プリセットは%1$d個までです。</string>
+    <string name="common_add">追加</string>
+    <string name="common_cancel">キャンセル</string>
+    <string name="common_close">閉じる</string>
+    <string name="common_not_now">後で</string>
+    <string name="common_redo">やり直し</string>
+    <string name="common_select">選択</string>
+    <string name="common_share">共有</string>
+    <string name="common_undo">元に戻す</string>
+    <string name="camera_save_failed">写真を保存できませんでした。</string>
+    <string name="camera_capture_failed">写真を撮ることができませんでした。</string>
+    <string name="camera_open_failed">カメラを開くことができませんでした。</string>
+    <string name="camera_preset_original">オリジナル</string>
+    <string name="permission_photos_stay_on_device">写真は端末内に保存されます</string>
+    <string name="permission_photos_title">ここにあるあなたの写真</string>
+    <string name="permission_photos_body">ホーム画面に写真を表示するには、Solarizeがギャラリーにアクセスするための許可が必要です。</string>
+    <string name="permission_photos_bullet_read_only">Solarizeは写真を読み込むだけです。どこにもデータは送信されません。</string>
+    <string name="permission_photos_bullet_partial">ギャラリー全体ではなく、一部の写真だけにアクセスを許可することもできます。</string>
+    <string name="permission_change_anytime">デバイスの設定から、いつでも変更することができます。</string>
+    <string name="permission_photos_allow">写真へのアクセスを許可する</string>
+    <string name="permission_photos_no_permission_note">許可がなくても、「+」ボタンは引き続き機能します。システムの選択画面が開きます。</string>
+    <string name="permission_photos_denied_title">写真へのアクセスがありません</string>
+    <string name="permission_photos_denied_body">あなたは許可しませんでした。グリッドは空のままになりますが、アプリがそれによって不具合を起こすことはありません。</string>
+    <string name="permission_ask_again">再度許可を求める</string>
+    <string name="permission_allow_in_settings">「設定」で許可する</string>
+    <string name="permission_photos_denied_note">「+」ボタンは引き続き機能します。このボタンを押すと、Android標準の写真選択画面が開きます。この画面では特別な権限は必要ありません。写真を選んで、通常通り編集できます。</string>
+    <string name="permission_camera_photo_stays">写真は端末に保存されます</string>
+    <string name="permission_camera_title">Solarize内で写真を撮る</string>
+    <string name="permission_camera_body">プリセット設定が反映された状態でカメラを起動するには、Solarizeがカメラを使用するための許可が必要です。</string>
+    <string name="permission_camera_bullet_shutter">Solarizeは、ボタンをタップしたときのみ写真を撮影します。どこにもデータは送信されません。</string>
+    <string name="permission_camera_bullet_gallery">その写真は、エクスポートしたときにのみ、ギャラリーに保存されます。</string>
+    <string name="permission_camera_allow">カメラへのアクセスを許可する</string>
+    <string name="permission_camera_no_permission_note">許可がなくても、「+」ボタンは引き続き機能します。このボタンを押すと、端末の写真選択画面が開きます。</string>
+    <string name="permission_camera_denied_title">カメラへのアクセスがありません</string>
+    <string name="permission_camera_denied_body">許可されていません。ファインダーは閉じたままですが、アプリに不具合はありません。</string>
+    <string name="library_account">アカウント</string>
+    <string name="library_presets">プリセット</string>
+    <string name="library_search">検索</string>
+    <string name="library_start_apply_preset">プリセットを適用する</string>
+    <string name="library_start_camera">カメラ</string>
+    <string name="library_continue_editing">編集を続ける</string>
+    <string name="library_delete_selected">削除 (%1$d)</string>
+    <string name="library_apply_copied_edit">コピーした編集内容を適用する (%1$d)</string>
+    <string name="library_copy_edit_first_hint">まずエディタで編集内容をコピーしてください（「編集内容をコピー」ボタン）。</string>
+    <string name="library_your_edits">あなたの編集</string>
+    <string name="library_no_edits_title">現在進行中の編集はありません</string>
+    <string name="library_no_edits_body">写真を選んで、編集を始めましょう。編集内容はここに表示されるので、後で続きを行うことができます。</string>
+    <string name="library_edit_photo">写真を編集する</string>
+    <string name="library_get_started">はじめる</string>
+    <string name="library_sample_photos">サンプル写真</string>
+    <string name="library_no_photos_on_device">この端末には写真が見つかりませんでした。</string>
+    <string name="library_your_photos">あなたの写真</string>
+    <string name="library_no_photo_with_name">その名前の写真は見つかりませんでした。</string>
+    <string name="library_footer_tagline">Solarize — 写真で生計を立てる人のために作られたアプリ。</string>
+    <string name="library_new_edit">新規編集</string>
+    <string name="library_sample_photo_desc">編集用のサンプル写真</string>
+    <string name="library_search_photos_hint">写真を検索</string>
+    <string name="library_photo_edited_desc">編集済みの写真</string>
+    <string name="library_draft_badge_crop">切り抜き</string>
+    <string name="library_draft_edited">編集済み・%1$s</string>
+    <string name="library_draft_selected">選択済み</string>
+    <string name="library_draft_thumbnail_desc">下書きのサムネイル</string>
+    <string name="library_photo_unavailable">写真を利用できません</string>
+    <string name="library_time_now">たった今</string>
+    <string name="library_today">今日</string>
+    <string name="library_yesterday">昨日</string>
+    <string name="library_draft_fallback">下書き</string>
+    <string name="library_preset_collections">プリセットのコレクション</string>
+    <string name="library_import_presets">プリセットをインポートする</string>
+    <string name="library_presets_all">すべて</string>
+    <string name="library_collection_name">%1$s コレクション</string>
+    <string name="library_use_preset">このプリセットを使用する</string>
+    <string name="library_create_preset">プリセットを作成する</string>
+    <string name="library_delete_preset">プリセットを削除する</string>
+    <string name="library_import_read_error">ファイルを読み込むことができませんでした。</string>
+    <string name="library_import_no_valid_presets">有効なプリセットが含まれていないファイルです。</string>
+    <string name="library_imported_limit">%1$d個のプリセットをインポートしました。無料プランの制限に達しました。</string>
+    <string name="library_imported">%1$d個のプリセットをインポートしました。</string>
+    <string name="editor_adjust_exposure">露出</string>
+    <string name="editor_adjust_contrast">コントラスト</string>
+    <string name="editor_adjust_highlights">ハイライト</string>
+    <string name="editor_adjust_shadows">シャドウ</string>
+    <string name="editor_adjust_whites">ホワイト</string>
+    <string name="editor_adjust_blacks">ブラック</string>
+    <string name="editor_adjust_temperature">色温度</string>
+    <!-- TODO(i18n): o app usa "Matiz" p/ matiz e tinta; mantido 色相 p/ os dois. -->
+    <string name="editor_adjust_tint">色相</string>
+    <string name="editor_adjust_vibrance">自然な彩度</string>
+    <string name="editor_adjust_saturation">彩度</string>
+    <string name="editor_adjust_clarity">明瞭度</string>
+    <string name="editor_adjust_vignette">ビネット</string>
+    <string name="editor_adjust_fade">フェード</string>
+    <string name="editor_adjust_haze">かすみ</string>
+    <string name="editor_adjust_gamma">ガンマ</string>
+    <string name="editor_adjust_hue_shift">色相シフト</string>
+    <string name="editor_adjust_blur">ぼかし</string>
+    <string name="editor_adjust_smooth_skin">肌</string>
+    <string name="editor_adjust_levels_black_point">ブラックポイント</string>
+    <string name="editor_adjust_rgb_red">赤</string>
+    <string name="editor_adjust_luminance">輝度</string>
+    <string name="editor_hsl_channel_label">%1$s・%2$s</string>
+    <string name="editor_tool_blend_mode">ブレンド・%1$s</string>
+    <string name="editor_tool_crop_straighten">切り抜き・補正</string>
+    <string name="editor_tool_crop_rotate">切り抜き・回転</string>
+    <string name="editor_no_photo_open">開いている写真はありません</string>
+    <string name="editor_no_photo_hint">端末内の写真を開いて、編集を始めましょう。</string>
+    <string name="editor_open_photo">写真を開く</string>
+    <!-- TODO(i18n): reescrito (編集中の写真); confirmar. -->
+    <string name="editor_photo_split_desc">編集中の写真。左側がオリジナル。</string>
+    <string name="editor_compare_before">ビフォー</string>
+    <string name="editor_compare_after">アフター</string>
+    <!-- TODO(i18n): reescrito (編集中の写真); confirmar. -->
+    <string name="editor_photo_hold_desc">編集中の写真。長押しするとオリジナルが表示されます。</string>
+    <string name="editor_histogram">ヒストグラム</string>
+    <string name="editor_hold_original_hint">写真を長押しすると、元の画像が表示されます</string>
+    <string name="editor_choose_ratio">アスペクト比を選択する</string>
+    <string name="editor_exported_to_gallery">ギャラリーにエクスポートされました。</string>
+    <string name="editor_clipboard_color_label">写真の色</string>
+    <string name="editor_color_copied">%1$s の色がコピーされました。</string>
+    <string name="editor_lut_deleted">LUTを削除しました。</string>
+    <string name="editor_step_removed">この手順は削除されました。</string>
+    <string name="editor_preset_removed">プリセットが削除されました。</string>
+    <string name="editor_crop_removed">切り抜きを削除しました。</string>
+    <string name="editor_all_cleared">すべてクリアしました。</string>
+    <string name="editor_clipboard_preset_label">Solarizeプリセット</string>
+    <string name="editor_preset_code_copied">プリセットコードがコピーされました。</string>
+    <string name="editor_topbar_discard_desc">ツールの調整を破棄する</string>
+    <string name="editor_topbar_confirm_desc">ツールを確認して閉じる</string>
+    <!-- TODO(i18n): エクスポート vs 書き出し (Lightroom); confirmar. -->
+    <string name="editor_export">エクスポート</string>
+    <string name="editor_save_preset_title">プリセットとして保存</string>
+    <string name="editor_preset_name_label">プリセット名</string>
+    <string name="editor_preset_collection_label">コレクション</string>
+    <string name="editor_export_format_info">JPEG・画質 92%%・ギャラリー内の「Solarize」フォルダ</string>
+    <string name="editor_export_original_note">元の写真は決して変更されません。その他のフォーマットについては、今後の段階で提供される予定です。</string>
+    <string name="editor_save_to_gallery">ギャラリーに保存</string>
+    <string name="editor_preset_qr_desc">プリセットのQRコード</string>
+    <string name="editor_qr_generate_failed">このプリセットのQRコードを生成できませんでした。</string>
+    <string name="editor_qr_explanation">QRコードを読み取ると、プリセットのJSONデータが取得できます。インポートするには、そのコードを.jsonファイルとして保存し、ライブラリの「プリセットをインポート」機能を使用してください。</string>
+    <string name="editor_copy_code">コードをコピーする</string>
+    <string name="photo_filter_all">すべて</string>
+    <string name="photo_filter_photos">写真</string>
+    <string name="photo_filter_screenshots">スクリーンショット</string>
+    <string name="photo_filter_documents">ドキュメント</string>
+    <string name="share_photo_chooser_title">写真を共有する</string>
+    <string name="export_open_original_failed">元の写真を開くことができませんでした。</string>
+    <string name="export_save_failed">ファイルを保存できませんでした。</string>
+    <plurals name="library_photo_count">
+        <item quantity="one">写真1枚</item>
+        <item quantity="other">%1$d枚の写真</item>
+    </plurals>
+    <plurals name="library_preset_count">
+        <!-- TODO(i18n): reescrito (件); confirmar. -->
+        <item quantity="one">プリセット1件</item>
+        <!-- TODO(i18n): reescrito (件); confirmar. -->
+        <item quantity="other">プリセット%1$d件</item>
+    </plurals>
+    <plurals name="library_time_minutes_ago">
+        <item quantity="one">1分前</item>
+        <item quantity="other">%1$d分前</item>
+    </plurals>
+    <plurals name="library_time_hours_ago">
+        <item quantity="one">1時間前</item>
+        <item quantity="other">%1$d時間前</item>
+    </plurals>
+    <plurals name="library_time_days_ago">
+        <item quantity="one">1日前</item>
+        <item quantity="other">%1$d日前</item>
+    </plurals>
+    <plurals name="permission_photos_partial_count">
+        <!-- TODO(i18n): reescrito (アクセスを許可); confirmar. -->
+        <item quantity="one">写真1枚へのアクセスを許可しました。ここに表示されるのはその写真だけです。</item>
+        <!-- TODO(i18n): reescrito (アクセスを許可); confirmar. -->
+        <item quantity="other">%1$d枚の写真へのアクセスを許可しました。ここに表示されるのはそれらの写真だけです。</item>
+    </plurals>
+</resources>

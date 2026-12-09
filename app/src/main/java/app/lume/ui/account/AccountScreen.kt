@@ -218,6 +218,16 @@ fun AccountScreen(
                         selected = language == LocaleHelper.ENGLISH,
                         onClick = { changeLanguage(LocaleHelper.ENGLISH) }
                     )
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant
+                    )
+                    LanguageRow(
+                        testTag = "language_ja",
+                        title = stringResource(R.string.account_language_japanese),
+                        subtitle = null,
+                        selected = language == LocaleHelper.JAPANESE,
+                        onClick = { changeLanguage(LocaleHelper.JAPANESE) }
+                    )
                 }
             }
             SupportingText(
