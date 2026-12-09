@@ -60,6 +60,28 @@ class AccountLanguageUiTest {
         }
     }
 
+    /** Espera a Activity nova após o recreate da troca de idioma.
+     * O waitForIdle() NÃO rastreia o recreate (a coroutine e o post no
+     * runOnUiThread não são idling resources): sem essa espera, o clique
+     * na aba Conta pode cair na Activity antiga, sendo destruída, e se
+     * perder — o app reabre na Biblioteca e o waitUntil expira. */
+    private fun waitForRecreate(oldActivity: MainActivity) {
+        val deadline = System.currentTimeMillis() + 8000
+        while (System.currentTimeMillis() < deadline) {
+            val current = try {
+                composeRule.activity
+            } catch (_: IllegalStateException) {
+                null
+            }
+            if (current != null && current !== oldActivity) {
+                composeRule.waitForIdle()
+                return
+            }
+            Thread.sleep(100)
+        }
+        error("A Activity não foi recriada após a troca de idioma")
+    }
+
     @After
     fun restoreSystemLanguage() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -85,27 +107,30 @@ class AccountLanguageUiTest {
         openAccount()
 
         // Inglês: o app recria e reabre na Biblioteca; volta pra Conta.
+        val activityBeforeEnglish = composeRule.activity
         composeRule.onNodeWithTag("language_en")
             .performScrollTo()
             .performClick()
-        composeRule.waitForIdle()
+        waitForRecreate(activityBeforeEnglish)
         backToAccountSection("System language")
         composeRule.onNodeWithText("System language").assertIsDisplayed()
         composeRule.onNodeWithTag("language_en").assertIsDisplayed()
 
         // Português explícito.
+        val activityBeforePortuguese = composeRule.activity
         composeRule.onNodeWithTag("language_pt_br")
             .performScrollTo()
             .performClick()
-        composeRule.waitForIdle()
+        waitForRecreate(activityBeforePortuguese)
         backToAccountSection("Idioma do sistema")
         composeRule.onNodeWithText("Idioma do sistema").assertIsDisplayed()
 
         // Restaura o padrão (sistema) para não vazar idioma pros outros testes.
+        val activityBeforeSystem = composeRule.activity
         composeRule.onNodeWithTag("language_system")
             .performScrollTo()
             .performClick()
-        composeRule.waitForIdle()
+        waitForRecreate(activityBeforeSystem)
         backToAccountSection("Idioma do sistema")
         composeRule.onNodeWithText("Idioma do sistema").assertIsDisplayed()
     }
