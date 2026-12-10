@@ -262,7 +262,8 @@ class EditorScreenUiTest {
     private fun diagEstadoGesto(): String {
         val node = composeRule.onNodeWithTag("editor_split_handle")
             .fetchSemanticsNode()
-        return node.config.getOrNull(SemanticsProperties.StateDescription)
-            ?: "sem-diag"
+        return if (node.config.contains(SemanticsProperties.StateDescription)) {
+            node.config[SemanticsProperties.StateDescription]
+        } else "sem-diag"
     }
 }
