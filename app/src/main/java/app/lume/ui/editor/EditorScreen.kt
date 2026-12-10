@@ -930,7 +930,7 @@ fun EditorScreen(
                             var lastTapPos = Offset.Zero
                             while (true) {
                                 awaitEachGesture {
-                                    val down = awaitFirstDown()
+                                    val down = awaitFirstDown(requireUnconsumed = false)
                                     // TODO(DIAGNOSTICO-SPLIT): novo
                                     // gesto — zera o estado do anterior
                                     // e registra a chegada do down.
