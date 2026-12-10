@@ -203,7 +203,17 @@ class EditorScreenUiTest {
         // 400 px no total levam a fração de ~0,5 para ~0,1 — longe
         // do ímã ao centro (0,5 ± 0,04) — e a velocidade baixa na
         // soltura (~500 px/s) não dispara o ímã de volta.
-        val inicio = antes + Offset(-100f, 0f)
+        // Solução 4 provou que o down chega ao detector
+        // (DIAG-SPLIT down=true na run 48589124697), mas o gesto
+        // morria no early-return da pílula de dica (early=hint):
+        // na telinha 320×640 do emulador o centro da alça fica
+        // em y≈88 local — dentro da pílula (y 56–92) — e o chip
+        // do histograma começa em y≈128. Por isso o início do
+        // arrastar desce 24 px (y≈112): abaixo da pílula, acima
+        // do chip, ainda dentro da foto. No aparelho real (390 dp)
+        // o centro já fica abaixo da pílula — o dedo nunca bateu
+        // nisso; é artefato da geometria do emulador pequeno.
+        val inicio = antes + Offset(-100f, 24f)
         composeRule.onRoot().performTouchInput {
             down(0, inicio)
         }
@@ -245,8 +255,10 @@ class EditorScreenUiTest {
         val centro = composeRule.onNodeWithTag("editor_split_handle")
             .fetchSemanticsNode().boundsInRoot.center
         // O mesmo arrastar do fix4: down na foto (100 px à esquerda
-        // do divisor) no bloco 1, moves passo a passo + up no bloco 2.
-        val inicio = centro + Offset(-100f, 0f)
+        // do divisor, 24 px abaixo do centro — mesma correção da
+        // pílula de dica do teste principal) no bloco 1, moves
+        // passo a passo + up no bloco 2.
+        val inicio = centro + Offset(-100f, 24f)
         composeRule.onRoot().performTouchInput {
             down(0, inicio)
         }
