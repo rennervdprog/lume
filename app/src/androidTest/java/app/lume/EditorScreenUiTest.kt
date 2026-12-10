@@ -169,9 +169,10 @@ class EditorScreenUiTest {
     /**
      * Comparar (split) antes/depois (R-1): o botão da top bar liga
      * o modo dividido, o arrastar na foto move o divisor e o botão
-     * de novo desliga. Teste que TOCA: o arrastar é na alça e a
-     * posição dela é comparada antes/depois — um teste que só
-     * afirmasse que o botão existe não provaria que o divisor move.
+     * de novo desliga. Teste que TOCA: o arrastar começa na foto
+     * (100 px à esquerda do divisor) e a posição da alça é
+     * comparada antes/depois — um teste que só afirmasse que o
+     * botão existe não provaria que o divisor move.
      */
     @Test
     fun splitLigaPeloBotaoEDivisorMove() {
@@ -184,22 +185,29 @@ class EditorScreenUiTest {
         composeRule.onNodeWithText("DEPOIS").assertIsDisplayed()
         val antes = composeRule.onNodeWithTag("editor_split_handle")
             .fetchSemanticsNode().boundsInRoot.center
-        // Arrastar longo para a esquerda (300 px em 10 passos de
-        // 30 px): o swipe() de uma vez só não moveu a alça no
-        // emulador — o dedo real move (veredito do dono no
-        // aparelho) — então o arrastar é feito passo a passo, como
-        // um dedo de verdade. Cada moveBy é um evento de movimento
-        // que o detector observa: trava o modo SPLIT após a folga
-        // de 8 dp e atualiza a fração a cada passo. 300 px levam a
-        // fração de 0,5 para ~0,2 — longe do ímã ao centro
-        // (0,5 ± 0,04) — e a velocidade baixa na soltura
-        // (~500 px/s) não dispara o ímã de volta.
-        composeRule.onNodeWithTag("editor_split_handle")
-            .performTouchInput {
-                down(0, center)
-                repeat(10) { moveBy(0, Offset(-30f, 0f), 60) }
-                up(0)
-            }
+        // Arrastar longo para a esquerda (fix4, soluções 1+2 da
+        // pesquisa): o swipe() e o passo a passo sobre o nó da alça
+        // não moveram o divisor no emulador (2× 70/71) — o dedo
+        // real move (veredito do dono no aparelho). Duas diferenças
+        // documentadas da injeção: (a) o down caía no nó filho da
+        // alça, não na foto; (b) tudo chegava num burst só, sem
+        // recomposição entre os eventos. Então: bloco 1 só com o
+        // down num ponto DA FOTO (100 px à esquerda do divisor,
+        // coordenadas em raiz via onRoot — padrão provado pelo
+        // teste de undo/redo), bloco 2 com os moves passo a passo
+        // + up — o dedo continua pressionado entre os blocos. O
+        // down é despachado e processado sozinho antes dos moves.
+        // 400 px no total levam a fração de ~0,5 para ~0,1 — longe
+        // do ímã ao centro (0,5 ± 0,04) — e a velocidade baixa na
+        // soltura (~500 px/s) não dispara o ímã de volta.
+        val inicio = antes + Offset(-100f, 0f)
+        composeRule.onRoot().performTouchInput {
+            down(0, inicio)
+        }
+        composeRule.onRoot().performTouchInput {
+            repeat(10) { moveBy(0, Offset(-30f, 0f), 60) }
+            up(0)
+        }
         composeRule.waitForIdle()
         val depois = composeRule.onNodeWithTag("editor_split_handle")
             .fetchSemanticsNode().boundsInRoot.center
