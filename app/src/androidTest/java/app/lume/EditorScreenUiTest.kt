@@ -2,15 +2,19 @@ package app.lume
 
 import android.net.Uri
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.filterToOne
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.lume.core.TextStylePreset
 import app.lume.core.TextStylePreset.Companion.matches
@@ -161,5 +165,69 @@ class EditorScreenUiTest {
         viewModel.openPhoto(Uri.parse("content://media/external/images/media/999999999"))
         composeRule.waitUntil(timeoutMillis = 8000) { backPressed }
         assertTrue(backPressed)
+    }
+
+    /**
+     * Comparar (split) antes/depois (R-1): o botão da top bar liga
+     * o modo dividido, o arrastar na foto move o divisor e o botão
+     * de novo desliga. Teste que TOCA: o arrastar começa na foto
+     * (100 px à esquerda do divisor) e a posição da alça é
+     * comparada antes/depois — um teste que só afirmasse que o
+     * botão existe não provaria que o divisor move.
+     */
+    @Test
+    fun splitLigaPeloBotaoEDivisorMove() {
+        setEditorContent(withPhoto = true)
+        // Sem foto a top bar nem existe; com foto, Ajustar é a
+        // ferramenta inicial e o botão de comparar está visível.
+        composeRule.onNodeWithTag("editor_topbar_split").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("ANTES").assertIsDisplayed()
+        composeRule.onNodeWithText("DEPOIS").assertIsDisplayed()
+        val antes = composeRule.onNodeWithTag("editor_split_handle")
+            .fetchSemanticsNode().boundsInRoot.center
+        // Arrastar longo para a esquerda (fix4, soluções 1+2 da
+        // pesquisa): o swipe() e o passo a passo sobre o nó da alça
+        // não moveram o divisor no emulador (2× 70/71) — o dedo
+        // real move (veredito do dono no aparelho). Duas diferenças
+        // documentadas da injeção: (a) o down caía no nó filho da
+        // alça, não na foto; (b) tudo chegava num burst só, sem
+        // recomposição entre os eventos. Então: bloco 1 só com o
+        // down num ponto DA FOTO (100 px à esquerda do divisor,
+        // coordenadas em raiz via onRoot — padrão provado pelo
+        // teste de undo/redo), bloco 2 com os moves passo a passo
+        // + up — o dedo continua pressionado entre os blocos. O
+        // down é despachado e processado sozinho antes dos moves.
+        // 400 px no total levam a fração de ~0,5 para ~0,1 — longe
+        // do ímã ao centro (0,5 ± 0,04) — e a velocidade baixa na
+        // soltura (~500 px/s) não dispara o ímã de volta.
+        // Solução 4 provou que o down chega ao detector
+        // (DIAG-SPLIT down=true na run 48589124697), mas o gesto
+        // morria no early-return da pílula de dica (early=hint):
+        // na telinha 320×640 do emulador o centro da alça fica
+        // em y≈88 local — dentro da pílula (y 56–92) — e o chip
+        // do histograma começa em y≈128. Por isso o início do
+        // arrastar desce 24 px (y≈112): abaixo da pílula, acima
+        // do chip, ainda dentro da foto. No aparelho real (390 dp)
+        // o centro já fica abaixo da pílula — o dedo nunca bateu
+        // nisso; é artefato da geometria do emulador pequeno.
+        val inicio = antes + Offset(-100f, 24f)
+        composeRule.onRoot().performTouchInput {
+            down(0, inicio)
+        }
+        composeRule.onRoot().performTouchInput {
+            repeat(10) { moveBy(0, Offset(-30f, 0f), 60) }
+            up(0)
+        }
+        composeRule.waitForIdle()
+        val depois = composeRule.onNodeWithTag("editor_split_handle")
+            .fetchSemanticsNode().boundsInRoot.center
+        assertTrue(depois.x < antes.x)
+        // Desligar: os rótulos somem e a alça sai da árvore.
+        composeRule.onNodeWithTag("editor_topbar_split").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("ANTES").assertDoesNotExist()
+        composeRule.onNodeWithText("DEPOIS").assertDoesNotExist()
+        composeRule.onNodeWithTag("editor_split_handle").assertDoesNotExist()
     }
 }

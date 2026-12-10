@@ -327,6 +327,7 @@
     <string name="editor_preset_code_copied">Código do preset copiado.</string>
     <string name="editor_topbar_discard_desc">Descartar ajustes da ferramenta</string>
     <string name="editor_topbar_confirm_desc">Confirmar e fechar a ferramenta</string>
+    <string name="editor_topbar_split_desc">Comparar antes e depois</string>
     <string name="editor_export">Exportar</string>
     <string name="editor_save_preset_title">Salvar como preset</string>
     <string name="editor_preset_name_label">Nome do preset</string>

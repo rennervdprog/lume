@@ -42,6 +42,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Redo
@@ -478,6 +479,16 @@ fun EditorScreen(
             selectedTextIndex = 0
         }
     }
+    // O dividido só vive em Ajustar/Filtro/Mistura/Histórico: ao
+    // trocar para Cortar ou Texto (trilho, arrastar no trilho ou
+    // deep-link da Home), ele desliga sozinho — a top bar dessas
+    // ferramentas é o modo "confirmar" e a moldura de corte é dona
+    // dos gestos na foto.
+    LaunchedEffect(selectedTool) {
+        if (selectedTool == EditorTool.CROP || selectedTool == EditorTool.TEXT) {
+            splitMode = false
+        }
+    }
     // Tamanho da área da foto em pixels: a foto exibida (Fit) vive
     // dentro dela com letterbox — o texto é posicionado sobre o
     // retângulo exibido, não sobre a área cheia.
@@ -870,7 +881,18 @@ fun EditorScreen(
                         canRedo = state.canRedo,
                         onRedoTap = { if (state.canRedo) viewModel.redo() },
                         onExport = { showExportSheet = true },
-                        exportEnabled = !state.isExporting
+                        exportEnabled = !state.isExporting,
+                        splitActive = splitMode,
+                        onSplitTap = {
+                            // Ao ligar, zera o zoom para o divisor
+                            // responder no primeiro arrastar (com
+                            // zoom o arrastar vira PAN, não SPLIT).
+                            if (!splitMode) {
+                                zoomScale = 1f
+                                zoomOffset = Offset.Zero
+                            }
+                            splitMode = !splitMode
+                        }
                     )
                 }
                 Box(
@@ -893,7 +915,7 @@ fun EditorScreen(
                             var lastTapPos = Offset.Zero
                             while (true) {
                                 awaitEachGesture {
-                                    val down = awaitFirstDown()
+                                    val down = awaitFirstDown(requireUnconsumed = false)
                                     val downPos = down.position
                                     val downTime = down.uptimeMillis
                                     // Dedo ativo do gesto (muda se, após
@@ -1332,6 +1354,7 @@ fun EditorScreen(
                                         .size(40.dp)
                                         .offset(x = dividerX - 20.dp)
                                         .align(Alignment.CenterStart)
+                                        .testTag("editor_split_handle")
                                 ) {
                                     Box(
                                         contentAlignment = Alignment.Center,
@@ -2358,6 +2381,8 @@ internal fun EditorTopBar(
     onRedoTap: () -> Unit,
     onExport: () -> Unit,
     exportEnabled: Boolean,
+    splitActive: Boolean = false,
+    onSplitTap: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -2467,6 +2492,27 @@ internal fun EditorTopBar(
                     tint = MaterialTheme.colorScheme.onSurface.copy(
                         alpha = if (canRedo) 1f else 0.4f
                     )
+                )
+            }
+            // Comparar (split) antes/depois (R-1): religa o modo
+            // dividido morto desde a 0.15.8. Ativo = laranja da
+            // marca (tertiary); inativo = onSurface, como os outros
+            // ícones. Fica no ramo "else" (não-confirmar): some no
+            // modo confirmar de Cortar/Texto, onde o split desliga
+            // sozinho.
+            IconButton(
+                onClick = onSplitTap,
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("editor_topbar_split")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Compare,
+                    contentDescription = stringResource(
+                        R.string.editor_topbar_split_desc
+                    ),
+                    tint = if (splitActive) MaterialTheme.colorScheme.tertiary
+                    else MaterialTheme.colorScheme.onSurface
                 )
             }
             if (!panelOpen) {
