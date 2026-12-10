@@ -105,6 +105,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -402,6 +404,19 @@ fun EditorScreen(
     var splitMode by rememberSaveable { mutableStateOf(false) }
     var ratioMenuExpanded by remember { mutableStateOf(false) }
     var splitFraction by rememberSaveable { mutableFloatStateOf(0.5f) }
+    // TODO(DIAGNOSTICO-SPLIT): instrumentação temporária do
+    // diagnóstico do split (Solução 3) — remover junto com o
+    // teste splitDiagnosticoGestos após o diagnóstico. Não muda
+    // comportamento: só expõe o estado do gesto na semântica
+    // da alça para o teste ler (o CI não devolve logcat).
+    var diagDown by remember { mutableStateOf(false) }
+    var diagDownPos by remember { mutableStateOf("?") }
+    var diagEarly by remember { mutableStateOf("none") }
+    var diagEvents by remember { mutableIntStateOf(0) }
+    var diagMode by remember { mutableStateOf("none") }
+    var diagSplitMoves by remember { mutableIntStateOf(0) }
+    var diagLastSplitX by remember { mutableIntStateOf(-1) }
+    var diagFinished by remember { mutableStateOf("none") }
     var showSaveDialog by remember { mutableStateOf(false) }
     var showExportSheet by remember { mutableStateOf(false) }
     var qrPreset by remember { mutableStateOf<Preset?>(null) }
@@ -916,6 +931,18 @@ fun EditorScreen(
                             while (true) {
                                 awaitEachGesture {
                                     val down = awaitFirstDown()
+                                    // TODO(DIAGNOSTICO-SPLIT): novo
+                                    // gesto — zera o estado do anterior
+                                    // e registra a chegada do down.
+                                    diagDown = true
+                                    diagDownPos = "${down.position.x.toInt()}," +
+                                        "${down.position.y.toInt()}"
+                                    diagEarly = "none"
+                                    diagEvents = 0
+                                    diagMode = "none"
+                                    diagSplitMoves = 0
+                                    diagLastSplitX = -1
+                                    diagFinished = "none"
                                     val downPos = down.position
                                     val downTime = down.uptimeMillis
                                     // Dedo ativo do gesto (muda se, após
@@ -924,18 +951,24 @@ fun EditorScreen(
                                     // Toques no texto são do texto
                                     // (arrastar/pinça) — a foto ignora.
                                     if (latestTextHitIndex(downPos) >= 0) {
+                                        // TODO(DIAGNOSTICO-SPLIT)
+                                        diagEarly = "text"
                                         return@awaitEachGesture
                                     }
                                     val chipBounds = latestHistogramChipBounds
                                     if (chipBounds != null &&
                                         chipBounds.contains(downPos)
                                     ) {
+                                        // TODO(DIAGNOSTICO-SPLIT)
+                                        diagEarly = "histogram"
                                         return@awaitEachGesture
                                     }
                                     val hintBounds = latestHintPillBounds
                                     if (hintBounds != null &&
                                         hintBounds.contains(downPos)
                                     ) {
+                                        // TODO(DIAGNOSTICO-SPLIT)
+                                        diagEarly = "hint"
                                         return@awaitEachGesture
                                     }
                                     val isDoubleTapCandidate =
@@ -1053,6 +1086,10 @@ fun EditorScreen(
                                         val pressed =
                                             event.changes.filter { it.pressed }
                                         if (pressed.isEmpty()) {
+                                            // TODO(DIAGNOSTICO-SPLIT): o
+                                            // gesto terminou (up).
+                                            diagFinished =
+                                                if (mode == null) "tap" else "finish"
                                             if (mode == null) {
                                                 cancelPress()
                                                 if (isDoubleTapCandidate) {
@@ -1078,6 +1115,10 @@ fun EditorScreen(
                                             gestureDone = true
                                             continue
                                         }
+                                        // TODO(DIAGNOSTICO-SPLIT): um
+                                        // evento de ponteiro chegou ao
+                                        // detector com o dedo pressionado.
+                                        diagEvents++
                                         if (pressed.size >= 2 &&
                                             mode != PhotoGestureMode.PINCH
                                         ) {
@@ -1086,6 +1127,8 @@ fun EditorScreen(
                                             cancelPress()
                                             gestureValue = null
                                             mode = PhotoGestureMode.PINCH
+                                            // TODO(DIAGNOSTICO-SPLIT)
+                                            diagMode = "PINCH"
                                             pinchTracker.reset()
                                             pinchStartStraighten =
                                                 state.geometry.straightenDegrees
@@ -1137,6 +1180,10 @@ fun EditorScreen(
                                                         }
                                                         else -> null
                                                     }
+                                                    // TODO(DIAGNOSTICO-SPLIT):
+                                                    // o modo travado (ou
+                                                    // "none" se nenhum).
+                                                    diagMode = mode?.name ?: "none"
                                                     // Sem modo (ferramenta
                                                     // sem slider): o gesto
                                                     // continua esperando —
@@ -1216,6 +1263,10 @@ fun EditorScreen(
                                                 splitFraction =
                                                     (change.position.x / size.width)
                                                         .coerceIn(0.08f, 0.92f)
+                                                // TODO(DIAGNOSTICO-SPLIT)
+                                                diagSplitMoves++
+                                                diagLastSplitX =
+                                                    change.position.x.toInt()
                                                 change.consume()
                                             }
                                             PhotoGestureMode.PAN -> {
@@ -1355,6 +1406,21 @@ fun EditorScreen(
                                         .offset(x = dividerX - 20.dp)
                                         .align(Alignment.CenterStart)
                                         .testTag("editor_split_handle")
+                                        // TODO(DIAGNOSTICO-SPLIT): estado
+                                        // do gesto, temporário — o teste
+                                        // lê pela semântica (o CI não
+                                        // devolve logcat).
+                                        .semantics {
+                                            stateDescription = "down=$diagDown " +
+                                                "downPos=$diagDownPos " +
+                                                "early=$diagEarly " +
+                                                "events=$diagEvents " +
+                                                "mode=$diagMode " +
+                                                "splitMoves=$diagSplitMoves " +
+                                                "lastX=$diagLastSplitX " +
+                                                "frac=$splitFraction " +
+                                                "finished=$diagFinished"
+                                        }
                                 ) {
                                     Box(
                                         contentAlignment = Alignment.Center,

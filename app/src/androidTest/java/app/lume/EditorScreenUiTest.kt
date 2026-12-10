@@ -3,6 +3,7 @@ package app.lume
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.filterToOne
@@ -23,6 +24,7 @@ import app.lume.ui.editor.EditorViewModel
 import app.lume.ui.theme.LumeTheme
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -219,5 +221,48 @@ class EditorScreenUiTest {
         composeRule.onNodeWithText("ANTES").assertDoesNotExist()
         composeRule.onNodeWithText("DEPOIS").assertDoesNotExist()
         composeRule.onNodeWithTag("editor_split_handle").assertDoesNotExist()
+    }
+
+    /**
+     * Diagnóstico temporário do split (Solução 3 da pesquisa,
+     * TODO(DIAGNOSTICO-SPLIT)): o arrastar injetado não moveu a
+     * alça em 3 runs (70/71) e a hipótese da injeção foi eliminada
+     * na run 48528963706 — resta distinguir "nada chega ao
+     * detector" de "chega mas o modo SPLIT não trava". Este teste
+     * lê o estado do gesto exposto na semântica da alça e FALHA
+     * DE PROPÓSITO com a carga na mensagem: o XML do CI registra
+     * a mensagem, e é assim que lemos o estado sem logcat. Remover
+     * junto com a instrumentação em EditorScreen.kt.
+     */
+    @Test
+    fun splitDiagnosticoGestos() {
+        setEditorContent(withPhoto = true)
+        composeRule.onNodeWithTag("editor_topbar_split").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("ANTES").assertIsDisplayed()
+        composeRule.onNodeWithText("DEPOIS").assertIsDisplayed()
+        val antes = diagEstadoGesto()
+        val centro = composeRule.onNodeWithTag("editor_split_handle")
+            .fetchSemanticsNode().boundsInRoot.center
+        // O mesmo arrastar do fix4: down na foto (100 px à esquerda
+        // do divisor) no bloco 1, moves passo a passo + up no bloco 2.
+        val inicio = centro + Offset(-100f, 0f)
+        composeRule.onRoot().performTouchInput {
+            down(0, inicio)
+        }
+        composeRule.onRoot().performTouchInput {
+            repeat(10) { moveBy(0, Offset(-30f, 0f), 60) }
+            up(0)
+        }
+        composeRule.waitForIdle()
+        val depois = diagEstadoGesto()
+        fail("DIAG-SPLIT antes=[$antes] depois=[$depois]")
+    }
+
+    private fun diagEstadoGesto(): String {
+        val node = composeRule.onNodeWithTag("editor_split_handle")
+            .fetchSemanticsNode()
+        return node.config.getOrNull(SemanticsProperties.StateDescription)
+            ?: "sem-diag"
     }
 }
