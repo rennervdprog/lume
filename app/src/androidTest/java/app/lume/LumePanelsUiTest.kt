@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyDescendant
@@ -120,7 +121,11 @@ class LumePanelsUiTest {
             LumeTheme {
                 // A Curva vive no grupo Luz (redesenho passo 1), que
                 // é alto: o harness rola como o painel real rola.
-                Column(Modifier.verticalScroll(rememberScrollState())) {
+                Column(
+                    Modifier
+                        .verticalScroll(rememberScrollState())
+                        .testTag("painel_scroll")
+                ) {
                     AdjustPanel(
                         recipe = Recipe(),
                         isPro = false,
@@ -147,10 +152,12 @@ class LumePanelsUiTest {
         // própria curva. O chip "Contraste" é o nó clicável — o
         // rótulo do slider Contraste do grupo Luz também está na
         // tela (redesenho passo 1: o grupo inteiro fica composto).
-        // Os chips abrem abaixo da dobra: rola até eles.
-        composeRule.onNode(
-            hasClickAction() and hasText("Contraste")
-        ).performScrollTo()
+        // Os chips abrem abaixo da dobra e vivem numa fileira de
+        // rolagem horizontal: quem rola até eles é o contêiner
+        // vertical do painel (rolar a partir do chip mexe no eixo
+        // errado).
+        composeRule.onNodeWithTag("painel_scroll")
+            .performScrollToNode(hasText("Suave"))
         composeRule.onNode(
             hasClickAction() and hasText("Contraste")
         ).assertIsDisplayed()
