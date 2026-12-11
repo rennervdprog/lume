@@ -16,11 +16,15 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -91,10 +95,15 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import android.graphics.Bitmap
 import app.lume.R
 import app.lume.core.BuiltInLuts
@@ -195,15 +204,67 @@ private data class RailEntry(
 )
 
 /**
- * Trilho do redesenho (preview aprovado em 11/12), usado pelo
+ * Rótulo do trilho que nunca quebra o item (preview aprovado em
+ * 11/12): uma linha centrada, peso 600, começa em 10.5sp e
+ * encolhe em passos de 0.4sp até caber na largura fixa do item
+ * (piso 7.3sp; depois disso, reticências). Cada nome ajusta
+ * sozinho, medido com o TextMeasurer real e recalculado quando
+ * a largura ou o idioma muda — vale para qualquer língua, sem
+ * tamanho por idioma. O ícone fica sempre em 24dp: nome nenhum
+ * empurra ou encolhe o ícone.
+ */
+@Composable
+private fun RailLabel(text: String, color: Color) {
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val maxWidthPx = constraints.maxWidth
+        val textMeasurer = rememberTextMeasurer()
+        val density = LocalDensity.current
+        val fontSize = remember(text, maxWidthPx, density) {
+            var size = 10.5f
+            while (size > 7.3f) {
+                val measured = textMeasurer.measure(
+                    text = AnnotatedString(text),
+                    style = TextStyle(
+                        fontSize = size.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    maxLines = 1
+                )
+                if (measured.size.width <= maxWidthPx) break
+                size -= 0.4f
+            }
+            size.coerceAtLeast(7.3f)
+        }
+        Text(
+            text = text,
+            style = TextStyle(
+                fontSize = fontSize.sp,
+                fontWeight = FontWeight.SemiBold
+            ),
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+/**
+ * Trilho de largura fixa (preview aprovado em 11/12), usado pelo
  * trilho principal e pela sub-aba do Editar: 64dp, divisor no
- * topo, SEM pílula atrás do selecionado — o destaque é ícone +
- * rótulo em laranja com uma barrinha indicadora de 2.5dp no topo
- * que DESLIZA até o item novo em 480ms. A cor do item transiciona
- * em 300ms e o ícone selecionado sobe 1.5dp com escala 1.08 em
- * 380ms, tudo no mesmo easing. Com [cascade], os itens entram
- * subindo 12dp com fade, 40ms de atraso entre um e outro (a
- * abertura da sub-aba); na saída não há cascata.
+ * topo, itens com largura igual (weight 1) e ícone fixo em
+ * 24dp — nome comprido encolhe a fonte do rótulo (ver
+ * [RailLabel]), nunca o ícone. SEM pílula atrás do selecionado:
+ * o destaque é ícone + rótulo em laranja com uma barrinha fixa
+ * de 26×2.5dp centrada no item — no topo do trilho principal,
+ * na base da sub-aba ([indicatorAtBottom]) — que DESLIZA até o
+ * item novo em 480ms. A cor do item transiciona em 300ms, o
+ * ícone selecionado sobe 1.5dp com escala 1.08 em 380ms e
+ * encolhe para 0.9 ao pressionar, tudo no mesmo easing. Com
+ * [cascade], os itens entram subindo 12dp com fade, 40ms de
+ * atraso entre um e outro (a abertura da sub-aba); na saída não
+ * há cascata.
  */
 @Composable
 private fun SolarizeRail(
@@ -213,23 +274,26 @@ private fun SolarizeRail(
     indicatorTestTag: String,
     modifier: Modifier = Modifier,
     cascade: Boolean = false,
+    indicatorAtBottom: Boolean = false,
     rowModifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
     // Posição/tamanho medidos de cada item (px, relativos à
-    // fileira): a barrinha desliza entre eles sem depender de
-    // larguras iguais — "Predefinições" é mais largo que os outros.
+    // fileira): a barrinha desliza entre os centros deles.
     val itemBounds = remember {
         mutableStateMapOf<Int, Pair<Float, Float>>()
     }
     val selectedIndex = entries.indexOfFirst { it.selected }
     val indicatorX = remember { Animatable(0f) }
-    val indicatorWidth = remember { Animatable(0f) }
     val indicatorAlpha = remember { Animatable(0f) }
     var indicatorPlaced by remember { mutableStateOf(false) }
     val targetBounds = itemBounds[selectedIndex]
-    LaunchedEffect(selectedIndex, targetBounds) {
-        if (selectedIndex < 0 || targetBounds == null) {
+    val indicatorTargetX = targetBounds?.let { bounds ->
+        bounds.first + bounds.second / 2f -
+            with(density) { 13.dp.toPx() }
+    }
+    LaunchedEffect(selectedIndex, indicatorTargetX) {
+        if (selectedIndex < 0 || indicatorTargetX == null) {
             indicatorAlpha.animateTo(
                 0f,
                 tween(SOLARIZE_MOTION_MS, easing = SolarizeEasing)
@@ -237,20 +301,13 @@ private fun SolarizeRail(
         } else if (!indicatorPlaced) {
             // Primeira medição: a barrinha nasce no item, sem
             // deslizar desde a esquerda.
-            indicatorX.snapTo(targetBounds.first)
-            indicatorWidth.snapTo(targetBounds.second)
+            indicatorX.snapTo(indicatorTargetX)
             indicatorAlpha.snapTo(1f)
             indicatorPlaced = true
         } else {
             launch {
                 indicatorX.animateTo(
-                    targetBounds.first,
-                    tween(SOLARIZE_MOTION_MS, easing = SolarizeEasing)
-                )
-            }
-            launch {
-                indicatorWidth.animateTo(
-                    targetBounds.second,
+                    indicatorTargetX,
                     tween(SOLARIZE_MOTION_MS, easing = SolarizeEasing)
                 )
             }
@@ -270,10 +327,7 @@ private fun SolarizeRail(
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             Row(
-                modifier = rowModifier
-                    .fillMaxSize()
-                    .padding(horizontal = LumeSpacing.xs),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                modifier = rowModifier.fillMaxSize(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 entries.forEachIndexed { index, entry ->
@@ -291,9 +345,21 @@ private fun SolarizeRail(
                         animationSpec = tween(380, easing = SolarizeEasing),
                         label = "railItemEmphasis"
                     )
+                    val interactionSource = remember {
+                        MutableInteractionSource()
+                    }
+                    val pressed by interactionSource
+                        .collectIsPressedAsState()
+                    val pressScale by animateFloatAsState(
+                        targetValue = if (pressed) 0.9f else 1f,
+                        animationSpec = tween(120, easing = SolarizeEasing),
+                        label = "railItemPress"
+                    )
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
                             .onGloballyPositioned { coordinates ->
                                 itemBounds[index] =
                                     coordinates.positionInParent().x to
@@ -309,53 +375,56 @@ private fun SolarizeRail(
                                 }
                             )
                             .clip(RoundedCornerShape(20.dp))
-                            .clickable { entry.onClick() }
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = null
+                            ) { entry.onClick() }
                             .testTag(entry.testTag)
-                            .padding(
-                                horizontal = LumeSpacing.xs,
-                                vertical = LumeSpacing.xxs
-                            )
+                            .padding(vertical = LumeSpacing.xxs)
                     ) {
                         Column(
                             horizontalAlignment =
-                                Alignment.CenterHorizontally
+                                Alignment.CenterHorizontally,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(
                                 imageVector = entry.icon(color, background),
                                 contentDescription = entry.label,
                                 tint = Color.Unspecified,
-                                modifier = Modifier.graphicsLayer {
-                                    translationY = with(density) {
-                                        (-1.5f * emphasis).dp.toPx()
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .graphicsLayer {
+                                        translationY = with(density) {
+                                            (-1.5f * emphasis).dp.toPx()
+                                        }
+                                        val scale =
+                                            (1f + 0.08f * emphasis) *
+                                                pressScale
+                                        scaleX = scale
+                                        scaleY = scale
                                     }
-                                    val scale = 1f + 0.08f * emphasis
-                                    scaleX = scale
-                                    scaleY = scale
-                                }
                             )
-                            Text(
-                                text = entry.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = color,
-                                textAlign = TextAlign.Center
-                            )
+                            RailLabel(text = entry.label, color = color)
                         }
                     }
                 }
             }
-            // Barrinha indicadora do selecionado, no topo da
-            // fileira (logo abaixo do divisor), deslizando entre
-            // os itens. Sem seleção, ela some com fade.
+            // Barrinha fixa de 26×2.5dp do selecionado, centrada
+            // no item e deslizando entre eles. Sem seleção, ela
+            // some com fade.
             Box(
                 modifier = Modifier
+                    .align(
+                        if (indicatorAtBottom) {
+                            Alignment.BottomStart
+                        } else {
+                            Alignment.TopStart
+                        }
+                    )
                     .offset {
-                        IntOffset(
-                            (with(density) { LumeSpacing.xs.toPx() } +
-                                indicatorX.value).roundToInt(),
-                            0
-                        )
+                        IntOffset(indicatorX.value.roundToInt(), 0)
                     }
-                    .width(with(density) { indicatorWidth.value.toDp() })
+                    .width(26.dp)
                     .height(2.5.dp)
                     .alpha(indicatorAlpha.value)
                     .background(MaterialTheme.colorScheme.primary)
@@ -492,7 +561,8 @@ internal fun EditSubTab(
         testTag = "editor_edit_subtab",
         indicatorTestTag = "editor_subtab_indicator",
         modifier = modifier,
-        cascade = true
+        cascade = true,
+        indicatorAtBottom = true
     )
 }
 
@@ -663,14 +733,16 @@ internal fun AdjustPanel(
                     valueRange = -100f..100f, formatValue = ::formatSigned,
                     recipe = recipe, onSubSelect = onSubSelect,
                     onDraft = onDraft, onCommit = onCommit,
-                    update = { r, v -> r.copy(temperature = v) }
+                    update = { r, v -> r.copy(temperature = v) },
+                    gradient = SolarizeColors.temperatureGradient
                 )
                 AdjustSliderRow(
                     id = "tint", label = stringResource(R.string.editor_hue), value = recipe.tint,
                     valueRange = -100f..100f, formatValue = ::formatSigned,
                     recipe = recipe, onSubSelect = onSubSelect,
                     onDraft = onDraft, onCommit = onCommit,
-                    update = { r, v -> r.copy(tint = v) }
+                    update = { r, v -> r.copy(tint = v) },
+                    gradient = SolarizeColors.tintGradient
                 )
                 AdjustSliderRow(
                     id = "vibrance", label = stringResource(R.string.editor_vibrance), value = recipe.vibrance,
@@ -685,7 +757,8 @@ internal fun AdjustPanel(
                     valueRange = -100f..100f, formatValue = ::formatSigned,
                     recipe = recipe, onSubSelect = onSubSelect,
                     onDraft = onDraft, onCommit = onCommit,
-                    update = { r, v -> r.copy(saturation = v) }
+                    update = { r, v -> r.copy(saturation = v) },
+                    gradient = SolarizeColors.saturationGradient
                 )
                 HslSection(
                     recipe = recipe,
@@ -833,6 +906,7 @@ private fun AdjustSliderRow(
     onCommit: () -> Unit,
     update: (Recipe, Float) -> Recipe,
     modifier: Modifier = Modifier,
+    gradient: List<Color>? = null,
     fillColor: Color = MaterialTheme.colorScheme.primary
 ) {
     val group = adjustGroupOf(id)
@@ -848,6 +922,7 @@ private fun AdjustSliderRow(
         onValueChangeFinished = onCommit,
         formatValue = formatValue,
         onSelect = { onSubSelect(id) },
+        gradient = gradient,
         fillColor = fillColor,
         modifier = modifier.cascadeIn(
             delayMs = 50 + indexInGroup * 40,
@@ -1704,6 +1779,7 @@ internal fun BlendPanel(
             onValueChangeFinished = onBlendOpacityFinished,
             formatValue = { "${it.roundToInt()}%" },
             enabled = recipe.blendMode != null,
+            defaultValue = 100f,
             onDoubleTap = {
                 onBlendOpacityChange(1f)
                 onBlendOpacityFinished()
@@ -2356,6 +2432,7 @@ internal fun FilterPanel(
             onValueChangeFinished = onIntensityFinished,
             formatValue = { "${it.roundToInt()}%" },
             enabled = appliedPreset != null,
+            defaultValue = 100f,
             onDoubleTap = {
                 onIntensityChange(1f)
                 onIntensityFinished()
@@ -2370,6 +2447,7 @@ internal fun FilterPanel(
             onValueChangeFinished = onLutIntensityFinished,
             formatValue = { "${it.roundToInt()}%" },
             enabled = selectedLutId != null,
+            defaultValue = 100f,
             onDoubleTap = {
                 onLutIntensityChange(1f)
                 onLutIntensityFinished()
@@ -2389,6 +2467,7 @@ internal fun FilterPanel(
                 onValueChangeFinished = onArtisticIntensityFinished,
                 formatValue = { "${it.roundToInt()}%" },
                 enabled = selectedEffect != null,
+                defaultValue = 100f,
                 onDoubleTap = {
                     onArtisticIntensityChange(1f)
                     onArtisticIntensityFinished()

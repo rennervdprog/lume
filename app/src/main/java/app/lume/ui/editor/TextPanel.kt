@@ -545,7 +545,8 @@ private fun FontTab(
                 TextOverlay.MAX_SIZE_FRACTION
             )) },
             onValueChangeFinished = {},
-            formatValue = { "${it.roundToInt()}%" }
+            formatValue = { "${it.roundToInt()}%" },
+            defaultValue = TextOverlay.DEFAULT_SIZE_FRACTION * 100f
         )
         SlimSliderRow(
             caption = stringResource(R.string.text_letter_spacing),
@@ -748,7 +749,8 @@ private fun EffectTab(
                 valueRange = 0f..100f,
                 onValueChange = { onShadowChange(it / 100f, layer.shadowColorArgb) },
                 onValueChangeFinished = {},
-                formatValue = { "${it.roundToInt()}%" }
+                formatValue = { "${it.roundToInt()}%" },
+                defaultValue = TextOverlay.DEFAULT_SHADOW_INTENSITY * 100f
             )
             ColorPickerSection(
                 selectedArgb = layer.shadowColorArgb,

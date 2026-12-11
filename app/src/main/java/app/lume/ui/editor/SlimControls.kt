@@ -1,5 +1,9 @@
 package app.lume.ui.editor
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,6 +24,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -36,22 +41,36 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import app.lume.ui.theme.SolarizeColors
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -69,21 +88,6 @@ internal fun rubberBand(value: Float, min: Float, max: Float): Float {
         value > max -> max + (value - max) * 0.35f
         else -> value
     }
-}
-
-/**
- * Projeção do valor por inércia: onde o gesto estaria [millis]
- * depois da soltura, na velocidade atual. [current] é a fração
- * (0..1) e [velocityPxPerSec] é px/s no eixo do gesto.
- */
-internal fun projectedValue(
-    current: Float,
-    velocityPxPerSec: Float,
-    widthPx: Float,
-    millis: Float = 150f
-): Float {
-    if (widthPx <= 0f) return current
-    return current + velocityPxPerSec * (millis / 1000f) / widthPx
 }
 
 /**
@@ -118,30 +122,41 @@ internal fun Modifier.holdToConfirm(
 }
 
 /**
- * Slider fino desenhado à mão: trilho de 4.dp inteiro em
- * #33333A (sem preenchimento colorido do trecho percorrido,
- * redesenho 11/12), polegar #F4F4F6 de 22.dp (28.dp e laranja
- * enquanto arrasta), sem caixa de valor. Um gesto só
- * cobre toque e arrasto: o dedo desce e o valor segue o dedo até
- * soltar, quando [onValueChangeFinished] confirma (entra no
- * desfazer).
+ * Paradas do degradê da linha do slider: cores igualmente
+ * espaçadas (3 cores = 0 / 50% / 100%).
+ */
+private fun gradientStops(
+    colors: List<Color>
+): Array<Pair<Float, Color>> =
+    colors.mapIndexed { index, color ->
+        (index.toFloat() / (colors.size - 1).coerceAtLeast(1)) to color
+    }.toTypedArray()
+
+/**
+ * Slider de anel + valor flutuante (preview aprovado em 11/12,
+ * variante escolhida pelo Renner): linha de 3dp com inset
+ * lateral de 2dp, preenchimento cinza do zero (bipolar) ou da
+ * esquerda (unipolar) até o anel — ou o degradê inteiro sempre
+ * visível nos ajustes de cor ([gradient], sem preenchimento por
+ * cima). O anel tem 21dp e cresce para 27dp com a borda laranja
+ * enquanto arrasta; a bolha branca com o valor flutua acima dele
+ * só durante o arraste. Bipolar leva marca do zero e ímã: a até
+ * 1,5% da largura do zero o valor encaixa em 0, com vibração
+ * curta ao entrar no zero vindo de outro valor. Duplo toque
+ * volta ao [defaultValue] (ou chama [onDoubleTap], quando o
+ * chamador já tem o próprio reset) sem iniciar arraste.
  *
- * Afinar: descer o dedo na vertical durante o arrasto reduz a
- * sensibilidade horizontal até 1:10. Ímã no zero: na soltura, se a
- * projeção do movimento cair perto do zero, o valor encaixa em
- * zero com vibração curta. Passado o limite, o valor enviado fica
- * clampado, o polegar fica no limite e um círculo tracejado
- * acompanha a posição crua do dedo. Duplo toque chama
- * [onDoubleTap] sem mudar o valor. Não há bolha de valor: o valor
- * vive na linha do rótulo, em [SlimSliderRow]. O arrasto só começa
- * após o touch slop horizontal — rolar o painel com o dedo sobre
- * o slider não muda o valor (o toque simples sem arrastar também
- * não muda mais: não há tap-to-set).
+ * Um gesto só cobre toque e arrasto, com portão de touch slop
+ * horizontal: rolar o painel com o dedo sobre o slider não muda
+ * o valor e o toque simples não tem tap-to-set. Afinar: descer o
+ * dedo na vertical durante o arrasto reduz a sensibilidade
+ * horizontal até 1:10; passado o limite, o valor enviado fica
+ * clampado, o anel fica no limite e um círculo tracejado
+ * acompanha a posição crua do dedo.
  *
- * O Slider do Material 3 não permite afinar o trilho nem o polegar
- * sem reescrever o trilho inteiro — por isso o controle é próprio.
- * A semântica de acessibilidade do Slider padrão não existe aqui:
- * o controle responde a toque e arrasto, que é o gesto do editor.
+ * O Slider do Material 3 não permite esse visual sem reescrever
+ * o trilho inteiro — por isso o controle é próprio. A semântica
+ * de slider (valor, intervalo, ajustar) é declarada à mão.
  */
 @Composable
 internal fun SlimSlider(
@@ -151,51 +166,115 @@ internal fun SlimSlider(
     onValueChangeFinished: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    defaultValue: Float = 0f,
+    gradient: List<Color>? = null,
+    formatValue: ((Float) -> String)? = null,
     onDoubleTap: (() -> Unit)? = null,
     fillColor: Color = MaterialTheme.colorScheme.primary
 ) {
+    val latestValue by rememberUpdatedState(value)
     val latestOnValueChange by rememberUpdatedState(onValueChange)
     val latestOnFinished by rememberUpdatedState(onValueChangeFinished)
     val latestOnDoubleTap by rememberUpdatedState(onDoubleTap)
     val haptic = LocalHapticFeedback.current
     var isDragging by remember { mutableStateOf(false) }
     var ghostX by remember { mutableStateOf<Float?>(null) }
+    val span = valueRange.endInclusive - valueRange.start
+    val bipolar = valueRange.start < 0f && valueRange.endInclusive > 0f
+    // Ímã no zero: 1,5% da largura total do ajuste (num slider
+    // -100..100, |v| <= 3), sem histerese.
+    fun snapToZero(raw: Float): Float =
+        if (bipolar && abs(raw) <= span * 0.015f) 0f else raw
     BoxWithConstraints(modifier = modifier.height(36.dp)) {
         val density = LocalDensity.current
         val widthPx = with(density) { maxWidth.toPx() }
-        val thumbSizeDp = if (isDragging) 28.dp else 22.dp
-        val thumbPx = with(density) { thumbSizeDp.toPx() }
-        val span = valueRange.endInclusive - valueRange.start
+        val insetPx = with(density) { 2.dp.toPx() }
+        val trackWidthPx = (widthPx - insetPx * 2f).coerceAtLeast(1f)
+        fun fractionOf(v: Float): Float =
+            if (span > 0f) {
+                ((v - valueRange.start) / span).coerceIn(0f, 1f)
+            } else {
+                0f
+            }
         fun valueFromX(x: Float): Float {
-            val fraction = (x / widthPx).coerceIn(0f, 1f)
-            return valueRange.start +
-                fraction * span
-        }
-        fun valueFromFraction(fraction: Float): Float {
+            val fraction = ((x - insetPx) / trackWidthPx).coerceIn(0f, 1f)
             return valueRange.start + fraction * span
         }
-        val fraction = if (span > 0f) {
-            ((value - valueRange.start) / span).coerceIn(0f, 1f)
-        } else {
-            0f
-        }
+        fun valueFromFraction(fraction: Float): Float =
+            valueRange.start + fraction * span
+        val ringCenterX = insetPx + fractionOf(value) * trackWidthPx
+        val zeroCenterX = insetPx + fractionOf(0f) * trackWidthPx
+        val ringSize by animateDpAsState(
+            targetValue = if (isDragging) 27.dp else 21.dp,
+            animationSpec = tween(160, easing = SolarizeEasing),
+            label = "sliderRingSize"
+        )
+        val ringBorder by animateColorAsState(
+            targetValue = if (isDragging) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                SolarizeColors.sliderRing
+            },
+            animationSpec = tween(160, easing = SolarizeEasing),
+            label = "sliderRingBorder"
+        )
+        val zeroActive = isDragging && value == 0f
+        val zeroMarkHeight by animateDpAsState(
+            targetValue = if (zeroActive) 15.dp else 11.dp,
+            animationSpec = tween(150, easing = SolarizeEasing),
+            label = "sliderZeroMarkHeight"
+        )
+        val zeroMarkColor by animateColorAsState(
+            targetValue = if (zeroActive) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                SolarizeColors.sliderZeroMark
+            },
+            animationSpec = tween(150, easing = SolarizeEasing),
+            label = "sliderZeroMarkColor"
+        )
+        val bubbleT by animateFloatAsState(
+            targetValue = if (isDragging) 1f else 0f,
+            animationSpec = tween(160, easing = SolarizeEasing),
+            label = "sliderBubble"
+        )
+        var bubbleSizePx by remember { mutableStateOf(IntSize.Zero) }
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .alpha(if (enabled) 1f else 0.4f)
                 .testTag("slim_slider")
-                .pointerInput(valueRange, widthPx, enabled) {
+                .semantics {
+                    progressBarRangeInfo =
+                        ProgressBarRangeInfo(value, valueRange)
+                    setProgress { target ->
+                        if (!enabled) return@setProgress false
+                        val clamped = target.coerceIn(
+                            valueRange.start,
+                            valueRange.endInclusive
+                        )
+                        latestOnValueChange(snapToZero(clamped))
+                        latestOnFinished()
+                        true
+                    }
+                }
+                .pointerInput(valueRange, widthPx, enabled, defaultValue) {
                     if (!enabled) return@pointerInput
                     var lastDownTime = 0L
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val downTime = down.uptimeMillis
-                        val isDoubleTap = latestOnDoubleTap != null &&
-                            downTime - lastDownTime < 300L
+                        val isDoubleTap = downTime - lastDownTime < 340L
                         lastDownTime = downTime
                         if (isDoubleTap) {
-                            latestOnDoubleTap?.invoke()
                             lastDownTime = 0L
+                            val custom = latestOnDoubleTap
+                            if (custom != null) {
+                                custom()
+                            } else {
+                                latestOnValueChange(defaultValue)
+                                latestOnFinished()
+                            }
                             // Espera soltar sem mexer no valor.
                             var up = false
                             while (!up) {
@@ -207,10 +286,6 @@ internal fun SlimSlider(
                         } else {
                             var effectiveX = down.position.x
                             val startY = down.position.y
-                            val recent = mutableListOf<Pair<Long, Float>>()
-                            recent.add(downTime to down.position.x)
-                            var lastFraction =
-                                (down.position.x / widthPx).coerceIn(0f, 1f)
                             // Portão de touch slop horizontal: o slider
                             // só vira arrasto quando o gesto é de fato
                             // horizontal. Gesto vertical (rolar o painel)
@@ -224,7 +299,18 @@ internal fun SlimSlider(
                             if (slopChange == null) return@awaitEachGesture
                             isDragging = true
                             ghostX = null
-                            latestOnValueChange(valueFromX(effectiveX))
+                            var lastEmitted = latestValue
+                            fun emit(raw: Float) {
+                                val snapped = snapToZero(raw)
+                                if (snapped == 0f && lastEmitted != 0f) {
+                                    haptic.performHapticFeedback(
+                                        HapticFeedbackType.TextHandleMove
+                                    )
+                                }
+                                lastEmitted = snapped
+                                latestOnValueChange(snapped)
+                            }
+                            emit(valueFromX(effectiveX))
                             var finished = false
                             while (!finished) {
                                 val event = awaitPointerEvent()
@@ -238,93 +324,107 @@ internal fun SlimSlider(
                                     val sensitivity =
                                         1f / (1f + (dyDown / 80f).coerceIn(0f, 9f))
                                     effectiveX += dx * sensitivity
-                                    val rawFraction = effectiveX / widthPx
-                                    lastFraction = rawFraction.coerceIn(0f, 1f)
-                                    latestOnValueChange(
-                                        valueFromFraction(lastFraction)
+                                    val rawFraction =
+                                        (effectiveX - insetPx) / trackWidthPx
+                                    emit(
+                                        valueFromFraction(
+                                            rawFraction.coerceIn(0f, 1f)
+                                        )
                                     )
                                     ghostX = if (rawFraction < 0f || rawFraction > 1f) {
                                         change.position.x
                                     } else {
                                         null
                                     }
-                                    val time = change.uptimeMillis
-                                    recent.add(time to change.position.x)
-                                    while (recent.size > 1 &&
-                                        recent.first().first < time - 100L
-                                    ) {
-                                        recent.removeAt(0)
-                                    }
                                 }
                                 change.consume()
                             }
                             isDragging = false
                             ghostX = null
-                            // Ímã no zero: projeta o movimento e
-                            // encaixa se a projeção cair perto do zero.
-                            val velocityPxPerSec = if (recent.size >= 2) {
-                                val (firstTime, firstX) = recent.first()
-                                val (lastTime, lastX) = recent.last()
-                                val dtMs = (lastTime - firstTime).toFloat()
-                                if (dtMs > 0f) {
-                                    (lastX - firstX) / dtMs * 1000f
-                                } else {
-                                    0f
-                                }
-                            } else {
-                                0f
-                            }
-                            val projected = projectedValue(
-                                lastFraction, velocityPxPerSec, widthPx
-                            )
-                            val zeroFraction = if (span > 0f &&
-                                valueRange.start <= 0f &&
-                                0f <= valueRange.endInclusive
-                            ) {
-                                (0f - valueRange.start) / span
-                            } else {
-                                null
-                            }
-                            if (zeroFraction != null &&
-                                abs(projected - zeroFraction) <= 0.05f
-                            ) {
-                                latestOnValueChange(0f)
-                                haptic.performHapticFeedback(
-                                    HapticFeedbackType.TextHandleMove
-                                )
-                            }
                             latestOnFinished()
                         }
                     }
-                },
-            contentAlignment = Alignment.CenterStart
+                }
         ) {
+            // Linha de 3dp com inset de 2dp: degradê inteiro nos
+            // ajustes de cor, fundo cinza nos demais.
+            val trackBrush = if (gradient != null) {
+                Brush.horizontalGradient(*gradientStops(gradient))
+            } else {
+                Brush.horizontalGradient(
+                    listOf(
+                        SolarizeColors.sliderTrack,
+                        SolarizeColors.sliderTrack
+                    )
+                )
+            }
             Box(
                 modifier = Modifier
+                    .align(Alignment.Center)
                     .fillMaxWidth()
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(SolarizeColors.sliderTrack)
+                    .padding(horizontal = 2.dp)
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(1.5.dp))
+                    .background(trackBrush)
             )
+            // Preenchimento até o anel (nunca sobre o degradê).
+            if (gradient == null) {
+                val fillStartX = if (bipolar) {
+                    minOf(zeroCenterX, ringCenterX)
+                } else {
+                    insetPx
+                }
+                val fillEndX = if (bipolar) {
+                    maxOf(zeroCenterX, ringCenterX)
+                } else {
+                    ringCenterX
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .offset { IntOffset(fillStartX.roundToInt(), 0) }
+                        .width(with(density) { (fillEndX - fillStartX).toDp() })
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(1.5.dp))
+                        .background(SolarizeColors.sliderFill)
+                )
+            }
+            // Marca do zero (só bipolar): acende no zero do arraste.
+            if (bipolar) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .offset {
+                            IntOffset(
+                                (zeroCenterX -
+                                    with(density) { 1.dp.toPx() })
+                                    .roundToInt(),
+                                0
+                            )
+                        }
+                        .width(2.dp)
+                        .height(zeroMarkHeight)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(zeroMarkColor)
+                )
+            }
+            // Anel: borda clara e miolo escuro; arrastando, cresce
+            // e a borda fica laranja.
             Box(
                 modifier = Modifier
+                    .align(Alignment.CenterStart)
                     .offset {
-                        IntOffset((widthPx * fraction - thumbPx / 2f).roundToInt(), 0)
+                        IntOffset(
+                            (ringCenterX -
+                                with(density) { ringSize.toPx() } / 2f)
+                                .roundToInt(),
+                            0
+                        )
                     }
-                    .size(thumbSizeDp)
-                    .clip(CircleShape)
-                    .background(
-                        if (isDragging) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        }
-                    )
-                    .border(
-                        1.dp,
-                        Color.Black.copy(alpha = 0.15f),
-                        CircleShape
-                    )
+                    .size(ringSize)
+                    .shadow(4.dp, CircleShape)
+                    .background(SolarizeColors.sliderRingCore, CircleShape)
+                    .border(2.5.dp, ringBorder, CircleShape)
             )
             val ghost = ghostX
             if (ghost != null) {
@@ -347,20 +447,89 @@ internal fun SlimSlider(
                     )
                 }
             }
+            // Valor flutuante: bolha branca centrada no anel, base
+            // 12dp acima do centro da linha, só durante o arraste
+            // (fade + scale + subida de 6dp em 160ms). Nas pontas a
+            // bolha encosta na borda do slider em vez de sair da
+            // tela; a setinha segue centrada nela.
+            if (bubbleT > 0f) {
+                val bubbleText = formatValue?.invoke(value)
+                    ?: value.roundToInt().toString()
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .zIndex(1f)
+                        .onSizeChanged { bubbleSizePx = it }
+                        .offset {
+                            val half = bubbleSizePx.width / 2f
+                            val centerX = ringCenterX.coerceIn(
+                                half,
+                                (widthPx - half).coerceAtLeast(half)
+                            )
+                            val trackCenterY = with(density) { 18.dp.toPx() }
+                            val baseGapPx = with(density) { 12.dp.toPx() }
+                            IntOffset(
+                                (centerX - half).roundToInt(),
+                                (trackCenterY - baseGapPx -
+                                    bubbleSizePx.height +
+                                    with(density) { 3.dp.toPx() })
+                                    .roundToInt()
+                            )
+                        }
+                        .graphicsLayer {
+                            alpha = bubbleT
+                            val scale = 0.85f + 0.15f * bubbleT
+                            scaleX = scale
+                            scaleY = scale
+                            translationY = with(density) {
+                                ((1f - bubbleT) * 6f).dp.toPx()
+                            }
+                            transformOrigin = TransformOrigin(0.5f, 1f)
+                        }
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .shadow(6.dp, RoundedCornerShape(12.dp))
+                            .background(Color.White, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 13.dp, vertical = 7.dp)
+                    ) {
+                        Text(
+                            text = bubbleText,
+                            style = TextStyle(
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = SolarizeColors.sliderBubbleText,
+                            maxLines = 1
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .offset(y = (-5).dp)
+                            .size(10.dp)
+                            .graphicsLayer { rotationZ = 45f }
+                            .background(Color.White)
+                    )
+                }
+            }
         }
     }
 }
 
 /**
- * Linha do slider fino (0.15.9, layout elegante): rótulo à esquerda,
- * valor à direita, trilho fino embaixo — sem bolha de valor acima do
- * polegar e sem botão circular de reset ou de comparar por linha. O
- * reset vive no "Redefinir" do topo do painel (só o grupo atual) e
- * o comparar, no toque longo na foto. [caption] é o nome do controle
- * (ex.: HSL, Intensidade, Endireitar). [onSelect] marca a ferramenta
- * como a ativa do gesto na foto (o Ajustar empilhado não tem mais
- * tira de sub-ferramentas para isso): dispara em qualquer toque ou
- * arrasto no trilho.
+ * Linha do slider de anel (preview aprovado em 11/12): cabeçalho
+ * com o rótulo à esquerda (13sp, peso 600) e o valor mono à
+ * direita — laranja-claro quando o valor difere do
+ * [defaultValue] do ajuste — e a linha do slider embaixo, com a
+ * bolha de valor flutuante durante o arraste (ver [SlimSlider]).
+ * Sem botão circular de reset ou de comparar por linha: o reset
+ * do grupo vive no "Redefinir" do topo do painel, o do ajuste no
+ * duplo toque, e o comparar, no toque longo na foto. [caption]
+ * é o nome do controle (ex.: HSL, Intensidade, Endireitar).
+ * [onSelect] marca a ferramenta como a ativa do gesto na foto (o
+ * Ajustar empilhado não tem mais tira de sub-ferramentas para
+ * isso): dispara em qualquer toque ou arrasto no trilho.
  */
 @Composable
 internal fun SlimSliderRow(
@@ -372,6 +541,8 @@ internal fun SlimSliderRow(
     caption: String? = null,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    defaultValue: Float = 0f,
+    gradient: List<Color>? = null,
     onDoubleTap: (() -> Unit)? = null,
     fillColor: Color = MaterialTheme.colorScheme.primary,
     onSelect: (() -> Unit)? = null
@@ -390,7 +561,10 @@ internal fun SlimSliderRow(
             ) {
                 Text(
                     text = caption,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = TextStyle(
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
                     color = SolarizeColors.adjustLabel,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -398,8 +572,15 @@ internal fun SlimSliderRow(
                 )
                 Text(
                     text = formatValue(value),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = TextStyle(
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.5.sp
+                    ),
+                    color = if (value != defaultValue) {
+                        SolarizeColors.sliderValueChanged
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                     maxLines = 1,
                     textAlign = TextAlign.End
                 )
@@ -415,6 +596,9 @@ internal fun SlimSliderRow(
             onValueChangeFinished = onValueChangeFinished,
             modifier = Modifier.fillMaxWidth(),
             enabled = enabled,
+            defaultValue = defaultValue,
+            gradient = gradient,
+            formatValue = formatValue,
             onDoubleTap = onDoubleTap,
             fillColor = fillColor
         )

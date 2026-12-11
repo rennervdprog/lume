@@ -60,8 +60,42 @@ object SolarizeColors {
     /** Texto terciário/apagado. */
     val textTertiary = Color(0xFF62626B)
 
-    /** Trilho do slider: inteiro, sem preenchimento colorido. */
-    val sliderTrack = Color(0xFF33333A)
+    /** Trilho do slider (anel + valor flutuante, 11/12): fundo
+     * da linha de 3dp, sem preenchimento colorido por cima. */
+    val sliderTrack = Color(0xFF33333B)
+
+    /** Preenchimento do slider: do zero (bipolar) ou da esquerda
+     * (unipolar) até o anel. Nos ajustes com degradê não há
+     * preenchimento — o degradê fica inteiro visível. */
+    val sliderFill = Color(0xFF8B8B95)
+
+    /** Borda do anel do slider em repouso (arrastando, laranja). */
+    val sliderRing = Color(0xFFF2F2F5)
+
+    /** Miolo sólido do anel do slider. */
+    val sliderRingCore = Color(0xFF131316)
+
+    /** Marca do zero do slider bipolar em repouso (no zero
+     * durante o arraste, laranja e mais alta). */
+    val sliderZeroMark = Color(0xFF5A5A64)
+
+    /** Valor do cabeçalho do slider quando difere do default. */
+    val sliderValueChanged = Color(0xFFFF8A4D)
+
+    /** Texto da bolha de valor flutuante (bolha branca). */
+    val sliderBubbleText = Color(0xFF111114)
+
+    // Degradês dos ajustes de cor (dado do ajuste, não marca):
+    // a linha inteira, sempre visível, sem preenchimento.
+    val temperatureGradient = listOf(
+        Color(0xFF3F7DFF), Color(0xFFCFD4DD), Color(0xFFFF7A1A)
+    )
+    val tintGradient = listOf(
+        Color(0xFF2FBF71), Color(0xFFCFD4DD), Color(0xFFE04FD0)
+    )
+    val saturationGradient = listOf(
+        Color(0xFF55555F), Color(0xFFFF6A1A)
+    )
 }
 
 private val LumeColorScheme = darkColorScheme(
