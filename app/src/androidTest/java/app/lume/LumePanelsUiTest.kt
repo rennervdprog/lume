@@ -781,9 +781,13 @@ class LumePanelsUiTest {
         }
         composeRule.onNodeWithText("Fonte").performClick()
         composeRule.waitForIdle()
+        // Pacifico é a 10ª das 11 fontes (4ª fileira da grade):
+        // rola até ela antes de tocar, como o usuário faria.
+        composeRule.onNodeWithTag("text_font_pacifico").performScrollTo()
         composeRule.onNodeWithTag("text_font_pacifico").performClick()
         composeRule.waitForIdle()
         Assert.assertEquals(TextFont.PACIFICO, layers.first().font)
+        composeRule.onNodeWithTag("text_bold").performScrollTo()
         composeRule.onNodeWithTag("text_bold").performClick()
         composeRule.waitForIdle()
         Assert.assertTrue(layers.first().bold)

@@ -1118,7 +1118,8 @@ private fun StyleSectionContent(
                     onOutlineChange(layer.outlineWidthFraction, it)
                 },
                 onColorCommit = onColorCommit,
-                recentHexes = recentColorHexes
+                recentHexes = recentColorHexes,
+                testTagPrefix = "outline_color"
             )
         }
 
@@ -1158,7 +1159,8 @@ private fun StyleSectionContent(
                     onShadowChange(layer.shadowIntensity, it)
                 },
                 onColorCommit = onColorCommit,
-                recentHexes = recentColorHexes
+                recentHexes = recentColorHexes,
+                testTagPrefix = "shadow_color"
             )
         }
 
@@ -1175,7 +1177,8 @@ private fun StyleSectionContent(
                 selectedArgb = layer.backgroundColorArgb,
                 onColorChange = { onBackgroundChange(true, it) },
                 onColorCommit = onColorCommit,
-                recentHexes = recentColorHexes
+                recentHexes = recentColorHexes,
+                testTagPrefix = "bg_color"
             )
         }
 

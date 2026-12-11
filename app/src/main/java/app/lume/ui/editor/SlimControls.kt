@@ -260,14 +260,21 @@ internal fun SlimSlider(
                 }
                 .pointerInput(valueRange, widthPx, enabled, defaultValue) {
                     if (!enabled) return@pointerInput
-                    var lastDownTime = 0L
+                    // Só toque de verdade conta para o duplo toque:
+                    // o primeiro toque nunca é duplo (sem isto, um
+                    // down com uptime < 340ms — relógio do teste de
+                    // UI começa perto de zero — caía no reset e
+                    // comia o arrasto), e arrasto não arma o duplo
+                    // toque do gesto seguinte.
+                    var lastTapDownTime: Long? = null
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val downTime = down.uptimeMillis
-                        val isDoubleTap = downTime - lastDownTime < 340L
-                        lastDownTime = downTime
+                        val isDoubleTap = lastTapDownTime?.let {
+                            downTime - it in 0L until 340L
+                        } == true
                         if (isDoubleTap) {
-                            lastDownTime = 0L
+                            lastTapDownTime = null
                             val custom = latestOnDoubleTap
                             if (custom != null) {
                                 custom()
@@ -296,7 +303,12 @@ internal fun SlimSlider(
                                     change.consume()
                                     effectiveX = change.position.x
                                 }
-                            if (slopChange == null) return@awaitEachGesture
+                            if (slopChange == null) {
+                                // Toque sem arrastar: arma o duplo
+                                // toque (reset) do próximo toque.
+                                lastTapDownTime = downTime
+                                return@awaitEachGesture
+                            }
                             isDragging = true
                             ghostX = null
                             var lastEmitted = latestValue

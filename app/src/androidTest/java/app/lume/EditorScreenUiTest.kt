@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.lume.core.TextStylePreset
@@ -94,10 +95,17 @@ class EditorScreenUiTest {
     fun estiloTocadoContinuaSelecionado() {
         setEditorContent()
         tapRail("Texto")
+        // Os presets de estilo moram na seção Estilo da aba Texto
+        // reorganizada: navegar como o usuário faria.
+        composeRule.onNodeWithTag("text_section_style").performClick()
+        composeRule.waitForIdle()
         // Toques rápidos em sequência, como no vídeo do Renner: o
         // tremor aparecia depois de trocar de estilo sem esperar.
+        composeRule.onNodeWithTag("text_style_contorno").performScrollTo()
         composeRule.onNodeWithTag("text_style_contorno").performClick()
+        composeRule.onNodeWithTag("text_style_sombra").performScrollTo()
         composeRule.onNodeWithTag("text_style_sombra").performClick()
+        composeRule.onNodeWithTag("text_style_contorno").performScrollTo()
         composeRule.onNodeWithTag("text_style_contorno").performClick()
         // Janela do tremor (1–3 s): o estilo tem que continuar lá.
         Thread.sleep(2000)
