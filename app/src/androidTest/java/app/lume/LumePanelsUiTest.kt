@@ -139,8 +139,12 @@ class LumePanelsUiTest {
         composeRule.onNodeWithText("Linear").assertIsDisplayed()
         composeRule.onNodeWithText("Curva de tons").performClick()
         // "Contraste", "Fade" e "Suave" são os chips de preset da
-        // própria curva.
-        composeRule.onNodeWithText("Contraste").assertIsDisplayed()
+        // própria curva. O chip "Contraste" é o nó clicável — o
+        // rótulo do slider Contraste do grupo Luz também está na
+        // tela (redesenho passo 1: o grupo inteiro fica composto).
+        composeRule.onNode(
+            hasClickAction() and hasText("Contraste")
+        ).assertIsDisplayed()
         composeRule.onNodeWithText("Fade").assertIsDisplayed()
         composeRule.onNodeWithText("Suave").assertIsDisplayed()
         uitestShot("11_ajustar_curva")
@@ -187,23 +191,28 @@ class LumePanelsUiTest {
         var paywallRequested = false
         composeRule.setContent {
             LumeTheme {
-                AdjustPanel(
-                    recipe = Recipe(),
-                    isPro = false,
-                    selectedSub = "hsl",
-                    onSubSelect = {},
-                    hslChannel = 0,
-                    onHslChannelSelect = {},
-                    hslAttr = hslAttr,
-                    onHslAttrSelect = { hslAttr = it },
-                    onDraft = {},
-                    onCommit = {},
-                    onRequestPaywall = { paywallRequested = true }
-                )
+                // O HSL vive no grupo Cor (redesenho passo 1), que
+                // é alto: o harness rola como o painel real rola.
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    AdjustPanel(
+                        recipe = Recipe(),
+                        isPro = false,
+                        selectedSub = "hsl",
+                        onSubSelect = {},
+                        hslChannel = 0,
+                        onHslChannelSelect = {},
+                        hslAttr = hslAttr,
+                        onHslAttrSelect = { hslAttr = it },
+                        onDraft = {},
+                        onCommit = {},
+                        onRequestPaywall = { paywallRequested = true }
+                    )
+                }
             }
         }
-        // 0.15.9: o HSL vive dentro do grupo Cor — sem trilho.
-        composeRule.onNodeWithText("Cor").assertIsDisplayed()
+        // Sem cabeçalho de grupo dentro do painel: quem nomeia o
+        // grupo é a sub-aba. A seção HSL fica no fim do grupo Cor.
+        composeRule.onNodeWithText("Vermelho · Matiz").performScrollTo()
         // Legenda do slider = canal + atributo.
         composeRule.onNodeWithText("Vermelho · Matiz").assertIsDisplayed()
         // Grátis libera os 4 primeiros canais; os outros 4 têm cadeado.
