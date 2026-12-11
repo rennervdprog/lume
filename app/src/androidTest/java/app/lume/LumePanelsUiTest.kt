@@ -937,8 +937,9 @@ class LumePanelsUiTest {
     fun editorTrilho_mostraSeisFerramentasComSelecionado() {
         // Redesenho passo 1 (11/12): trilho principal na ordem
         // aprovada — Predefinições, Cortar, Editar, Texto, Mistura,
-        // Histórico. A cor da pílula não é afirmável por semântica —
-        // afirma-se a estrutura, a ordem e o toque.
+        // Histórico. O destaque é a barrinha laranja deslizante
+        // (sem pílula, preview de 11/12): afirma-se a estrutura, a
+        // ordem, a barrinha presente e o toque.
         var selecionada = EditorTool.ADJUST
         composeRule.setContent {
             LumeTheme {
@@ -949,6 +950,7 @@ class LumePanelsUiTest {
             }
         }
         composeRule.onNodeWithTag("editor_tool_rail").assertIsDisplayed()
+        composeRule.onNodeWithTag("editor_rail_indicator").assertExists()
         // "Predefinições" é largo para o emulador de 320px: existe e
         // está na ordem (abaixo), mas pode cortar nas bordas.
         composeRule.onNodeWithText("Predefinições").assertExists()

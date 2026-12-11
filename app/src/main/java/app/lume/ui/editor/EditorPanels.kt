@@ -1,6 +1,8 @@
 package app.lume.ui.editor
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -37,7 +39,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
@@ -57,6 +58,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -72,6 +74,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -80,8 +83,11 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -110,6 +116,7 @@ import app.lume.imaging.GlEngine
 import app.lume.imaging.LutGrids
 import app.lume.ui.components.PresetSwatch
 import app.lume.ui.theme.LumeSpacing
+import app.lume.ui.theme.SolarizeColors
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -177,17 +184,196 @@ enum class EditorTool {
     CROP, FILTER, ADJUST, TEXT, BLEND, HISTORY
 }
 
+/** Um item do trilho/sub-aba do redesenho: ícone desenhado que
+ * recebe a cor animada do item e a cor da superfície atrás dele. */
+private data class RailEntry(
+    val testTag: String,
+    val label: String,
+    val icon: (Color, Color) -> ImageVector,
+    val selected: Boolean,
+    val onClick: () -> Unit
+)
+
+/**
+ * Trilho do redesenho (preview aprovado em 11/12), usado pelo
+ * trilho principal e pela sub-aba do Editar: 64dp, divisor no
+ * topo, SEM pílula atrás do selecionado — o destaque é ícone +
+ * rótulo em laranja com uma barrinha indicadora de 2.5dp no topo
+ * que DESLIZA até o item novo em 480ms. A cor do item transiciona
+ * em 300ms e o ícone selecionado sobe 1.5dp com escala 1.08 em
+ * 380ms, tudo no mesmo easing. Com [cascade], os itens entram
+ * subindo 12dp com fade, 40ms de atraso entre um e outro (a
+ * abertura da sub-aba); na saída não há cascata.
+ */
+@Composable
+private fun SolarizeRail(
+    entries: List<RailEntry>,
+    background: Color,
+    testTag: String,
+    indicatorTestTag: String,
+    modifier: Modifier = Modifier,
+    cascade: Boolean = false,
+    rowModifier: Modifier = Modifier
+) {
+    val density = LocalDensity.current
+    // Posição/tamanho medidos de cada item (px, relativos à
+    // fileira): a barrinha desliza entre eles sem depender de
+    // larguras iguais — "Predefinições" é mais largo que os outros.
+    val itemBounds = remember {
+        mutableStateMapOf<Int, Pair<Float, Float>>()
+    }
+    val selectedIndex = entries.indexOfFirst { it.selected }
+    val indicatorX = remember { Animatable(0f) }
+    val indicatorWidth = remember { Animatable(0f) }
+    val indicatorAlpha = remember { Animatable(0f) }
+    var indicatorPlaced by remember { mutableStateOf(false) }
+    val targetBounds = itemBounds[selectedIndex]
+    LaunchedEffect(selectedIndex, targetBounds) {
+        if (selectedIndex < 0 || targetBounds == null) {
+            indicatorAlpha.animateTo(
+                0f,
+                tween(SOLARIZE_MOTION_MS, easing = SolarizeEasing)
+            )
+        } else if (!indicatorPlaced) {
+            // Primeira medição: a barrinha nasce no item, sem
+            // deslizar desde a esquerda.
+            indicatorX.snapTo(targetBounds.first)
+            indicatorWidth.snapTo(targetBounds.second)
+            indicatorAlpha.snapTo(1f)
+            indicatorPlaced = true
+        } else {
+            launch {
+                indicatorX.animateTo(
+                    targetBounds.first,
+                    tween(SOLARIZE_MOTION_MS, easing = SolarizeEasing)
+                )
+            }
+            launch {
+                indicatorWidth.animateTo(
+                    targetBounds.second,
+                    tween(SOLARIZE_MOTION_MS, easing = SolarizeEasing)
+                )
+            }
+            indicatorAlpha.animateTo(
+                1f,
+                tween(SOLARIZE_MOTION_MS, easing = SolarizeEasing)
+            )
+        }
+    }
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(64.dp)
+            .background(background)
+            .testTag(testTag)
+    ) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Row(
+                modifier = rowModifier
+                    .fillMaxSize()
+                    .padding(horizontal = LumeSpacing.xs),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                entries.forEachIndexed { index, entry ->
+                    val color by animateColorAsState(
+                        targetValue = if (entry.selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            SolarizeColors.railInactive
+                        },
+                        animationSpec = tween(300, easing = SolarizeEasing),
+                        label = "railItemColor"
+                    )
+                    val emphasis by animateFloatAsState(
+                        targetValue = if (entry.selected) 1f else 0f,
+                        animationSpec = tween(380, easing = SolarizeEasing),
+                        label = "railItemEmphasis"
+                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .onGloballyPositioned { coordinates ->
+                                itemBounds[index] =
+                                    coordinates.positionInParent().x to
+                                        coordinates.size.width.toFloat()
+                            }
+                            .then(
+                                if (cascade) {
+                                    Modifier.cascadeIn(
+                                        delayMs = 40 + index * 40
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable { entry.onClick() }
+                            .testTag(entry.testTag)
+                            .padding(
+                                horizontal = LumeSpacing.xs,
+                                vertical = LumeSpacing.xxs
+                            )
+                    ) {
+                        Column(
+                            horizontalAlignment =
+                                Alignment.CenterHorizontally
+                        ) {
+                            Icon(
+                                imageVector = entry.icon(color, background),
+                                contentDescription = entry.label,
+                                tint = Color.Unspecified,
+                                modifier = Modifier.graphicsLayer {
+                                    translationY = with(density) {
+                                        (-1.5f * emphasis).dp.toPx()
+                                    }
+                                    val scale = 1f + 0.08f * emphasis
+                                    scaleX = scale
+                                    scaleY = scale
+                                }
+                            )
+                            Text(
+                                text = entry.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = color,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
+            }
+            // Barrinha indicadora do selecionado, no topo da
+            // fileira (logo abaixo do divisor), deslizando entre
+            // os itens. Sem seleção, ela some com fade.
+            Box(
+                modifier = Modifier
+                    .offset {
+                        IntOffset(
+                            (with(density) { LumeSpacing.xs.toPx() } +
+                                indicatorX.value).roundToInt(),
+                            0
+                        )
+                    }
+                    .width(with(density) { indicatorWidth.value.toDp() })
+                    .height(2.5.dp)
+                    .alpha(indicatorAlpha.value)
+                    .background(MaterialTheme.colorScheme.primary)
+                    .testTag(indicatorTestTag)
+            )
+        }
+    }
+}
+
 /**
  * Trilho principal do editor (redesenho passo 1, 11/12): barra de
- * 64dp com fundo surfaceContainerLow e divisor no topo, na ordem
- * aprovada no preview — Predefinições, Cortar, Editar, Texto,
- * Mistura, Histórico. O selecionado ganha pílula cheia
- * primaryContainer com ícone e rótulo em onPrimaryContainer
- * (padrão M3); [selected] nulo = nenhum destaque (editor recém-
- * aberto, só foto e trilho). Deslizar o dedo sobre o trilho troca
- * de ferramenta sem soltar, com o destaque seguindo o dedo
- * ([onDragSelect]); o toque simples continua selecionando
- * ([onSelect]).
+ * 64dp na ordem aprovada no preview — Predefinições, Cortar,
+ * Editar, Texto, Mistura, Histórico — com os ícones desenhados do
+ * redesenho e o destaque de barrinha laranja (ver [SolarizeRail]).
+ * [selected] nulo = nenhum destaque (editor recém-aberto, só foto
+ * e trilho). Deslizar o dedo sobre o trilho troca de ferramenta
+ * sem soltar, com o destaque seguindo o dedo ([onDragSelect]); o
+ * toque simples continua selecionando ([onSelect]).
  */
 @Composable
 internal fun EditorToolRail(
@@ -197,105 +383,73 @@ internal fun EditorToolRail(
     modifier: Modifier = Modifier
 ) {
     val tools = listOf(
-        Triple(EditorTool.FILTER, stringResource(R.string.editor_tool_filter), SolarizeIcons.Filter),
-        Triple(EditorTool.CROP, stringResource(R.string.editor_tool_crop), SolarizeIcons.Crop),
-        Triple(EditorTool.ADJUST, stringResource(R.string.editor_tool_adjust), SolarizeIcons.Adjust),
-        Triple(EditorTool.TEXT, stringResource(R.string.editor_tool_text), SolarizeIcons.Text),
-        Triple(EditorTool.BLEND, stringResource(R.string.editor_tool_blend), SolarizeIcons.Blend),
-        Triple(EditorTool.HISTORY, stringResource(R.string.editor_tool_history), SolarizeIcons.History)
+        EditorTool.FILTER to stringResource(R.string.editor_tool_filter),
+        EditorTool.CROP to stringResource(R.string.editor_tool_crop),
+        EditorTool.ADJUST to stringResource(R.string.editor_tool_adjust),
+        EditorTool.TEXT to stringResource(R.string.editor_tool_text),
+        EditorTool.BLEND to stringResource(R.string.editor_tool_blend),
+        EditorTool.HISTORY to stringResource(R.string.editor_tool_history)
+    )
+    val icons: List<(Color, Color) -> ImageVector> = listOf(
+        SolarizeIcons::presets,
+        SolarizeIcons::crop,
+        SolarizeIcons::edit,
+        SolarizeIcons::text,
+        SolarizeIcons::blend,
+        SolarizeIcons::history
     )
     val latestOnDragSelect by rememberUpdatedState(onDragSelect)
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(64.dp)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .testTag("editor_tool_rail")
-    ) {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(horizontal = LumeSpacing.xs)
-                .pointerInput(Unit) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        val slopChange = awaitTouchSlopOrCancellation(down.id) { _, _ -> }
-                        if (slopChange == null) return@awaitEachGesture
-                        val dx = slopChange.position.x - down.position.x
-                        val dy = slopChange.position.y - down.position.y
-                        if (abs(dx) <= abs(dy)) return@awaitEachGesture
-                        var lastIndex = ((down.position.x / size.width) * tools.size)
-                            .toInt().coerceIn(0, tools.size - 1)
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull() ?: break
-                            if (!change.pressed) break
-                            val index = ((change.position.x / size.width) * tools.size)
-                                .toInt().coerceIn(0, tools.size - 1)
-                            if (index != lastIndex) {
-                                lastIndex = index
-                                latestOnDragSelect?.invoke(tools[index].first)
-                            }
-                            change.consume()
-                        }
+    SolarizeRail(
+        entries = tools.mapIndexed { index, (tool, label) ->
+            RailEntry(
+                testTag = "editor_tool_${tool.name}",
+                label = label,
+                icon = icons[index],
+                selected = tool == selected,
+                onClick = { onSelect(tool) }
+            )
+        },
+        background = MaterialTheme.colorScheme.surfaceContainerLow,
+        testTag = "editor_tool_rail",
+        indicatorTestTag = "editor_rail_indicator",
+        modifier = modifier,
+        rowModifier = Modifier.pointerInput(Unit) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                val slopChange = awaitTouchSlopOrCancellation(down.id) { _, _ -> }
+                if (slopChange == null) return@awaitEachGesture
+                val dx = slopChange.position.x - down.position.x
+                val dy = slopChange.position.y - down.position.y
+                if (abs(dx) <= abs(dy)) return@awaitEachGesture
+                var lastIndex = ((down.position.x / size.width) * tools.size)
+                    .toInt().coerceIn(0, tools.size - 1)
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull() ?: break
+                    if (!change.pressed) break
+                    val index = ((change.position.x / size.width) * tools.size)
+                        .toInt().coerceIn(0, tools.size - 1)
+                    if (index != lastIndex) {
+                        lastIndex = index
+                        latestOnDragSelect?.invoke(tools[index].first)
                     }
-                },
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            tools.forEach { (tool, label, icon) ->
-                val isSelected = tool == selected
-                val tint = if (isSelected) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(
-                            if (isSelected) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                Color.Transparent
-                            }
-                        )
-                        .clickable { onSelect(tool) }
-                        .testTag("editor_tool_${tool.name}")
-                        .padding(horizontal = LumeSpacing.xs, vertical = LumeSpacing.xxs)
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = label,
-                            tint = tint
-                        )
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = tint,
-                            textAlign = TextAlign.Center
-                        )
-                    }
+                    change.consume()
                 }
             }
         }
-    }
+    )
 }
 
 /**
  * Sub-aba do Editar (redesenho passo 1, 11/12): fileira colada
- * acima do trilho principal, na ordem do vídeo — Automático, Luz,
- * Cor, Efeitos, Detalhe. Tocar num grupo abre as configurações
- * dele num painel acima da sub-aba (um grupo por vez); tocar de
- * novo no grupo aberto fecha. Sem texto explicativo: só ícone e
- * rótulo, no mesmo desenho do trilho (pílula primaryContainer no
- * selecionado). O Automático ainda NÃO tem ação real no motor
- * (lacuna sinalizada ao dono em 11/12): o toque não finge efeito
- * nenhum até ele decidir.
+ * acima do trilho principal, um degrau mais clara que ele, na
+ * ordem do vídeo — Automático, Luz, Cor, Efeitos, Detalhe — com
+ * os ícones desenhados do redesenho e a entrada em cascata. Tocar
+ * num grupo abre as configurações dele num painel acima da
+ * sub-aba (um grupo por vez); tocar de novo no grupo aberto
+ * fecha. Sem texto explicativo: só ícone e rótulo. O Automático
+ * ainda NÃO tem ação real no motor (lacuna sinalizada ao dono em
+ * 11/12): o toque não finge efeito nenhum até ele decidir.
  */
 @Composable
 internal fun EditSubTab(
@@ -303,92 +457,43 @@ internal fun EditSubTab(
     onGroupSelect: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val groupIcons = mapOf(
-        "Luz" to SolarizeIcons.Exposure,
-        "Cor" to SolarizeIcons.Saturation,
-        "Efeitos" to SolarizeIcons.Vignette,
-        "Detalhe" to SolarizeIcons.Clarity
+    val groupIcons: Map<String, (Color, Color) -> ImageVector> = mapOf(
+        "Luz" to SolarizeIcons::light,
+        "Cor" to SolarizeIcons::colorWheel,
+        "Efeitos" to SolarizeIcons::effects,
+        "Detalhe" to SolarizeIcons::detail
     )
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(64.dp)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .testTag("editor_edit_subtab")
-    ) {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(horizontal = LumeSpacing.xs),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Automático: sem ação real por enquanto (ver doc acima).
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(20.dp))
-                    .clickable { }
-                    .testTag("editor_subtab_auto")
-                    .padding(horizontal = LumeSpacing.xs, vertical = LumeSpacing.xxs)
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        imageVector = Icons.Filled.AutoAwesome,
-                        contentDescription = stringResource(R.string.editor_group_auto),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = stringResource(R.string.editor_group_auto),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-            ADJUST_GROUP_ORDER.forEach { group ->
-                val label = adjustGroupLabel(group)
-                val icon = groupIcons.getValue(group)
-                val isSelected = group == selectedGroup
-                val tint = if (isSelected) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(
-                            if (isSelected) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                Color.Transparent
-                            }
-                        )
-                        .clickable { onGroupSelect(group) }
-                        .testTag("editor_subtab_$group")
-                        .padding(horizontal = LumeSpacing.xs, vertical = LumeSpacing.xxs)
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = label,
-                            tint = tint
-                        )
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = tint,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
-            }
+    val entries = buildList {
+        // Automático: sem ação real por enquanto (ver doc acima).
+        add(
+            RailEntry(
+                testTag = "editor_subtab_auto",
+                label = stringResource(R.string.editor_group_auto),
+                icon = SolarizeIcons::auto,
+                selected = false,
+                onClick = {}
+            )
+        )
+        ADJUST_GROUP_ORDER.forEach { group ->
+            add(
+                RailEntry(
+                    testTag = "editor_subtab_$group",
+                    label = adjustGroupLabel(group),
+                    icon = groupIcons.getValue(group),
+                    selected = group == selectedGroup,
+                    onClick = { onGroupSelect(group) }
+                )
+            )
         }
     }
+    SolarizeRail(
+        entries = entries,
+        background = MaterialTheme.colorScheme.surfaceContainer,
+        testTag = "editor_edit_subtab",
+        indicatorTestTag = "editor_subtab_indicator",
+        modifier = modifier,
+        cascade = true
+    )
 }
 
 /**
@@ -711,7 +816,10 @@ internal fun AdjustPanel(
     }
 }
 
-/** Um slider do Ajustar empilhado: rótulo + valor + trilho. */
+/** Um slider do Ajustar empilhado: rótulo + valor + trilho.
+ * Entra em cascata (redesenho 11/12): sobe 10dp com fade, atraso
+ * pela posição no grupo — 50/90/130/170/210ms nas cinco primeiras
+ * linhas. */
 @Composable
 private fun AdjustSliderRow(
     id: String,
@@ -727,6 +835,11 @@ private fun AdjustSliderRow(
     modifier: Modifier = Modifier,
     fillColor: Color = MaterialTheme.colorScheme.primary
 ) {
+    val group = adjustGroupOf(id)
+    val indexInGroup = ADJUST_TOOL_ORDER
+        .filter { adjustGroupOf(it) == group }
+        .indexOf(id)
+        .coerceIn(0, 4)
     SlimSliderRow(
         caption = label,
         value = value,
@@ -736,7 +849,13 @@ private fun AdjustSliderRow(
         formatValue = formatValue,
         onSelect = { onSubSelect(id) },
         fillColor = fillColor,
-        modifier = modifier
+        modifier = modifier.cascadeIn(
+            delayMs = 50 + indexInGroup * 40,
+            riseDp = 10f,
+            fadeMs = 320,
+            moveMs = 380,
+            key = group
+        )
     )
 }
 
@@ -2907,8 +3026,10 @@ private fun LutThumbSquare(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
+            // Nome do selecionado no laranja claro (texto pequeno
+            // sobre escuro); a borda fica no laranja vivo.
             color = if (selected) {
-                MaterialTheme.colorScheme.primary
+                SolarizeColors.accentInk
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
@@ -2990,8 +3111,10 @@ private fun PresetThumbSquare(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
+            // Nome do selecionado no laranja claro (texto pequeno
+            // sobre escuro); a borda fica no laranja vivo.
             color = if (selected) {
-                MaterialTheme.colorScheme.primary
+                SolarizeColors.accentInk
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             },

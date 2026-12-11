@@ -7,13 +7,15 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -835,7 +837,10 @@ fun EditorScreen(
 
     Scaffold(
         modifier = modifier,
-        snackbarHost = { SnackbarHost(snackbarHostState) }
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        // Fundo do editor #101013 (preview 11/12): o painel de
+        // ajustes é transparente sobre ele, igual ao preview.
+        containerColor = MaterialTheme.colorScheme.surface
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -2046,15 +2051,44 @@ fun EditorScreen(
                 }
             }
 
+            // Movimento do redesenho (11/12): a ALTURA do painel
+            // anima em 480ms no easing único e a foto, que ocupa o
+            // resto do espaço, encolhe/cresce junto quadro a quadro
+            // — nunca o pulo seco de trocar o tamanho de uma vez.
+            // O conteúdo sobe 14dp com fade (cascadeIn) e a troca
+            // de grupo/ferramenta anima a altura sem fechar o
+            // painel (animateContentSize).
             AnimatedVisibility(
                 visible = chromeVisible,
-                enter = slideInVertically { it },
-                exit = slideOutVertically { it }
+                enter = expandVertically(
+                    animationSpec = tween(
+                        SOLARIZE_MOTION_MS,
+                        easing = SolarizeEasing
+                    ),
+                    expandFrom = Alignment.Top
+                ) + fadeIn(tween(340, easing = SolarizeEasing)),
+                exit = shrinkVertically(
+                    animationSpec = tween(
+                        SOLARIZE_MOTION_MS,
+                        easing = SolarizeEasing
+                    ),
+                    shrinkTowards = Alignment.Top
+                ) + fadeOut(tween(340, easing = SolarizeEasing))
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 320.dp)
+                        .animateContentSize(
+                            tween(SOLARIZE_MOTION_MS, easing = SolarizeEasing)
+                        )
+                        .cascadeIn(
+                            delayMs = 0,
+                            riseDp = 14f,
+                            fadeMs = 340,
+                            moveMs = 420,
+                            key = selectedTool to editGroup
+                        )
                         .verticalScroll(rememberScrollState())
                         .padding(vertical = LumeSpacing.sm)
                 ) {
@@ -2317,8 +2351,20 @@ fun EditorScreen(
             // editGroup != null.
             AnimatedVisibility(
                 visible = editSubTabVisible && !fullscreen,
-                enter = slideInVertically { it } + fadeIn(),
-                exit = slideOutVertically { it } + fadeOut()
+                enter = expandVertically(
+                    animationSpec = tween(
+                        SOLARIZE_MOTION_MS,
+                        easing = SolarizeEasing
+                    ),
+                    expandFrom = Alignment.Top
+                ) + fadeIn(tween(340, easing = SolarizeEasing)),
+                exit = shrinkVertically(
+                    animationSpec = tween(
+                        SOLARIZE_MOTION_MS,
+                        easing = SolarizeEasing
+                    ),
+                    shrinkTowards = Alignment.Top
+                ) + fadeOut(tween(340, easing = SolarizeEasing))
             ) {
                 EditSubTab(
                     selectedGroup = editGroup,

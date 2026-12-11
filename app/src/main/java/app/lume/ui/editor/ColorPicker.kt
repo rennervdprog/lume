@@ -212,7 +212,7 @@ fun ColorPickerSection(
                 },
                 singleLine = true,
                 label = { Text("Hex") },
-                placeholder = { Text("#FF9A3D") },
+                placeholder = { Text("#FF6A1A") },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { applyHex() }),
                 modifier = Modifier

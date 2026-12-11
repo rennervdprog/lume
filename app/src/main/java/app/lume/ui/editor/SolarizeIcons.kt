@@ -14,9 +14,10 @@ import androidx.compose.ui.unit.dp
  * dock — linha 2, cantos redondos, uma cor só.
  *
  * A cor embutida é preta de propósito: o [androidx.compose.material3.Icon]
- * aplica o tint por cima (azul selecionado / cinza fora), igual ao
+ * aplica o tint por cima (laranja selecionado / cinza fora), igual ao
  * mecanismo que já existia no trilho. O sol dividido em cores fica
- * só nos 3 ícones do dock (vetores XML com cores fixas).
+ * só nos 3 ícones do dock (vetores XML com cores fixas). Os ícones
+ * do redesenho (fim do arquivo) recebem a cor pronta, sem tint.
  *
  * Gerado por ~/workspace/solarize-icon/gerar_solarize_icons.py a
  * partir dos SVGs do preview — não editar à mão, regerar.
@@ -639,4 +640,178 @@ object SolarizeIcons {
             )
             .build()
     }
+
+    // ---------------------------------------------------------------
+    // Ícones do redesenho (preview aprovado em 11/12): trilho
+    // principal (6) + sub-aba do Editar (5), desenhados no mesmo
+    // invólucro — viewBox 24, traço 1.7, pontas e junções
+    // redondas, detalhe cheio na mesma cor.
+    //
+    // Diferente dos vetores acima (preto + tint do Icon), estes
+    // recebem a cor pronta: o tint do Material achataria o
+    // recorte dos botões do Editar (fill da cor do fundo do
+    // trilho) e a opacidade da Mistura/Cor. Quem usa passa a cor
+    // animada do item e a cor real da superfície em [background]
+    // — nenhum hex mora aqui, as cores vêm do tema.
+    // ---------------------------------------------------------------
+
+    private fun redesenhoIcon(
+        name: String,
+        block: ImageVector.Builder.() -> Unit
+    ): ImageVector =
+        ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
+            .apply(block)
+            .build()
+
+    private fun ImageVector.Builder.traco(d: String, color: Color) {
+        addPath(
+            pathData = PathParser().parsePathString(d).toNodes(),
+            stroke = SolidColor(color),
+            strokeLineWidth = 1.7f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        )
+    }
+
+    private fun ImageVector.Builder.cheio(
+        d: String,
+        color: Color,
+        alpha: Float = 1f
+    ) {
+        addPath(
+            pathData = PathParser().parsePathString(d).toNodes(),
+            fill = SolidColor(color),
+            fillAlpha = alpha
+        )
+    }
+
+    /** Botão do Editar: círculo com fill do fundo e traço na cor. */
+    private fun ImageVector.Builder.botao(
+        d: String,
+        color: Color,
+        background: Color
+    ) {
+        addPath(
+            pathData = PathParser().parsePathString(d).toNodes(),
+            fill = SolidColor(background),
+            stroke = SolidColor(color),
+            strokeLineWidth = 1.7f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        )
+    }
+
+    /** Predefinições: duas fotos empilhadas com montanha e sol. */
+    fun presets(color: Color, background: Color): ImageVector =
+        redesenhoIcon("Presets") {
+            traco("M8.5 4.5h9A2.5 2.5 0 0 1 20 7v9.5", color)
+            traco(
+                "M6.5 8H14A2.5 2.5 0 0 1 16.5 10.5V18" +
+                    "A2.5 2.5 0 0 1 14 20.5H6.5A2.5 2.5 0 0 1 4 18" +
+                    "V10.5A2.5 2.5 0 0 1 6.5 8Z",
+                color
+            )
+            cheio("M7.05,12 a1.15,1.15 0 1,0 2.3,0 a1.15,1.15 0 1,0 -2.3,0 Z", color)
+            traco("M5.5 18.2l3.4-3.2 2.6 2.3 2.2-1.9 1.8 1.6", color)
+        }
+
+    /** Cortar: os dois esquadros do corte com o ponto de origem. */
+    fun crop(color: Color, background: Color): ImageVector =
+        redesenhoIcon("CropTool") {
+            traco("M6.5 3v13.5A2.5 2.5 0 0 0 9 19h12", color)
+            traco("M17.5 21V7.5A2.5 2.5 0 0 0 15 5H3", color)
+            cheio("M5.35,5 a1.15,1.15 0 1,0 2.3,0 a1.15,1.15 0 1,0 -2.3,0 Z", color)
+        }
+
+    /** Editar: três sliders verticais com botões vazados. */
+    fun edit(color: Color, background: Color): ImageVector =
+        redesenhoIcon("Edit") {
+            traco("M7 4v16M12 4v16M17 4v16", color)
+            botao("M4.7,14.5 a2.3,2.3 0 1,0 4.6,0 a2.3,2.3 0 1,0 -4.6,0 Z", color, background)
+            botao("M9.7,8.5 a2.3,2.3 0 1,0 4.6,0 a2.3,2.3 0 1,0 -4.6,0 Z", color, background)
+            botao("M14.7,16.5 a2.3,2.3 0 1,0 4.6,0 a2.3,2.3 0 1,0 -4.6,0 Z", color, background)
+            cheio("M11.05,8.5 a0.95,0.95 0 1,0 1.9,0 a0.95,0.95 0 1,0 -1.9,0 Z", color)
+        }
+
+    /** Texto: o T com linha de base e ponto final. */
+    fun text(color: Color, background: Color): ImageVector =
+        redesenhoIcon("TextTool") {
+            traco("M5 5.5h14", color)
+            traco("M12 5.5v12", color)
+            traco("M9 17.5h6", color)
+            traco("M8.5 21h6.2", color)
+            cheio("M16.7,21 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0 Z", color)
+        }
+
+    /** Mistura: dois círculos com a lente cheia no meio. */
+    fun blend(color: Color, background: Color): ImageVector =
+        redesenhoIcon("BlendTool") {
+            traco("M3.1,12 a6.2,6.2 0 1,0 12.4,0 a6.2,6.2 0 1,0 -12.4,0 Z", color)
+            traco("M8.5,12 a6.2,6.2 0 1,0 12.4,0 a6.2,6.2 0 1,0 -12.4,0 Z", color)
+            cheio(
+                "M12 6.6a6.2 6.2 0 0 1 0 10.8 6.2 6.2 0 0 1 0-10.8z",
+                color,
+                alpha = 0.85f
+            )
+        }
+
+    /** Histórico: seta circular com relógio. */
+    fun history(color: Color, background: Color): ImageVector =
+        redesenhoIcon("HistoryTool") {
+            traco("M4.8 8.6A8 8 0 1 1 4 13.5", color)
+            traco("M4.2 4.2v4.6h4.6", color)
+            traco("M12 8v4.4l3 1.9", color)
+            cheio("M11,12 a1,1 0 1,0 2,0 a1,1 0 1,0 -2,0 Z", color)
+        }
+
+    /** Automático: varinha com estrela e faíscas. */
+    fun auto(color: Color, background: Color): ImageVector =
+        redesenhoIcon("Auto") {
+            traco("M4.5 19.5L13 11", color)
+            traco("M15.5 3.2l1.1 3 3 1.1-3 1.1-1.1 3-1.1-3-3-1.1 3-1.1z", color)
+            cheio("M18.55,14.6 a1.05,1.05 0 1,0 2.1,0 a1.05,1.05 0 1,0 -2.1,0 Z", color)
+            cheio("M8.75,5.2 a1.05,1.05 0 1,0 2.1,0 a1.05,1.05 0 1,0 -2.1,0 Z", color)
+        }
+
+    /** Luz: sol nascendo no horizonte. */
+    fun light(color: Color, background: Color): ImageVector =
+        redesenhoIcon("Light") {
+            traco("M6.2 16.5a5.8 5.8 0 0 1 11.6 0", color)
+            traco("M3 16.5h18", color)
+            traco("M12 4.2v2.3M5.4 6.9l1.6 1.6M18.6 6.9L17 8.5", color)
+            traco("M7.5 20.3h9", color)
+            cheio("M10.95,13.6 a1.05,1.05 0 1,0 2.1,0 a1.05,1.05 0 1,0 -2.1,0 Z", color)
+        }
+
+    /** Cor: roda de cores com um setor cheio. */
+    fun colorWheel(color: Color, background: Color): ImageVector =
+        redesenhoIcon("ColorWheel") {
+            traco("M3.6,12 a8.4,8.4 0 1,0 16.8,0 a8.4,8.4 0 1,0 -16.8,0 Z", color)
+            traco("M9.1,12 a2.9,2.9 0 1,0 5.8,0 a2.9,2.9 0 1,0 -5.8,0 Z", color)
+            traco("M12 3.6v5.5M19.3 16.2l-4.8-2.7M4.7 16.2l4.8-2.7", color)
+            cheio(
+                "M12 3.6A8.4 8.4 0 0 1 19.3 16.2L14.5 13.5" +
+                    "A2.9 2.9 0 0 0 12 9.1z",
+                color,
+                alpha = 0.8f
+            )
+        }
+
+    /** Efeitos: prisma dispersando a luz. */
+    fun effects(color: Color, background: Color): ImageVector =
+        redesenhoIcon("Effects") {
+            traco("M11 4.2L18.5 19h-15z", color)
+            traco("M2.5 10.5h5.2", color)
+            traco("M15.8 11.5l5-1.6M16.6 14.8l4.6.4", color)
+            cheio("M9.95,14.6 a1.05,1.05 0 1,0 2.1,0 a1.05,1.05 0 1,0 -2.1,0 Z", color)
+        }
+
+    /** Detalhe: lupa com aresta viva dentro. */
+    fun detail(color: Color, background: Color): ImageVector =
+        redesenhoIcon("Detail") {
+            traco("M4,10.4 a6.4,6.4 0 1,0 12.8,0 a6.4,6.4 0 1,0 -12.8,0 Z", color)
+            traco("M15.2 15.2L20.6 20.6", color)
+            traco("M6.2 13.2l2.9-4.4 1.9 2.7 2.4-3.3", color)
+            cheio("M12.35,6.4 a1.05,1.05 0 1,0 2.1,0 a1.05,1.05 0 1,0 -2.1,0 Z", color)
+        }
 }

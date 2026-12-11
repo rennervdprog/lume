@@ -10,55 +10,99 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 /**
- * Tema escuro profissional. Uma cor de destaque (azul #31A8FF, como o
- * protótipo v2) + neutros. Nunca âmbar/amarelo em layout. Sem preto
- * puro: o fundo mais escuro é #121417.
+ * Tema escuro do redesenho (preview aprovado em 11/12): um único
+ * destaque laranja vivo (#FF6A1A) sobre fundos neutros quase
+ * pretos em escada — sem azul de interface, sem âmbar/amarelo.
+ * O item selecionado do trilho é ícone + rótulo + barrinha
+ * laranja, sem pílula atrás.
  *
  * A UI usa SEMPRE os papéis do [MaterialTheme.colorScheme] e da
- * [MaterialTheme.typography] — nunca hex solto em tela.
+ * [MaterialTheme.typography] — nunca hex solto em tela. Os poucos
+ * tons do preview sem papel M3 equivalente vivem em
+ * [SolarizeColors], aqui no tema.
  */
 
-// Cor de destaque única. Vive só aqui; telas usam colorScheme.primary.
-private val AccentBlue = Color(0xFF31A8FF)
-private val AccentBlueContainer = Color(0xFF0B2A45)
-private val AccentBlueOnContainer = Color(0xFFBFE3FF)
+// Destaque único. Vive só aqui; telas usam colorScheme.primary
+// (tertiary acompanha o mesmo laranja: FAB, selo Pro e chips
+// selecionados já liam o papel tertiary como "laranja da marca").
+private val AccentOrange = Color(0xFFFF6A1A)
+private val OnAccentOrange = Color(0xFF1A0D04)
 
-// Laranja da marca (papel tertiary): FAB estendido e pílula Pro.
-// Vive só aqui; telas usam colorScheme.tertiary/onTertiary.
-private val BrandOrange = Color(0xFFFF9A3D)
-private val OnBrandOrange = Color(0xFF1A0D00)
+// Escada de fundos do preview: geral < editor/trilho < sub-aba <
+// cartão < superfície elevada. A área da foto é preto puro.
+private val BackgroundDark = Color(0xFF0B0B0D)
+private val SurfaceDark = Color(0xFF101013)
+private val SubTabDark = Color(0xFF131316)
+private val CardDark = Color(0xFF141417)
+private val ElevatedDark = Color(0xFF1B1B1F)
+private val PhotoDark = Color(0xFF000000)
 
-private val SurfaceDark = Color(0xFF121417)
-private val SurfaceContainerLowest = Color(0xFF0E1013)
-private val SurfaceContainerLow = Color(0xFF1A1D21)
-private val SurfaceContainer = Color(0xFF20242A)
-private val SurfaceContainerHigh = Color(0xFF2A2F36)
-private val SurfaceContainerHighest = Color(0xFF353B44)
-private val OnSurface = Color(0xFFE8EAED)
-private val OnSurfaceVariant = Color(0xFFA8B0B8)
-private val Outline = Color(0xFF3A4149)
-private val OutlineVariant = Color(0xFF2A2F36)
+private val OnSurface = Color(0xFFF4F4F6)
+private val OnSurfaceVariant = Color(0xFF9A9AA3)
+private val Outline = Color(0xFF26262C)
+
+/**
+ * Tons do preview sem papel M3 direto. Só o tema define hex; as
+ * telas leem daqui (nunca hex solto).
+ */
+object SolarizeColors {
+    /** Laranja claro: texto pequeno sobre escuro (nome do preset
+     * selecionado, selos) — o #FF6A1A puro fica para ícone,
+     * barrinha, borda e títulos curtos. */
+    val accentInk = Color(0xFFFFB287)
+
+    /** Ícone/rótulo inativo do trilho e da sub-aba. */
+    val railInactive = Color(0xFF8B8B94)
+
+    /** Rótulo de ajuste/histórico no painel. */
+    val adjustLabel = Color(0xFFD8D8DE)
+
+    /** Texto terciário/apagado. */
+    val textTertiary = Color(0xFF62626B)
+
+    /** Trilho do slider: inteiro, sem preenchimento colorido. */
+    val sliderTrack = Color(0xFF33333A)
+}
 
 private val LumeColorScheme = darkColorScheme(
-    primary = AccentBlue,
-    onPrimary = Color(0xFF00101D),
-    primaryContainer = AccentBlueContainer,
-    onPrimaryContainer = AccentBlueOnContainer,
-    secondary = Color(0xFF8FB8D8),
-    onSecondary = Color(0xFF0B1A26),
-    tertiary = BrandOrange,
-    onTertiary = OnBrandOrange,
+    primary = AccentOrange,
+    onPrimary = OnAccentOrange,
+    // Cartão de destaque (plano selecionado, aviso): superfície
+    // elevada com texto no laranja claro, sem fundo laranja.
+    primaryContainer = ElevatedDark,
+    onPrimaryContainer = SolarizeColors.accentInk,
+    secondary = OnSurfaceVariant,
+    onSecondary = SurfaceDark,
+    // Chip selecionado (padrão M3 lê secondaryContainer): fundo e
+    // borda no laranja, texto escuro sobre ele — nunca branco.
+    secondaryContainer = AccentOrange,
+    onSecondaryContainer = OnAccentOrange,
+    tertiary = AccentOrange,
+    onTertiary = OnAccentOrange,
+    tertiaryContainer = ElevatedDark,
+    onTertiaryContainer = SolarizeColors.accentInk,
+    background = BackgroundDark,
+    onBackground = OnSurface,
     surface = SurfaceDark,
     onSurface = OnSurface,
-    surfaceVariant = SurfaceContainer,
+    surfaceVariant = ElevatedDark,
     onSurfaceVariant = OnSurfaceVariant,
-    surfaceContainerLowest = SurfaceContainerLowest,
-    surfaceContainerLow = SurfaceContainerLow,
-    surfaceContainer = SurfaceContainer,
-    surfaceContainerHigh = SurfaceContainerHigh,
-    surfaceContainerHighest = SurfaceContainerHighest,
+    surfaceDim = BackgroundDark,
+    surfaceBright = ElevatedDark,
+    // Sem véu de elevação colorido: a escada de fundos já separa
+    // as superfícies (o tint padrão tingiria de laranja).
+    surfaceTint = Color.Transparent,
+    surfaceContainerLowest = PhotoDark,
+    surfaceContainerLow = SurfaceDark,
+    surfaceContainer = SubTabDark,
+    surfaceContainerHigh = CardDark,
+    surfaceContainerHighest = ElevatedDark,
     outline = Outline,
-    outlineVariant = OutlineVariant,
+    outlineVariant = Outline,
+    inverseSurface = OnSurface,
+    inverseOnSurface = SurfaceDark,
+    inversePrimary = AccentOrange,
+    scrim = PhotoDark,
     error = Color(0xFFFFB4AB),
     onError = Color(0xFF690005),
     errorContainer = Color(0xFF93000A),

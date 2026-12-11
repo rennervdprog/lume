@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import app.lume.ui.theme.SolarizeColors
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.withTimeoutOrNull
@@ -117,8 +118,10 @@ internal fun Modifier.holdToConfirm(
 }
 
 /**
- * Slider fino desenhado à mão: trilho de 4.dp, polegar branco de
- * 22.dp (28.dp enquanto arrasta), sem caixa de valor. Um gesto só
+ * Slider fino desenhado à mão: trilho de 4.dp inteiro em
+ * #33333A (sem preenchimento colorido do trecho percorrido,
+ * redesenho 11/12), polegar #F4F4F6 de 22.dp (28.dp e laranja
+ * enquanto arrasta), sem caixa de valor. Um gesto só
  * cobre toque e arrasto: o dedo desce e o valor segue o dedo até
  * soltar, quando [onValueChangeFinished] confirma (entra no
  * desfazer).
@@ -301,17 +304,8 @@ internal fun SlimSlider(
                     .fillMaxWidth()
                     .height(4.dp)
                     .clip(RoundedCornerShape(2.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .background(SolarizeColors.sliderTrack)
             )
-            if (fraction > 0f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(fraction)
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(fillColor)
-                )
-            }
             Box(
                 modifier = Modifier
                     .offset {
@@ -319,7 +313,13 @@ internal fun SlimSlider(
                     }
                     .size(thumbSizeDp)
                     .clip(CircleShape)
-                    .background(Color.White)
+                    .background(
+                        if (isDragging) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        }
+                    )
                     .border(
                         1.dp,
                         Color.Black.copy(alpha = 0.15f),
@@ -391,7 +391,7 @@ internal fun SlimSliderRow(
                 Text(
                     text = caption,
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = SolarizeColors.adjustLabel,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
@@ -422,8 +422,9 @@ internal fun SlimSliderRow(
 }
 
 /**
- * Selo Pro (preview do selo, 19/11): círculo azul de 18dp com uma
- * estrela branca, anel branco de 2dp para ler sobre qualquer cor.
+ * Selo Pro (preview do selo, 19/11): círculo laranja de 18dp com
+ * o brilho escuro (sobre laranja nunca branco), anel branco de
+ * 2dp para ler sobre qualquer cor.
  * Vai no canto superior direito do item trancado. No trilho de
  * ícones o selo usa 14dp: com 18dp ele cobria o quadrante superior
  * direito do ícone de 24dp e o HSL lia como cortado (o ponto de
@@ -447,7 +448,7 @@ internal fun ProSealBadge(
         Icon(
             imageVector = SolarizeIcons.ProSparkle,
             contentDescription = contentDescription,
-            tint = Color.White,
+            tint = MaterialTheme.colorScheme.onPrimary,
             modifier = Modifier.size(size * 0.61f)
         )
     }
@@ -455,7 +456,7 @@ internal fun ProSealBadge(
 
 /**
  * Uma aba de texto: texto puro, sem pílula. A selecionada leva o
- * traço azul de 2dp; a não selecionada reserva o mesmo espaço com
+ * traço laranja de 2dp; a não selecionada reserva o mesmo espaço com
  * o traço ausente, para a fileira nunca pular. Usada nas
  * categorias de filtros e nas abas do Cortar.
  *

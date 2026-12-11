@@ -64,6 +64,7 @@ import app.lume.data.photos.SamplePhotos
 import app.lume.ui.editor.SolarizeIcons
 import app.lume.ui.components.ShowMessageAsSnackbar
 import app.lume.ui.theme.LumeSpacing
+import app.lume.ui.theme.SolarizeColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -219,7 +220,8 @@ fun PaywallScreen(
                     Text(
                         text = stringResource(R.string.paywall_prices_pending),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.tertiary,
+                        // Texto pequeno sobre escuro: laranja claro.
+                        color = SolarizeColors.accentInk,
                         textAlign = TextAlign.Center,
                         modifier = Modifier
                             .fillMaxWidth()
