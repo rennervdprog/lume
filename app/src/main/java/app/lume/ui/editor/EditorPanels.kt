@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
@@ -132,59 +133,72 @@ internal fun formatExposure(value: Float): String {
     return if (value > 0f) "+$text" else text
 }
 
-/** Ordem canônica dos grupos do Ajustar (parte 1, item 4). */
-internal val ADJUST_GROUP_ORDER: List<String> = listOf("Luz", "Cor", "Tom", "Efeito")
+/** Ordem canônica dos grupos do Editar (redesenho passo 1, 11/12):
+ * os mesmos da sub-aba acima do trilho, na ordem do vídeo. */
+internal val ADJUST_GROUP_ORDER: List<String> = listOf("Luz", "Cor", "Efeitos", "Detalhe")
 
 /**
- * Ordem canônica das 23 sub-ferramentas do Ajustar, grupo a grupo
- * (Luz → Cor → Tom → Efeito): é ela que o gesto vertical na foto
+ * Ordem canônica das 23 sub-ferramentas do Editar, grupo a grupo
+ * (Luz → Cor → Efeitos → Detalhe): é ela que o gesto vertical na foto
  * percorre (dentro do grupo, passando ao próximo no fim).
+ * Reagrupado no redesenho: Curva e Níveis moram na Luz (como no
+ * vídeo), Desvio de matiz na Cor, Névoa/Gama/Vinheta/Fade nos
+ * Efeitos e Claridade/Desfoque/Pele no Detalhe.
  */
 internal val ADJUST_TOOL_ORDER: List<String> = listOf(
     "exposure", "contrast", "highlights", "shadows", "whites", "blacks",
+    "curve", "levels",
     "temperature", "tint", "vibrance", "saturation", "hsl", "rgb", "balance",
-    "curve", "levels", "haze", "gamma", "hueShift",
-    "clarity", "vignette", "fade", "blur", "smooth"
+    "hueShift",
+    "haze", "gamma", "vignette", "fade",
+    "clarity", "blur", "smooth"
 )
 
-/** Grupo de uma sub-ferramenta do Ajustar, pela ordem canônica. */
+/** Grupo de uma sub-ferramenta do Editar, pela ordem canônica. */
 internal fun adjustGroupOf(subId: String): String = when (subId) {
-    "exposure", "contrast", "highlights", "shadows", "whites", "blacks" -> "Luz"
-    "temperature", "tint", "vibrance", "saturation", "hsl", "rgb", "balance" -> "Cor"
-    "curve", "levels", "haze", "gamma", "hueShift" -> "Tom"
-    else -> "Efeito"
+    "exposure", "contrast", "highlights", "shadows", "whites", "blacks",
+    "curve", "levels" -> "Luz"
+    "temperature", "tint", "vibrance", "saturation", "hsl", "rgb", "balance",
+    "hueShift" -> "Cor"
+    "haze", "gamma", "vignette", "fade" -> "Efeitos"
+    else -> "Detalhe"
 }
 
-/** Rótulo visível de um grupo do Ajustar (a chave interna segue "Luz"/"Cor"/"Tom"/"Efeito"). */
+/** Rótulo visível de um grupo do Editar (a chave interna segue "Luz"/"Cor"/"Efeitos"/"Detalhe"). */
 @Composable
 private fun adjustGroupLabel(group: String): String = when (group) {
     "Luz" -> stringResource(R.string.editor_group_light)
     "Cor" -> stringResource(R.string.editor_group_color)
-    "Tom" -> stringResource(R.string.editor_group_tone)
-    else -> stringResource(R.string.editor_group_effect)
+    "Efeitos" -> stringResource(R.string.editor_group_effect)
+    else -> stringResource(R.string.editor_group_detail)
 }
 
 enum class EditorTool {
     CROP, FILTER, ADJUST, TEXT, BLEND, HISTORY
 }
 
-/** Trilho de ferramentas (0.15.8): barra de 64dp com fundo
- * surfaceContainerLow e divisor no topo; o selecionado ganha
- * pílula cheia primaryContainer com ícone e rótulo em
- * onPrimaryContainer (padrão M3).
- * Deslizar o dedo sobre o trilho troca de ferramenta sem soltar,
- * com o destaque seguindo o dedo ([onDragSelect]); o toque simples
- * continua selecionando ([onSelect]). */
+/**
+ * Trilho principal do editor (redesenho passo 1, 11/12): barra de
+ * 64dp com fundo surfaceContainerLow e divisor no topo, na ordem
+ * aprovada no preview — Predefinições, Cortar, Editar, Texto,
+ * Mistura, Histórico. O selecionado ganha pílula cheia
+ * primaryContainer com ícone e rótulo em onPrimaryContainer
+ * (padrão M3); [selected] nulo = nenhum destaque (editor recém-
+ * aberto, só foto e trilho). Deslizar o dedo sobre o trilho troca
+ * de ferramenta sem soltar, com o destaque seguindo o dedo
+ * ([onDragSelect]); o toque simples continua selecionando
+ * ([onSelect]).
+ */
 @Composable
 internal fun EditorToolRail(
-    selected: EditorTool,
+    selected: EditorTool?,
     onSelect: (EditorTool) -> Unit,
     onDragSelect: ((EditorTool) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val tools = listOf(
-        Triple(EditorTool.CROP, stringResource(R.string.editor_tool_crop), SolarizeIcons.Crop),
         Triple(EditorTool.FILTER, stringResource(R.string.editor_tool_filter), SolarizeIcons.Filter),
+        Triple(EditorTool.CROP, stringResource(R.string.editor_tool_crop), SolarizeIcons.Crop),
         Triple(EditorTool.ADJUST, stringResource(R.string.editor_tool_adjust), SolarizeIcons.Adjust),
         Triple(EditorTool.TEXT, stringResource(R.string.editor_tool_text), SolarizeIcons.Text),
         Triple(EditorTool.BLEND, stringResource(R.string.editor_tool_blend), SolarizeIcons.Blend),
@@ -250,6 +264,7 @@ internal fun EditorToolRail(
                             }
                         )
                         .clickable { onSelect(tool) }
+                        .testTag("editor_tool_${tool.name}")
                         .padding(horizontal = LumeSpacing.xs, vertical = LumeSpacing.xxs)
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -272,17 +287,121 @@ internal fun EditorToolRail(
 }
 
 /**
- * Painel Ajustar (0.15.9, layout elegante): sem título, sem
- * histograma e sem paleta — o trilho de baixo já mostra onde você
- * está. Os 4 grupos (Luz/Cor/Tom/Efeito) são abas de texto
- * sublinhadas; cada aba empilha TODAS as ferramentas do grupo
- * (sliders em linha, seções inline) — não há mais tira só-ícone de
- * sub-ferramentas. "Redefinir" no topo do painel zera só o grupo
- * atual, só quando há mudança, num só passo do desfazer. A Curva
- * vira uma linha ("Curva de tons ›") que abre a seção. Ferramenta
- * Pro travada vira linha com selo ★ e o toque abre o paywall. O
- * painel aplica ao vivo (sem X/✓): cada gesto confirmado é um
- * passo do desfazer ([onCommit]).
+ * Sub-aba do Editar (redesenho passo 1, 11/12): fileira colada
+ * acima do trilho principal, na ordem do vídeo — Automático, Luz,
+ * Cor, Efeitos, Detalhe. Tocar num grupo abre as configurações
+ * dele num painel acima da sub-aba (um grupo por vez); tocar de
+ * novo no grupo aberto fecha. Sem texto explicativo: só ícone e
+ * rótulo, no mesmo desenho do trilho (pílula primaryContainer no
+ * selecionado). O Automático ainda NÃO tem ação real no motor
+ * (lacuna sinalizada ao dono em 11/12): o toque não finge efeito
+ * nenhum até ele decidir.
+ */
+@Composable
+internal fun EditSubTab(
+    selectedGroup: String?,
+    onGroupSelect: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val groupIcons = mapOf(
+        "Luz" to SolarizeIcons.Exposure,
+        "Cor" to SolarizeIcons.Saturation,
+        "Efeitos" to SolarizeIcons.Vignette,
+        "Detalhe" to SolarizeIcons.Clarity
+    )
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(64.dp)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .testTag("editor_edit_subtab")
+    ) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = LumeSpacing.xs),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Automático: sem ação real por enquanto (ver doc acima).
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(20.dp))
+                    .clickable { }
+                    .testTag("editor_subtab_auto")
+                    .padding(horizontal = LumeSpacing.xs, vertical = LumeSpacing.xxs)
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        imageVector = Icons.Filled.AutoAwesome,
+                        contentDescription = stringResource(R.string.editor_group_auto),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = stringResource(R.string.editor_group_auto),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+            ADJUST_GROUP_ORDER.forEach { group ->
+                val label = adjustGroupLabel(group)
+                val icon = groupIcons.getValue(group)
+                val isSelected = group == selectedGroup
+                val tint = if (isSelected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(
+                            if (isSelected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                Color.Transparent
+                            }
+                        )
+                        .clickable { onGroupSelect(group) }
+                        .testTag("editor_subtab_$group")
+                        .padding(horizontal = LumeSpacing.xs, vertical = LumeSpacing.xxs)
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = label,
+                            tint = tint
+                        )
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = tint,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Painel do grupo do Editar (redesenho passo 1, 11/12): mostra SÓ
+ * o grupo aberto na sub-aba (Luz/Cor/Efeitos/Detalhe), com todas
+ * as ferramentas dele empilhadas (sliders em linha, seções
+ * inline). As antigas abas de texto dentro do painel saíram — quem
+ * troca de grupo é a sub-aba acima do trilho. "Redefinir" no topo
+ * zera só o grupo atual, só quando há mudança, num só passo do
+ * desfazer. A Curva vira uma linha ("Curva de tons ›") que abre a
+ * seção. Ferramenta Pro travada vira linha com selo e o toque abre
+ * o paywall. O painel aplica ao vivo (sem X/✓): cada gesto
+ * confirmado é um passo do desfazer ([onCommit]).
  */
 @Composable
 internal fun AdjustPanel(
@@ -313,28 +432,12 @@ internal fun AdjustPanel(
             .padding(horizontal = LumeSpacing.md),
         verticalArrangement = Arrangement.spacedBy(LumeSpacing.xs)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        if (groupChanged) {
             Row(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(LumeSpacing.md)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                ADJUST_GROUP_ORDER.forEach { group ->
-                    TextTab(
-                        label = adjustGroupLabel(group),
-                        selected = group == currentGroup,
-                        onClick = {
-                            val firstId = ADJUST_TOOL_ORDER.first {
-                                adjustGroupOf(it) == group
-                            }
-                            onSubSelect(firstId)
-                        }
-                    )
-                }
-            }
-            if (groupChanged) {
                 TextButton(
                     onClick = {
                         onDraft(recipe.withGroupReset(currentGroup))
@@ -392,6 +495,61 @@ internal fun AdjustPanel(
                     onDraft = onDraft, onCommit = onCommit,
                     update = { r, v -> r.copy(blacks = v) }
                 )
+                val curveName =
+                    ToneCurve.presetNameFor(recipe.curve.master) ?: stringResource(R.string.editor_curve_custom)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable {
+                            curveExpanded = !curveExpanded
+                            onSubSelect("curve")
+                        },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.editor_tone_curve),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = curveName,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Icon(
+                        imageVector = if (curveExpanded) {
+                            Icons.Filled.KeyboardArrowDown
+                        } else {
+                            Icons.Filled.ChevronRight
+                        },
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (curveExpanded) {
+                    CurveSection(
+                        recipe = recipe,
+                        onDraft = onDraft,
+                        onCommit = onCommit,
+                        onSelect = { onSubSelect("curve") }
+                    )
+                }
+                if (adjustProLocked) {
+                    LockedAdjustRow(
+                        label = stringResource(R.string.editor_levels),
+                        onRequestPaywall = onRequestPaywall
+                    )
+                } else {
+                    LevelsSection(
+                        recipe = recipe,
+                        onDraft = onDraft,
+                        onCommit = onCommit,
+                        onSelect = { onSubSelect("levels") }
+                    )
+                }
             }
             "Cor" -> {
                 AdjustSliderRow(
@@ -455,63 +613,23 @@ internal fun AdjustPanel(
                         onSelect = { onSubSelect("balance") }
                     )
                 }
-            }
-            "Tom" -> {
-                val curveName =
-                    ToneCurve.presetNameFor(recipe.curve.master) ?: stringResource(R.string.editor_curve_custom)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable {
-                            curveExpanded = !curveExpanded
-                            onSubSelect("curve")
-                        },
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.editor_tone_curve),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = curveName,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Icon(
-                        imageVector = if (curveExpanded) {
-                            Icons.Filled.KeyboardArrowDown
-                        } else {
-                            Icons.Filled.ChevronRight
-                        },
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                if (curveExpanded) {
-                    CurveSection(
-                        recipe = recipe,
-                        onDraft = onDraft,
-                        onCommit = onCommit,
-                        onSelect = { onSubSelect("curve") }
-                    )
-                }
                 if (adjustProLocked) {
                     LockedAdjustRow(
-                        label = stringResource(R.string.editor_levels),
+                        label = stringResource(R.string.editor_hue_shift),
                         onRequestPaywall = onRequestPaywall
                     )
                 } else {
-                    LevelsSection(
-                        recipe = recipe,
-                        onDraft = onDraft,
-                        onCommit = onCommit,
-                        onSelect = { onSubSelect("levels") }
+                    AdjustSliderRow(
+                        id = "hueShift", label = stringResource(R.string.editor_hue_shift),
+                        value = recipe.hueShift,
+                        valueRange = -100f..100f, formatValue = ::formatSigned,
+                        recipe = recipe, onSubSelect = onSubSelect,
+                        onDraft = onDraft, onCommit = onCommit,
+                        update = { r, v -> r.copy(hueShift = v) }
                     )
                 }
+            }
+            "Efeitos" -> {
                 if (adjustProLocked) {
                     LockedAdjustRow(
                         label = stringResource(R.string.editor_haze),
@@ -519,10 +637,6 @@ internal fun AdjustPanel(
                     )
                     LockedAdjustRow(
                         label = stringResource(R.string.editor_gamma),
-                        onRequestPaywall = onRequestPaywall
-                    )
-                    LockedAdjustRow(
-                        label = stringResource(R.string.editor_hue_shift),
                         onRequestPaywall = onRequestPaywall
                     )
                 } else {
@@ -540,24 +654,7 @@ internal fun AdjustPanel(
                         onDraft = onDraft, onCommit = onCommit,
                         update = { r, v -> r.copy(gamma = v) }
                     )
-                    AdjustSliderRow(
-                        id = "hueShift", label = stringResource(R.string.editor_hue_shift),
-                        value = recipe.hueShift,
-                        valueRange = -100f..100f, formatValue = ::formatSigned,
-                        recipe = recipe, onSubSelect = onSubSelect,
-                        onDraft = onDraft, onCommit = onCommit,
-                        update = { r, v -> r.copy(hueShift = v) }
-                    )
                 }
-            }
-            else -> {
-                AdjustSliderRow(
-                    id = "clarity", label = stringResource(R.string.editor_clarity), value = recipe.clarity,
-                    valueRange = -100f..100f, formatValue = ::formatSigned,
-                    recipe = recipe, onSubSelect = onSubSelect,
-                    onDraft = onDraft, onCommit = onCommit,
-                    update = { r, v -> r.copy(clarity = v) }
-                )
                 AdjustSliderRow(
                     id = "vignette", label = stringResource(R.string.editor_vignette),
                     value = recipe.vignette.coerceAtLeast(0f),
@@ -572,6 +669,15 @@ internal fun AdjustPanel(
                     recipe = recipe, onSubSelect = onSubSelect,
                     onDraft = onDraft, onCommit = onCommit,
                     update = { r, v -> r.copy(fade = v) }
+                )
+            }
+            else -> {
+                AdjustSliderRow(
+                    id = "clarity", label = stringResource(R.string.editor_clarity), value = recipe.clarity,
+                    valueRange = -100f..100f, formatValue = ::formatSigned,
+                    recipe = recipe, onSubSelect = onSubSelect,
+                    onDraft = onDraft, onCommit = onCommit,
+                    update = { r, v -> r.copy(clarity = v) }
                 )
                 if (blurSkinLocked) {
                     LockedAdjustRow(
@@ -664,21 +770,22 @@ private fun LockedAdjustRow(
 private fun Recipe.withGroupReset(group: String): Recipe = when (group) {
     "Luz" -> copy(
         exposure = 0f, contrast = 0f, highlights = 0f,
-        shadows = 0f, whites = 0f, blacks = 0f
+        shadows = 0f, whites = 0f, blacks = 0f,
+        curve = ToneCurve(),
+        levelsBlack = 0f, levelsMid = 0f, levelsWhite = 0f
     )
     "Cor" -> copy(
         temperature = 0f, tint = 0f, vibrance = 0f, saturation = 0f,
         hsl = List(HslChannels.COUNT) { HslChannel() },
         rgbR = 0f, rgbG = 0f, rgbB = 0f,
-        cbShadows = 0f, cbMidtones = 0f, cbHighlights = 0f
+        cbShadows = 0f, cbMidtones = 0f, cbHighlights = 0f,
+        hueShift = 0f
     )
-    "Tom" -> copy(
-        curve = ToneCurve(),
-        levelsBlack = 0f, levelsMid = 0f, levelsWhite = 0f,
-        haze = 0f, gamma = 0f, hueShift = 0f
+    "Efeitos" -> copy(
+        haze = 0f, gamma = 0f, vignette = 0f, fade = 0f
     )
     else -> copy(
-        clarity = 0f, vignette = 0f, fade = 0f, blur = 0f, smoothSkin = 0f
+        clarity = 0f, blur = 0f, smoothSkin = 0f
     )
 }
 

@@ -81,8 +81,10 @@
     <string name="common_intensity">強度</string>
     <string name="common_rotate">回転</string>
     <string name="editor_tool_crop">切り抜き</string>
-    <string name="editor_tool_filter">フィルター</string>
-    <string name="editor_tool_adjust">調整</string>
+    <!-- TODO(i18n): プリセット (termo do Lightroom JA); confirmar. -->
+    <string name="editor_tool_filter">プリセット</string>
+    <!-- TODO(i18n): 編集 (termo do Lightroom JA); confirmar. -->
+    <string name="editor_tool_adjust">編集</string>
     <string name="editor_tool_text">テキスト</string>
     <!-- TODO(i18n): ブレンド vs 合成; confirmar. -->
     <string name="editor_tool_blend">ブレンド</string>
@@ -91,7 +93,12 @@
     <string name="editor_group_light">ライト</string>
     <string name="editor_group_color">色</string>
     <string name="editor_group_tone">トーン</string>
+    <!-- TODO(i18n): 効果 (termo do Lightroom JA); confirmar. -->
     <string name="editor_group_effect">効果</string>
+    <!-- TODO(i18n): ディテール (termo do Lightroom JA); confirmar. -->
+    <string name="editor_group_detail">ディテール</string>
+    <!-- TODO(i18n): 自動 (termo do Lightroom JA); confirmar. -->
+    <string name="editor_group_auto">自動</string>
     <string name="editor_reset_group">リセット</string>
     <string name="editor_exposure">露出</string>
     <string name="editor_contrast">コントラスト</string>

@@ -7,6 +7,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
@@ -406,7 +408,16 @@ fun EditorScreen(
     var showExportSheet by remember { mutableStateOf(false) }
     var qrPreset by remember { mutableStateOf<Preset?>(null) }
     var showOriginal by rememberSaveable { mutableStateOf(false) }
-    var panelVisible by rememberSaveable { mutableStateOf(true) }
+    // Redesenho passo 1 (11/12): o editor abre só com a foto e o
+    // trilho principal — nenhum painel aberto. Tocar em Editar
+    // mostra só a sub-aba (editSubTabVisible) acima do trilho; as
+    // configurações de um grupo só abrem ao tocar no item dele
+    // (editGroup != null, com panelVisible). Tocar de novo no item
+    // fecha as configurações; tocar de novo em Editar fecha a
+    // sub-aba e volta pra só o trilho.
+    var panelVisible by rememberSaveable { mutableStateOf(false) }
+    var editSubTabVisible by rememberSaveable { mutableStateOf(false) }
+    var editGroup by rememberSaveable { mutableStateOf<String?>(null) }
     // Foto cheia (duplo toque): esconde painel, trilho, top bar e o
     // resto do cromo — só a foto. O duplo toque volta.
     var fullscreen by rememberSaveable { mutableStateOf(false) }
@@ -551,15 +562,20 @@ fun EditorScreen(
     }
 
     // Alvo pendente da Home: a grade abre o Editor já na ferramenta
-    // tocada (e na subferramenta do Ajustar, quando há: HSL, Curva).
-    // Consumido uma vez ao entrar; sem pedido, abre no padrão
-    // (Ajustar, na Exposição).
+    // tocada (e na subferramenta do Editar, quando há: HSL, Curva —
+    // aí a sub-aba já nasce aberta no grupo dela). Consumido uma
+    // vez ao entrar; sem pedido, abre só com foto e trilho
+    // (redesenho passo 1).
     LaunchedEffect(Unit) {
         PendingEditorTarget.take()?.let { target ->
             selectedTool = target.tool
             target.adjustSub?.let { adjustSub = it }
             target.presetId?.let { pendingPresetId = it }
             pendingFilterTab = target.filterTab
+            if (target.tool == EditorTool.ADJUST) {
+                editSubTabVisible = true
+                editGroup = adjustGroupOf(adjustSub)
+            }
             panelVisible = true
         }
     }
@@ -668,11 +684,13 @@ fun EditorScreen(
         EditorTool.HISTORY -> stringResource(R.string.editor_tool_history)
     }
 
-    // Alvo do gesto na foto: a ferramenta atual do Ajustar como valor
-    // (null quando não há slider — Curva, Pro travado, canal HSL Pro).
+    // Alvo do gesto na foto: a ferramenta atual do Editar como valor
+    // (null quando não há slider — Curva, Pro travado, canal HSL Pro,
+    // ou quando só a sub-aba está aberta, sem grupo: aí o gesto na
+    // foto não mexe em valor nenhum).
     // O loop de gestos lê via rememberUpdatedState (não reinicia o
     // gesto quando a ferramenta muda entre gestos).
-    val adjustSpec = if (selectedTool == EditorTool.ADJUST) {
+    val adjustSpec = if (selectedTool == EditorTool.ADJUST && panelVisible) {
         adjustGestureSpec(context, state.recipe, adjustSub, hslChannel, hslAttr, state.isPro) {
             viewModel.updateRecipeDraft(it)
         }
@@ -683,7 +701,7 @@ fun EditorScreen(
     val latestZoom by rememberUpdatedState(zoomScale)
 
     // Próxima ferramenta com valor de gesto, na ordem dos grupos
-    // (Luz → Cor → Tom → Efeito, circular): o arrastar vertical pula
+    // (Luz → Cor → Efeitos → Detalhe, circular): o arrastar vertical pula
     // as que não têm slider (Curva, Pro travado).
     val nextAdjustTool: (String, Int) -> String = { currentId, direction ->
         val order = ADJUST_TOOL_ORDER
@@ -785,23 +803,35 @@ fun EditorScreen(
         viewModel.setCropPreviewMode(cropOverlayVisible)
     }
 
+    // Confirmar/descartar fecha o painel; no Editar, volta pra só a
+    // sub-aba (o grupo fecha, a sub-aba fica).
     val onConfirmPanel: () -> Unit = {
         viewModel.confirmPanelSession()
         panelVisible = false
+        editGroup = null
     }
     val onDiscardPanel: () -> Unit = {
         if (selectedTool == EditorTool.FILTER) {
-            // No Filtro, o X volta à receita de antes do preset.
+            // Nas Predefinições, o X volta à receita de antes do preset.
             viewModel.clearPreset()
         } else {
             viewModel.discardPanelSession()
         }
         panelVisible = false
+        editGroup = null
     }
 
-    // Voltar do sistema fecha o painel antes de sair (0.15.13):
-    // sem BackHandler, o voltar saía do editor com o painel aberto.
-    BackHandler(enabled = panelVisible) { onConfirmPanel() }
+    // Voltar do sistema fecha em camadas antes de sair (0.15.13 +
+    // redesenho passo 1): painel aberto confirma e volta pra
+    // sub-aba; só sub-aba aberta fecha a sub-aba; senão sai.
+    BackHandler(enabled = panelVisible || editSubTabVisible) {
+        if (panelVisible) {
+            onConfirmPanel()
+        } else {
+            editSubTabVisible = false
+            editGroup = null
+        }
+    }
 
     Scaffold(
         modifier = modifier,
@@ -872,10 +902,20 @@ fun EditorScreen(
                         onDiscard = onDiscardPanel,
                         discardRequireHold = viewModel.hasPanelChanges(),
                         onConfirm = onConfirmPanel,
-                        // ← fecha o painel antes de sair (0.15.13):
-                        // com o painel aberto ele confirma a
-                        // ferramenta; fechado, sai do editor.
-                        onBack = { if (panelVisible) onConfirmPanel() else onBack() },
+                        // ← fecha em camadas antes de sair
+                        // (0.15.13 + redesenho passo 1): painel
+                        // aberto confirma a ferramenta; só sub-aba
+                        // aberta fecha a sub-aba; senão sai.
+                        onBack = {
+                            when {
+                                panelVisible -> onConfirmPanel()
+                                editSubTabVisible -> {
+                                    editSubTabVisible = false
+                                    editGroup = null
+                                }
+                                else -> onBack()
+                            }
+                        },
                         canUndo = state.canUndo,
                         onUndoTap = { if (state.canUndo) viewModel.undo() },
                         canRedo = state.canRedo,
@@ -2271,6 +2311,35 @@ fun EditorScreen(
                     }
                 }
             }
+            // Sub-aba do Editar (redesenho passo 1): colada acima do
+            // trilho principal, só quando o Editar está aberto. As
+            // configurações do grupo (painel acima) só existem com
+            // editGroup != null.
+            AnimatedVisibility(
+                visible = editSubTabVisible && !fullscreen,
+                enter = slideInVertically { it } + fadeIn(),
+                exit = slideOutVertically { it } + fadeOut()
+            ) {
+                EditSubTab(
+                    selectedGroup = editGroup,
+                    onGroupSelect = { group ->
+                        if (editGroup == group) {
+                            // Tocar de novo no item fecha as
+                            // configurações, a sub-aba fica.
+                            editGroup = null
+                            panelVisible = false
+                        } else {
+                            editGroup = group
+                            panelVisible = true
+                            // O gesto na foto começa na 1ª
+                            // ferramenta do grupo aberto.
+                            adjustSub = ADJUST_TOOL_ORDER.first {
+                                adjustGroupOf(it) == group
+                            }
+                        }
+                    }
+                )
+            }
             // O trilho sobrevive ao painel fechado (0.15.13): depois
             // do ✔️ o usuário continua editando tocando numa
             // ferramenta. Antes o trilho sumia junto com o painel e
@@ -2278,20 +2347,52 @@ fun EditorScreen(
             if (!fullscreen) {
                 HorizontalDivider()
                 EditorToolRail(
-                    selected = selectedTool,
-                    onSelect = {
-                        // Tocar na ferramenta ativa fecha o painel.
-                        if (it == selectedTool && panelVisible) {
-                            panelVisible = false
+                    selected = if (panelVisible || editSubTabVisible) {
+                        selectedTool
+                    } else {
+                        null
+                    },
+                    onSelect = { tool ->
+                        if (tool == EditorTool.ADJUST) {
+                            if (editSubTabVisible) {
+                                // Tocar de novo em Editar volta pra
+                                // só o trilho principal.
+                                editSubTabVisible = false
+                                editGroup = null
+                                panelVisible = false
+                            } else {
+                                // Editar abre SÓ a sub-aba: nenhum
+                                // painel, nenhuma configuração.
+                                selectedTool = tool
+                                editSubTabVisible = true
+                                editGroup = null
+                                panelVisible = false
+                            }
                         } else {
-                            selectedTool = it
-                            panelVisible = true
+                            editSubTabVisible = false
+                            editGroup = null
+                            // Tocar na ferramenta ativa fecha o painel.
+                            if (tool == selectedTool && panelVisible) {
+                                panelVisible = false
+                            } else {
+                                selectedTool = tool
+                                panelVisible = true
+                            }
                         }
                     },
-                    onDragSelect = {
-                        // Arrastar no trilho só troca (nunca fecha).
-                        selectedTool = it
-                        panelVisible = true
+                    onDragSelect = { tool ->
+                        // Arrastar no trilho só troca (nunca fecha):
+                        // no Editar, abre a sub-aba sem painel.
+                        selectedTool = tool
+                        if (tool == EditorTool.ADJUST) {
+                            editSubTabVisible = true
+                            editGroup = null
+                            panelVisible = false
+                        } else {
+                            editSubTabVisible = false
+                            editGroup = null
+                            panelVisible = true
+                        }
                     }
                 )
             }

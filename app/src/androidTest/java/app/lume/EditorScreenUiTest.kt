@@ -87,6 +87,9 @@ class EditorScreenUiTest {
         composeRule.waitForIdle()
     }
 
+    /** Toca num item da sub-aba do Editar pelo rótulo. */
+    private fun tapSubTab(label: String) = tapRail(label)
+
     @Test
     fun estiloTocadoContinuaSelecionado() {
         setEditorContent()
@@ -119,24 +122,37 @@ class EditorScreenUiTest {
         // O ✔️ fecha o painel mas o trilho fica: dá pra continuar.
         composeRule.onNodeWithTag("editor_tool_rail").assertIsDisplayed()
         composeRule.onNodeWithText("Corrigir").assertDoesNotExist()
-        // Tocar em Ajustar reabre o painel.
-        tapRail("Ajustar")
+        // Tocar em Editar abre só a sub-aba (redesenho passo 1).
+        tapRail("Editar")
+        composeRule.onNodeWithTag("editor_edit_subtab").assertIsDisplayed()
         composeRule.onNodeWithText("Luz").assertIsDisplayed()
     }
 
     @Test
     fun voltarFechaPainelAntesDeSair() {
         setEditorContent(withPhoto = true)
-        // Painel aberto (Ajustar): o voltar do sistema fecha o painel,
+        // Abre Editar > Luz (painel do grupo aberto).
+        tapRail("Editar")
+        tapSubTab("Luz")
+        composeRule.onNodeWithText("Exposição").assertIsDisplayed()
+        // Voltar do sistema fecha o painel e volta pra sub-aba,
         // não sai do editor.
         composeRule.runOnUiThread {
             composeRule.activity.onBackPressedDispatcher.onBackPressed()
         }
         composeRule.waitForIdle()
         assertFalse(backPressed)
+        composeRule.onNodeWithText("Exposição").assertDoesNotExist()
+        composeRule.onNodeWithTag("editor_edit_subtab").assertIsDisplayed()
+        // Voltar de novo fecha a sub-aba, ainda sem sair.
+        composeRule.runOnUiThread {
+            composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        assertFalse(backPressed)
+        composeRule.onNodeWithTag("editor_edit_subtab").assertDoesNotExist()
         composeRule.onNodeWithTag("editor_tool_rail").assertIsDisplayed()
-        composeRule.onNodeWithText("Luz").assertDoesNotExist()
-        // Painel fechado: o ← da topbar sai do editor.
+        // Só trilho: o ← da topbar sai do editor.
         composeRule.onNodeWithTag("editor_topbar_back").performClick()
         composeRule.waitForIdle()
         assertTrue(backPressed)
@@ -145,12 +161,22 @@ class EditorScreenUiTest {
     @Test
     fun setaDaTopbarFechaPainelAntesDeSair() {
         setEditorContent(withPhoto = true)
-        // Painel aberto: o ← confirma a ferramenta em vez de sair.
+        // Abre Editar > Luz (painel do grupo aberto).
+        tapRail("Editar")
+        tapSubTab("Luz")
+        composeRule.onNodeWithText("Exposição").assertIsDisplayed()
+        // Painel aberto: o ← confirma o grupo e volta pra sub-aba.
         composeRule.onNodeWithTag("editor_topbar_back").performClick()
         composeRule.waitForIdle()
         assertFalse(backPressed)
-        composeRule.onNodeWithText("Luz").assertDoesNotExist()
-        // Painel fechado: o ← sai do editor.
+        composeRule.onNodeWithText("Exposição").assertDoesNotExist()
+        composeRule.onNodeWithTag("editor_edit_subtab").assertIsDisplayed()
+        // Só sub-aba: o ← fecha a sub-aba, ainda sem sair.
+        composeRule.onNodeWithTag("editor_topbar_back").performClick()
+        composeRule.waitForIdle()
+        assertFalse(backPressed)
+        composeRule.onNodeWithTag("editor_edit_subtab").assertDoesNotExist()
+        // Só trilho: o ← sai do editor.
         composeRule.onNodeWithTag("editor_topbar_back").performClick()
         composeRule.waitForIdle()
         assertTrue(backPressed)
@@ -165,6 +191,44 @@ class EditorScreenUiTest {
         viewModel.openPhoto(Uri.parse("content://media/external/images/media/999999999"))
         composeRule.waitUntil(timeoutMillis = 8000) { backPressed }
         assertTrue(backPressed)
+    }
+
+    /**
+     * Redesenho passo 1 (11/12), comportamento aprovado no preview:
+     * o editor abre só com foto e trilho; tocar em Editar mostra
+     * SÓ a sub-aba acima do trilho, sem painel nem slider; tocar
+     * num item abre as configurações daquele grupo; tocar de novo
+     * no item fecha; tocar de novo em Editar volta pra só o
+     * trilho. Teste que TOCA de verdade em cada passo.
+     */
+    @Test
+    fun redesenhoEditarMostraSubAbaESoAbreGrupoAoTocar() {
+        setEditorContent(withPhoto = true)
+        // Abre só com foto e trilho principal.
+        composeRule.onNodeWithTag("editor_tool_rail").assertIsDisplayed()
+        composeRule.onNodeWithTag("editor_edit_subtab").assertDoesNotExist()
+        composeRule.onNodeWithText("Exposição").assertDoesNotExist()
+        // Tocar em Editar: só a sub-aba, nenhum slider.
+        tapRail("Editar")
+        composeRule.onNodeWithTag("editor_edit_subtab").assertIsDisplayed()
+        composeRule.onNodeWithText("Automático").assertIsDisplayed()
+        composeRule.onNodeWithText("Luz").assertIsDisplayed()
+        composeRule.onNodeWithText("Cor").assertIsDisplayed()
+        composeRule.onNodeWithText("Efeitos").assertIsDisplayed()
+        composeRule.onNodeWithText("Detalhe").assertIsDisplayed()
+        composeRule.onNodeWithText("Exposição").assertDoesNotExist()
+        // Tocar em Luz abre as configurações do grupo Luz.
+        tapSubTab("Luz")
+        composeRule.onNodeWithText("Exposição").assertIsDisplayed()
+        composeRule.onNodeWithTag("editor_edit_subtab").assertIsDisplayed()
+        // Tocar de novo em Luz fecha as configurações, sub-aba fica.
+        tapSubTab("Luz")
+        composeRule.onNodeWithText("Exposição").assertDoesNotExist()
+        composeRule.onNodeWithTag("editor_edit_subtab").assertIsDisplayed()
+        // Tocar de novo em Editar volta pra só o trilho principal.
+        tapRail("Editar")
+        composeRule.onNodeWithTag("editor_edit_subtab").assertDoesNotExist()
+        composeRule.onNodeWithTag("editor_tool_rail").assertIsDisplayed()
     }
 
     /**
