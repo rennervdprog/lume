@@ -118,23 +118,28 @@ class LumePanelsUiTest {
     fun painelAjustar_mostraCurva() {
         composeRule.setContent {
             LumeTheme {
-                AdjustPanel(
-                    recipe = Recipe(),
-                    isPro = false,
-                    selectedSub = "curve",
-                    onSubSelect = {},
-                    hslChannel = 0,
-                    onHslChannelSelect = {},
-                    hslAttr = "hue",
-                    onHslAttrSelect = {},
-                    onDraft = {},
-                    onCommit = {},
-                    onRequestPaywall = {}
-                )
+                // A Curva vive no grupo Luz (redesenho passo 1), que
+                // é alto: o harness rola como o painel real rola.
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    AdjustPanel(
+                        recipe = Recipe(),
+                        isPro = false,
+                        selectedSub = "curve",
+                        onSubSelect = {},
+                        hslChannel = 0,
+                        onHslChannelSelect = {},
+                        hslAttr = "hue",
+                        onHslAttrSelect = {},
+                        onDraft = {},
+                        onCommit = {},
+                        onRequestPaywall = {}
+                    )
+                }
             }
         }
         // 0.15.9: a curva é uma linha ("Curva de tons ›") com o nome
         // do preset à direita; os chips só aparecem ao abrir a linha.
+        composeRule.onNodeWithText("Curva de tons").performScrollTo()
         composeRule.onNodeWithText("Curva de tons").assertIsDisplayed()
         composeRule.onNodeWithText("Linear").assertIsDisplayed()
         composeRule.onNodeWithText("Curva de tons").performClick()
@@ -142,6 +147,10 @@ class LumePanelsUiTest {
         // própria curva. O chip "Contraste" é o nó clicável — o
         // rótulo do slider Contraste do grupo Luz também está na
         // tela (redesenho passo 1: o grupo inteiro fica composto).
+        // Os chips abrem abaixo da dobra: rola até eles.
+        composeRule.onNode(
+            hasClickAction() and hasText("Contraste")
+        ).performScrollTo()
         composeRule.onNode(
             hasClickAction() and hasText("Contraste")
         ).assertIsDisplayed()
