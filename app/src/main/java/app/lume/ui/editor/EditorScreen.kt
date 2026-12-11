@@ -241,6 +241,15 @@ private fun adjustGestureSpec(
         "saturation" -> single(
             context.getString(R.string.editor_adjust_saturation), recipe.saturation, -100f..100f, ::formatSigned
         ) { recipe.copy(saturation = it) }
+        "sharpness" -> single(
+            context.getString(R.string.editor_sharpness), recipe.sharpness, 0f..100f, { "${it.roundToInt()}%" }
+        ) { recipe.copy(sharpness = it) }
+        "noise" -> single(
+            context.getString(R.string.editor_noise_reduction), recipe.noiseReduction, 0f..100f, { "${it.roundToInt()}%" }
+        ) { recipe.copy(noiseReduction = it) }
+        "grain" -> single(
+            context.getString(R.string.editor_grain), recipe.grain, 0f..100f, { "${it.roundToInt()}%" }
+        ) { recipe.copy(grain = it) }
         "clarity" -> single(
             context.getString(R.string.editor_adjust_clarity), recipe.clarity, -100f..100f, ::formatSigned
         ) { recipe.copy(clarity = it) }
@@ -2005,6 +2014,50 @@ fun EditorScreen(
                             }
                         }
                     }
+                    // Selo do Automático (11/12): chip escuro
+                    // translúcido sobre a foto com Desfazer em
+                    // laranja. Some ao desfazer, ao tocar
+                    // Automático de novo ou ao mexer em Luz/Cor.
+                    if (state.autoApplied && chromeVisible) {
+                        Surface(
+                            color = Color.Black.copy(alpha = 0.65f),
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 104.dp)
+                                .testTag("editor_auto_badge")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(
+                                    start = LumeSpacing.sm,
+                                    end = LumeSpacing.xs
+                                )
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.editor_auto_applied
+                                    ),
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                                TextButton(
+                                    onClick = { viewModel.toggleAuto() },
+                                    modifier = Modifier.testTag(
+                                        "editor_auto_undo"
+                                    )
+                                ) {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.common_undo
+                                        ),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
+                            }
+                        }
+                    }
                     // Valor gigante sobre a foto enquanto arrasta
                     // (também na foto cheia: é o único retorno do gesto).
                     val gestureValueNow = gestureValue
@@ -2499,6 +2552,8 @@ fun EditorScreen(
             ) {
                 EditSubTab(
                     selectedGroup = editGroup,
+                    autoApplied = state.autoApplied,
+                    onAutoTap = { viewModel.toggleAuto() },
                     onGroupSelect = { group ->
                         if (editGroup == group) {
                             // Tocar de novo no item fecha as

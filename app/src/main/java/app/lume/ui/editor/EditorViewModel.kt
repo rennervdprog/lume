@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.lume.R
+import app.lume.core.AutoAdjust
 import app.lume.core.CopiedEditStore
 import app.lume.core.CropRatio
 import app.lume.core.CubeParseResult
@@ -101,7 +102,9 @@ data class EditorUiState(
     val recentPresetIds: List<String> = emptyList(),
     val recentColorHexes: List<String> = emptyList(),
     /** A dica do gesto segurar-pra-ver-original já foi exibida uma vez. */
-    val originalHintShown: Boolean = false
+    val originalHintShown: Boolean = false,
+    /** Automático aplicado e ainda valendo (selo sobre a foto). */
+    val autoApplied: Boolean = false
 )
 
 class EditorViewModel(
@@ -116,6 +119,9 @@ class EditorViewModel(
     private var renderJob: Job? = null
     private var presetBaseRecipe: Recipe? = null
     private var appliedPreset: Preset? = null
+
+    /** Receita de antes do Automático, para o Desfazer do selo. */
+    private var autoBaseline: Recipe? = null
 
     /**
      * Geometria atual. Vive na sessão e no rascunho (0.15.7): o
@@ -645,6 +651,7 @@ class EditorViewModel(
                 return@launch
             }
             previewBitmap = bitmap
+            autoBaseline = null
             val startRecipe = (draftRecipe ?: Recipe.IDENTITY).clamped()
             history.reset(startRecipe)
             currentGeometry = draftGeometry.clamped()
@@ -657,7 +664,8 @@ class EditorViewModel(
                     geometry = currentGeometry,
                     textOverlays = currentTextOverlays,
                     textDraftVersion = it.textDraftVersion + 1,
-                    isLoadingPhoto = false
+                    isLoadingPhoto = false,
+                    autoApplied = false
                 )
             }
             // Cores da foto (Fase 1): extração fora da thread de UI.
@@ -681,8 +689,105 @@ class EditorViewModel(
         }
     }
 
+    /**
+     * Automático de um toque (11/12): analisa a foto original
+     * (amostra reduzida, fora da thread principal) e ajusta
+     * Luz/Cor num passo do histórico. Tocar de novo — ou no
+     * Desfazer do selo — restaura exatamente os campos que ele
+     * mexeu. Mexer manualmente em Luz/Cor aposenta o selo (ver
+     * [updateRecipeDraft]): o ajuste vira do usuário.
+     */
+    fun toggleAuto() {
+        val baseline = autoBaseline
+        if (_uiState.value.autoApplied && baseline != null) {
+            val restored = AutoAdjust.restore(history.current, baseline)
+            autoBaseline = null
+            history.commit(restored)
+            clearAppliedPresetTracking()
+            clearCompareOverride()
+            persistDraft()
+            _uiState.update {
+                it.copy(
+                    recipe = restored,
+                    autoApplied = false,
+                    canUndo = history.canUndo,
+                    canRedo = history.canRedo
+                )
+            }
+            refreshRender()
+            return
+        }
+        val bitmap = previewBitmap ?: return
+        viewModelScope.launch {
+            val stats = withContext(Dispatchers.Default) {
+                if (bitmap.isRecycled || previewBitmap !== bitmap) {
+                    null
+                } else {
+                    val sample = samplePixels(bitmap)
+                    if (sample == null) null else AutoAdjust.statsFromPixels(sample)
+                }
+            } ?: return@launch
+            if (previewBitmap !== bitmap) return@launch
+            val before = history.current
+            val adjusted = AutoAdjust.apply(before, stats)
+            autoBaseline = before
+            history.commit(adjusted)
+            clearAppliedPresetTracking()
+            clearCompareOverride()
+            persistDraft()
+            _uiState.update {
+                it.copy(
+                    recipe = adjusted,
+                    autoApplied = true,
+                    canUndo = history.canUndo,
+                    canRedo = history.canRedo
+                )
+            }
+            refreshRender()
+        }
+    }
+
+    /** Pixels de uma amostra de no máximo 160px do lado maior. */
+    private fun samplePixels(bitmap: Bitmap): IntArray? {
+        return try {
+            val maxSide = maxOf(bitmap.width, bitmap.height)
+            val scaled = if (maxSide <= 160) {
+                bitmap
+            } else {
+                val scale = 160f / maxSide
+                Bitmap.createScaledBitmap(
+                    bitmap,
+                    (bitmap.width * scale).toInt().coerceAtLeast(1),
+                    (bitmap.height * scale).toInt().coerceAtLeast(1),
+                    true
+                )
+            }
+            val pixels = IntArray(scaled.width * scaled.height)
+            scaled.getPixels(pixels, 0, scaled.width, 0, 0, scaled.width, scaled.height)
+            if (scaled !== bitmap) scaled.recycle()
+            pixels
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** Aposenta o selo do Automático sem mexer na receita. */
+    private fun clearAutoTracking() {
+        autoBaseline = null
+        if (_uiState.value.autoApplied) {
+            _uiState.update { it.copy(autoApplied = false) }
+        }
+    }
+
     /** Arrasto de slider: atualiza o preview sem entrar no histórico. */
     fun updateRecipeDraft(recipe: Recipe) {
+        // Mexeu em Luz/Cor na mão: o selo do Automático sai e o
+        // ajuste passa a ser do usuário (sem restaurar nada).
+        if (_uiState.value.autoApplied &&
+            AutoAdjust.lightColorChanged(history.current, recipe)
+        ) {
+            clearAutoTracking()
+        }
         history.preview(recipe)
         clearAppliedPresetTracking()
         clearCompareOverride()
@@ -703,6 +808,7 @@ class EditorViewModel(
 
     fun undo() {
         val recipe = history.undo() ?: return
+        clearAutoTracking()
         clearAppliedPresetTracking()
         clearCompareOverride()
         persistDraft()
@@ -718,6 +824,7 @@ class EditorViewModel(
 
     fun redo() {
         val recipe = history.redo() ?: return
+        clearAutoTracking()
         clearAppliedPresetTracking()
         clearCompareOverride()
         persistDraft()
@@ -733,6 +840,7 @@ class EditorViewModel(
 
     fun resetAdjustments() {
         history.commit(Recipe.IDENTITY)
+        clearAutoTracking()
         clearAppliedPresetTracking()
         clearCompareOverride()
         currentGeometry = Geometry.IDENTITY
@@ -914,6 +1022,7 @@ class EditorViewModel(
     }
 
     fun applyPreset(preset: Preset) {
+        clearAutoTracking()
         presetBaseRecipe = history.current
         appliedPreset = preset
         val blended = history.current.interpolatedTo(preset.recipe, 1f)

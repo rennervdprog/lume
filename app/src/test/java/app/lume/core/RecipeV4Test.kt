@@ -11,7 +11,7 @@ class RecipeV4Test {
     @Test
     fun padraoV4EIdentidade() {
         val recipe = Recipe()
-        assertEquals(4, Recipe.CURRENT_VERSION)
+        assertEquals(5, Recipe.CURRENT_VERSION)
         assertEquals(0f, recipe.levelsBlack, 0f)
         assertEquals(0f, recipe.levelsMid, 0f)
         assertEquals(0f, recipe.levelsWhite, 0f)

@@ -109,6 +109,9 @@
     <string name="editor_blur">Desfoque</string>
     <string name="editor_skin">Pele</string>
     <string name="editor_grain">Grão</string>
+    <string name="editor_sharpness">Nitidez</string>
+    <string name="editor_noise_reduction">Redução de ruído</string>
+    <string name="editor_auto_applied">Automático aplicado</string>
     <string name="editor_smooth_skin">Suavizar pele</string>
     <string name="editor_levels_black_point">Ponto preto</string>
     <string name="editor_levels_midtone">Meio-tom</string>

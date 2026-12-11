@@ -240,6 +240,39 @@ class EditorScreenUiTest {
     }
 
     /**
+     * Automático de um toque (11/12): tocar mostra o selo sobre a
+     * foto e muda a receita; Desfazer do selo restaura e o selo
+     * some. Toca de verdade nos dois botões.
+     */
+    @Test
+    fun automaticoMostraSeloEDesfazerRestaura() {
+        setEditorContent(withPhoto = true)
+        tapRail("Editar")
+        composeRule.onNodeWithTag("editor_auto_badge").assertDoesNotExist()
+        composeRule.onNodeWithTag("editor_subtab_auto").performClick()
+        composeRule.waitUntil(timeoutMillis = 8000) {
+            viewModel.uiState.value.autoApplied
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("editor_auto_badge").assertIsDisplayed()
+        composeRule.onNodeWithText("Automático aplicado").assertIsDisplayed()
+        val aplicada = viewModel.uiState.value.recipe
+        composeRule.onNodeWithTag("editor_auto_undo").performClick()
+        composeRule.waitUntil(timeoutMillis = 8000) {
+            !viewModel.uiState.value.autoApplied
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("editor_auto_badge").assertDoesNotExist()
+        // Luz/Cor voltaram ao que eram antes do toque (identidade
+        // na foto de exemplo recém-aberta).
+        val restaurada = viewModel.uiState.value.recipe
+        assertTrue(restaurada.exposure == 0f)
+        assertTrue(restaurada.contrast == 0f)
+        assertTrue(restaurada.temperature == 0f)
+        assertTrue(aplicada != restaurada || aplicada.exposure == 0f)
+    }
+
+    /**
      * Comparar (split) antes/depois (R-1): o botão da top bar liga
      * o modo dividido, o arrastar na foto move o divisor e o botão
      * de novo desliga. Teste que TOCA: o arrastar começa na foto

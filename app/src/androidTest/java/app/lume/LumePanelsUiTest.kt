@@ -262,27 +262,70 @@ class LumePanelsUiTest {
         var selectedSub by mutableStateOf("clarity")
         composeRule.setContent {
             LumeTheme {
-                AdjustPanel(
-                    recipe = Recipe(clarity = 10f, vignette = 20f),
-                    isPro = false,
-                    selectedSub = selectedSub,
-                    onSubSelect = { selectedSub = it },
-                    hslChannel = 0,
-                    onHslChannelSelect = {},
-                    hslAttr = "hue",
-                    onHslAttrSelect = {},
-                    onDraft = {},
-                    onCommit = {},
-                    onRequestPaywall = {}
-                )
+                // Detalhe completo (11/12) tem 6 sliders: o harness
+                // rola como o painel real rola.
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    AdjustPanel(
+                        recipe = Recipe(clarity = 10f, vignette = 20f),
+                        isPro = false,
+                        selectedSub = selectedSub,
+                        onSubSelect = { selectedSub = it },
+                        hslChannel = 0,
+                        onHslChannelSelect = {},
+                        hslAttr = "hue",
+                        onHslAttrSelect = {},
+                        onDraft = {},
+                        onCommit = {},
+                        onRequestPaywall = {}
+                    )
+                }
             }
         }
         // Redesenho passo 1: Claridade mora no grupo Detalhe; a
         // Vinheta mudou para Efeitos e NÃO aparece aqui.
-        composeRule.onNodeWithText("Claridade").assertIsDisplayed()
+        composeRule.onNodeWithText("Claridade").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("+10").assertIsDisplayed()
         composeRule.onNodeWithText("Vinheta").assertDoesNotExist()
         uitestShot("14_ajustar_efeitos")
+    }
+
+    @Test
+    fun painelDetalhe_mostraSeisSliders() {
+        var selectedSub by mutableStateOf("sharpness")
+        composeRule.setContent {
+            LumeTheme {
+                Column(
+                    Modifier
+                        .verticalScroll(rememberScrollState())
+                        .testTag("painel_scroll")
+                ) {
+                    AdjustPanel(
+                        recipe = Recipe(sharpness = 40f, grain = 25f),
+                        isPro = false,
+                        selectedSub = selectedSub,
+                        onSubSelect = { selectedSub = it },
+                        hslChannel = 0,
+                        onHslChannelSelect = {},
+                        hslAttr = "hue",
+                        onHslAttrSelect = {},
+                        onDraft = {},
+                        onCommit = {},
+                        onRequestPaywall = {}
+                    )
+                }
+            }
+        }
+        // Detalhe completo (11/12): Nitidez, Redução de ruído e
+        // Grão novos, depois Claridade, Desfoque e Pele. Desfoque
+        // e Pele são Pro: sem Pro viram linha travada com o nome.
+        composeRule.onNodeWithText("Nitidez").assertIsDisplayed()
+        composeRule.onNodeWithText("40%").assertIsDisplayed()
+        composeRule.onNodeWithText("Redução de ruído").assertIsDisplayed()
+        composeRule.onNodeWithText("Grão").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("25%").assertIsDisplayed()
+        composeRule.onNodeWithText("Claridade").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Desfoque").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Pele").performScrollTo().assertIsDisplayed()
     }
     @Test
     fun painelFiltro_mostraMiniaturasEIntensidade() {
@@ -446,6 +489,7 @@ class LumePanelsUiTest {
         // real é a sub-aba).
         selectedSub = "blur"
         composeRule.waitForIdle()
+        composeRule.onNodeWithText("Desfoque").performScrollTo()
         composeRule.onNodeWithText("Desfoque").performClick()
         Assert.assertEquals(2, paywallRequests)
         // RGB é grátis: a seção aparece no grupo Cor, sem paywall.

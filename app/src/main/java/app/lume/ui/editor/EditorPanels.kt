@@ -159,7 +159,8 @@ internal val ADJUST_GROUP_ORDER: List<String> = listOf("Luz", "Cor", "Efeitos", 
  * percorre (dentro do grupo, passando ao próximo no fim).
  * Reagrupado no redesenho: Curva e Níveis moram na Luz (como no
  * vídeo), Desvio de matiz na Cor, Névoa/Gama/Vinheta/Fade nos
- * Efeitos e Claridade/Desfoque/Pele no Detalhe.
+ * Efeitos e Nitidez/Ruído/Grão/Claridade/Desfoque/Pele no Detalhe
+ * (Detalhe completo, 11/12).
  */
 internal val ADJUST_TOOL_ORDER: List<String> = listOf(
     "exposure", "contrast", "highlights", "shadows", "whites", "blacks",
@@ -167,7 +168,7 @@ internal val ADJUST_TOOL_ORDER: List<String> = listOf(
     "temperature", "tint", "vibrance", "saturation", "hsl", "rgb", "balance",
     "hueShift",
     "haze", "gamma", "vignette", "fade",
-    "clarity", "blur", "smooth"
+    "sharpness", "noise", "grain", "clarity", "blur", "smooth"
 )
 
 /** Grupo de uma sub-ferramenta do Editar, pela ordem canônica. */
@@ -517,14 +518,16 @@ internal fun EditorToolRail(
  * num grupo abre as configurações dele num painel acima da
  * sub-aba (um grupo por vez); tocar de novo no grupo aberto
  * fecha. Sem texto explicativo: só ícone e rótulo. O Automático
- * ainda NÃO tem ação real no motor (lacuna sinalizada ao dono em
- * 11/12): o toque não finge efeito nenhum até ele decidir.
+ * (11/12) ajusta Luz/Cor de um toque e mostra o selo com
+ * Desfazer sobre a foto; tocar de novo desfaz.
  */
 @Composable
 internal fun EditSubTab(
     selectedGroup: String?,
     onGroupSelect: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    autoApplied: Boolean = false,
+    onAutoTap: () -> Unit = {}
 ) {
     val groupIcons: Map<String, (Color, Color) -> ImageVector> = mapOf(
         "Luz" to SolarizeIcons::light,
@@ -533,14 +536,13 @@ internal fun EditSubTab(
         "Detalhe" to SolarizeIcons::detail
     )
     val entries = buildList {
-        // Automático: sem ação real por enquanto (ver doc acima).
         add(
             RailEntry(
                 testTag = "editor_subtab_auto",
                 label = stringResource(R.string.editor_group_auto),
                 icon = SolarizeIcons::auto,
-                selected = false,
-                onClick = {}
+                selected = autoApplied,
+                onClick = onAutoTap
             )
         )
         ADJUST_GROUP_ORDER.forEach { group ->
@@ -851,6 +853,33 @@ internal fun AdjustPanel(
             }
             else -> {
                 AdjustSliderRow(
+                    id = "sharpness", label = stringResource(R.string.editor_sharpness),
+                    value = recipe.sharpness,
+                    valueRange = 0f..100f,
+                    formatValue = { "${it.roundToInt()}%" },
+                    recipe = recipe, onSubSelect = onSubSelect,
+                    onDraft = onDraft, onCommit = onCommit,
+                    update = { r, v -> r.copy(sharpness = v) }
+                )
+                AdjustSliderRow(
+                    id = "noise", label = stringResource(R.string.editor_noise_reduction),
+                    value = recipe.noiseReduction,
+                    valueRange = 0f..100f,
+                    formatValue = { "${it.roundToInt()}%" },
+                    recipe = recipe, onSubSelect = onSubSelect,
+                    onDraft = onDraft, onCommit = onCommit,
+                    update = { r, v -> r.copy(noiseReduction = v) }
+                )
+                AdjustSliderRow(
+                    id = "grain", label = stringResource(R.string.editor_grain),
+                    value = recipe.grain,
+                    valueRange = 0f..100f,
+                    formatValue = { "${it.roundToInt()}%" },
+                    recipe = recipe, onSubSelect = onSubSelect,
+                    onDraft = onDraft, onCommit = onCommit,
+                    update = { r, v -> r.copy(grain = v) }
+                )
+                AdjustSliderRow(
                     id = "clarity", label = stringResource(R.string.editor_clarity), value = recipe.clarity,
                     valueRange = -100f..100f, formatValue = ::formatSigned,
                     recipe = recipe, onSubSelect = onSubSelect,
@@ -979,6 +1008,7 @@ private fun Recipe.withGroupReset(group: String): Recipe = when (group) {
         haze = 0f, gamma = 0f, vignette = 0f, fade = 0f
     )
     else -> copy(
+        sharpness = 0f, noiseReduction = 0f, grain = 0f,
         clarity = 0f, blur = 0f, smoothSkin = 0f
     )
 }
@@ -1990,6 +2020,24 @@ internal fun HistoryPanel(
         }
         if (recipe.rgbB != 0f) {
             add(Triple(stringResource(R.string.editor_history_rgb_blue), formatSigned(recipe.rgbB), recipe.copy(rgbB = 0f)))
+        }
+        if (recipe.sharpness != 0f) {
+            add(
+                Triple(
+                    stringResource(R.string.editor_sharpness),
+                    "${recipe.sharpness.roundToInt()}%",
+                    recipe.copy(sharpness = 0f)
+                )
+            )
+        }
+        if (recipe.noiseReduction != 0f) {
+            add(
+                Triple(
+                    stringResource(R.string.editor_noise_reduction),
+                    "${recipe.noiseReduction.roundToInt()}%",
+                    recipe.copy(noiseReduction = 0f)
+                )
+            )
         }
         if (recipe.blur != 0f) {
             add(
@@ -3250,6 +3298,12 @@ internal fun PresetRecipeStack(preset: Preset, modifier: Modifier = Modifier) {
         if (recipe.rgbR != 0f) add(stringResource(R.string.editor_history_rgb_red) to formatSigned(recipe.rgbR))
         if (recipe.rgbG != 0f) add(stringResource(R.string.editor_history_rgb_green) to formatSigned(recipe.rgbG))
         if (recipe.rgbB != 0f) add(stringResource(R.string.editor_history_rgb_blue) to formatSigned(recipe.rgbB))
+        if (recipe.sharpness != 0f) {
+            add(stringResource(R.string.editor_sharpness) to "${recipe.sharpness.roundToInt()}%")
+        }
+        if (recipe.noiseReduction != 0f) {
+            add(stringResource(R.string.editor_noise_reduction) to "${recipe.noiseReduction.roundToInt()}%")
+        }
         if (recipe.blur != 0f) add(stringResource(R.string.editor_blur) to "${recipe.blur.roundToInt()}%")
         if (recipe.smoothSkin != 0f) {
             add(stringResource(R.string.editor_smooth_skin) to "${recipe.smoothSkin.roundToInt()}%")

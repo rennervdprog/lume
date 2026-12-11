@@ -24,7 +24,9 @@ import kotlinx.serialization.Serializable
  * com default identidade. A v4 (0.14.0) adiciona o Ajustar Pro do
  * motor GPUImage — níveis, balanço de cor, névoa, gama, giro de cor,
  * RGB, desfoque, suavizar pele — e as camadas de efeito artístico e
- * mistura (dupla exposição), todas com default identidade. Ao adicionar
+ * mistura (dupla exposição), todas com default identidade. A v5
+ * adiciona nitidez e redução de ruído (Detalhe completo), também
+ * com default identidade. Ao adicionar
  * um campo, incremente [CURRENT_VERSION], dê default identidade e estenda
  * [interpolatedTo] e [clamped]. Nunca quebre receitas/presets antigos sem migração.
  */
@@ -88,6 +90,10 @@ data class Recipe(
     val blur: Float = 0f,
     /** Suavizar pele (bilateral), 0..100 (0 = sem suavizar). */
     val smoothSkin: Float = 0f,
+    /** Nitidez (v5), 0..100 (0 = sem nitidez extra). */
+    val sharpness: Float = 0f,
+    /** Redução de ruído (v5, bilateral), 0..100 (0 = sem reduzir). */
+    val noiseReduction: Float = 0f,
     /**
      * Efeito artístico (v4): id de [app.lume.imaging.ArtisticEffect]
      * ("toon", "sketch"...) ou null = sem efeito. Discreto, como o LUT.
@@ -161,6 +167,8 @@ data class Recipe(
             rgbB = lerpIfSet(rgbB, other.rgbB),
             blur = lerpIfSet(blur, other.blur),
             smoothSkin = lerpIfSet(smoothSkin, other.smoothSkin),
+            sharpness = lerpIfSet(sharpness, other.sharpness),
+            noiseReduction = lerpIfSet(noiseReduction, other.noiseReduction),
             // Efeito artístico e mistura são discretos, como o LUT.
             artisticEffect = if (f <= 0f || other.artisticEffect == null) artisticEffect else other.artisticEffect,
             artisticIntensity = if (other.artisticEffect == null) artisticIntensity else lerp(artisticIntensity, other.artisticIntensity),
@@ -187,7 +195,7 @@ data class Recipe(
         curve = curve.clamped(),
         clarity = clarity.coerceIn(-100f, 100f),
         vignette = vignette.coerceIn(-100f, 100f),
-        grain = grain.coerceIn(-100f, 100f),
+        grain = grain.coerceIn(0f, 100f),
         fade = fade.coerceIn(-100f, 100f),
         lutId = lutId?.ifBlank { null },
         lutIntensity = lutIntensity.coerceIn(0f, 1f),
@@ -205,6 +213,8 @@ data class Recipe(
         rgbB = rgbB.coerceIn(-100f, 100f),
         blur = blur.coerceIn(0f, 100f),
         smoothSkin = smoothSkin.coerceIn(0f, 100f),
+        sharpness = sharpness.coerceIn(0f, 100f),
+        noiseReduction = noiseReduction.coerceIn(0f, 100f),
         artisticEffect = artisticEffect?.ifBlank { null },
         artisticIntensity = artisticIntensity.coerceIn(0f, 1f),
         blendMode = blendMode?.ifBlank { null },
@@ -212,7 +222,7 @@ data class Recipe(
     )
 
     companion object {
-        const val CURRENT_VERSION: Int = 4
+        const val CURRENT_VERSION: Int = 5
         val IDENTITY: Recipe = Recipe()
     }
 }

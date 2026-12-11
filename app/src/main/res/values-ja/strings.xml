@@ -126,6 +126,10 @@
     <string name="editor_blur">ぼかし</string>
     <string name="editor_skin">肌</string>
     <string name="editor_grain">粒子</string>
+    <!-- TODO(i18n): confirmar termos de Detalhe/Automático com nativo. -->
+    <string name="editor_sharpness">シャープネス</string>
+    <string name="editor_noise_reduction">ノイズ軽減</string>
+    <string name="editor_auto_applied">自動調整を適用しました</string>
     <string name="editor_smooth_skin">肌をなめらかにする</string>
     <string name="editor_levels_black_point">ブラックポイント</string>
     <string name="editor_levels_midtone">中間調</string>
