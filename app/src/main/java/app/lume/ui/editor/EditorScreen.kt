@@ -2254,6 +2254,7 @@ fun EditorScreen(
                                 selectedTool == EditorTool.TEXT && textEditing ->
                                     260.dp
                                 selectedTool == EditorTool.TEXT -> 360.dp
+                                selectedTool == EditorTool.FILTER -> 420.dp
                                 else -> 320.dp
                             }
                         )
@@ -2396,6 +2397,8 @@ fun EditorScreen(
                             recentPresets = state.recentPresetIds.mapNotNull { id ->
                                 state.presets.find { it.id == id }
                             },
+                            favoritePresetIds = state.favoritePresetIds,
+                            onToggleFavorite = { viewModel.toggleFavoritePreset(it) },
                             onPeekPreset = { preset, peek ->
                                 if (peek) {
                                     viewModel.peekPreset(preset)

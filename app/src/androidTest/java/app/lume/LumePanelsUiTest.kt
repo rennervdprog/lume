@@ -347,17 +347,23 @@ class LumePanelsUiTest {
                 )
             }
         }
+        // Grade de miniaturas vivas (11/12): Original + presets,
+        // chips de categoria fixos no topo.
+        composeRule.onNodeWithTag("preset_grid").assertIsDisplayed()
         composeRule.onNodeWithText("Original").assertIsDisplayed()
         composeRule.onNodeWithText("Luz da Manhã").assertIsDisplayed()
         composeRule.onNodeWithText("Embaralhar").assertIsDisplayed()
-        composeRule.onNodeWithText("Todos").assertIsDisplayed()
-        composeRule.onNodeWithText("Categorias").assertIsDisplayed()
-        // 0.15.6: a intensidade é sempre visível (desativada sem
-        // preset aplicado) — já está lá antes de aplicar.
-        composeRule.onNodeWithText("Intensidade").assertIsDisplayed()
-        // Aplicar um preset mantém o slider de intensidade.
+        composeRule.onNodeWithText("Todas").assertIsDisplayed()
+        composeRule.onNodeWithText("Favoritos").assertIsDisplayed()
+        // Intensidade só aparece com preset aplicado (preview).
+        composeRule.onNodeWithText("Intensidade").assertDoesNotExist()
         composeRule.onNodeWithText("Luz da Manhã").performClick()
+        Assert.assertEquals("Luz da Manhã", appliedName)
         composeRule.onNodeWithText("Intensidade").assertIsDisplayed()
+        // Original limpa o preset e a intensidade some.
+        composeRule.onNodeWithTag("preset_cell_original").performClick()
+        Assert.assertEquals(null, appliedName)
+        composeRule.onNodeWithText("Intensidade").assertDoesNotExist()
         uitestShot("15_filtro")
     }
 
@@ -384,17 +390,19 @@ class LumePanelsUiTest {
                 )
             }
         }
+        // LUTs/Meus LUTs são chips no fim da fileira rolável.
+        composeRule.onNodeWithTag("preset_chip_luts").performScrollTo()
         composeRule.onNodeWithText("LUTs").assertIsDisplayed()
+        composeRule.onNodeWithTag("preset_chip_my_luts").performScrollTo()
         composeRule.onNodeWithText("Meus LUTs").assertIsDisplayed()
-        composeRule.onNodeWithText("LUTs").performClick()
+        composeRule.onNodeWithTag("preset_chip_luts").performScrollTo()
+        composeRule.onNodeWithTag("preset_chip_luts").performClick()
         composeRule.onNodeWithText("Sem LUT").assertIsDisplayed()
         composeRule.onNodeWithText("Importar").assertIsDisplayed()
         // O primeiro LUT está visível na tira sem rolar.
         composeRule.onNodeWithText("Laranja & Verde-azulado").assertIsDisplayed()
-        // 0.15.6: a intensidade do LUT é sempre visível (desativada
-        // sem LUT aplicado) — já está lá antes de aplicar.
-        composeRule.onNodeWithText("Intensidade do LUT").assertIsDisplayed()
-        // Aplicar um LUT mantém o slider de intensidade do LUT.
+        // Intensidade do LUT só com LUT aplicado.
+        composeRule.onNodeWithText("Intensidade do LUT").assertDoesNotExist()
         composeRule.onNodeWithText("Laranja & Verde-azulado").performClick()
         composeRule.onNodeWithText("Intensidade do LUT").assertIsDisplayed()
         uitestShot("17_filtro_luts")
@@ -524,15 +532,13 @@ class LumePanelsUiTest {
                 )
             }
         }
-        composeRule.onNodeWithText("Efeitos").performScrollTo()
+        composeRule.onNodeWithTag("preset_chip_effects").performScrollTo()
         composeRule.onNodeWithText("Efeitos").assertIsDisplayed()
-        composeRule.onNodeWithText("Efeitos").performClick()
+        composeRule.onNodeWithTag("preset_chip_effects").performClick()
         composeRule.onNodeWithText("Sem efeito").assertIsDisplayed()
         composeRule.onNodeWithText("Toon").assertIsDisplayed()
-        // 0.15.6: a intensidade do efeito é sempre visível
-        // (desativada sem efeito aplicado) — já está lá antes.
-        composeRule.onNodeWithText("Intensidade do efeito").assertIsDisplayed()
-        // Aplicar um efeito mantém o slider de intensidade do efeito.
+        // Intensidade do efeito só com efeito aplicado.
+        composeRule.onNodeWithText("Intensidade do efeito").assertDoesNotExist()
         composeRule.onNodeWithText("Toon").performClick()
         composeRule.onNodeWithText("Intensidade do efeito").assertIsDisplayed()
         uitestShot("19_filtro_efeitos")
@@ -562,14 +568,13 @@ class LumePanelsUiTest {
                 )
             }
         }
-        composeRule.onNodeWithText("Efeitos").performScrollTo()
-        composeRule.onNodeWithText("Efeitos").performClick()
+        composeRule.onNodeWithTag("preset_chip_effects").performScrollTo()
+        composeRule.onNodeWithTag("preset_chip_effects").performClick()
         composeRule.onNodeWithText("Toon").performClick()
         Assert.assertTrue(paywallRequested)
-        // Nada foi aplicado — mas 0.15.6 deixa a intensidade sempre
-        // visível (desativada sem efeito aplicado), então o slider
-        // continua lá; o que prova o bloqueio é o paywall acima.
-        composeRule.onNodeWithText("Intensidade do efeito").assertIsDisplayed()
+        // Nada foi aplicado: sem efeito, sem slider de intensidade;
+        // o que prova o bloqueio é o paywall acima.
+        composeRule.onNodeWithText("Intensidade do efeito").assertDoesNotExist()
     }
 
     @Test
@@ -919,7 +924,7 @@ class LumePanelsUiTest {
     }
 
     @Test
-    fun painelFiltro_mostraLinhaRecentes() {
+    fun painelFiltro_chipRecentesFiltraGrade() {
         // Um só setContent dirigido por estado: setContent não pode
         // ser chamado 2x no mesmo teste (o erro do CI) — a segunda
         // fase muda o estado e espera a recomposição.
@@ -942,15 +947,17 @@ class LumePanelsUiTest {
                 )
             }
         }
-        // 0.15.6: com recentes, a linha "Recentes" aparece acima da
-        // tira de presets.
-        composeRule.onNodeWithText("Recentes").assertIsDisplayed()
-        // Sem recentes, a linha não existe.
+        // Com recentes, a chip Recentes filtra a grade pra eles.
+        composeRule.onNodeWithTag("preset_chip_recents").assertIsDisplayed()
+        composeRule.onNodeWithTag("preset_chip_recents").performClick()
+        composeRule.onNodeWithText("Luz da Manhã").assertIsDisplayed()
+        composeRule.onNodeWithText("Tarde Dourada").assertDoesNotExist()
+        // Sem recentes, a chip não existe.
         recentPresets = emptyList()
         composeRule.waitForIdle()
         Assert.assertTrue(
-            "sem recentes a linha Recentes não deveria existir",
-            composeRule.onAllNodesWithText("Recentes")
+            "sem recentes a chip Recentes não deveria existir",
+            composeRule.onAllNodesWithTag("preset_chip_recents")
                 .fetchSemanticsNodes().isEmpty()
         )
         uitestShot("24_filtro_recentes")
@@ -1199,9 +1206,9 @@ class LumePanelsUiTest {
     }
 
     @Test
-    fun painelFiltro_mostraColecoesEmLinhas() {
-        // 0.15.9: a aba Categorias lista as coleções em linhas —
-        // nome inteiro, contador e seta — sem truncar.
+    fun painelFiltro_chipCategoriaFiltraGrade() {
+        // Chips de categoria (11/12): tocar filtra a grade pros
+        // presets da coleção, sem drill-down.
         composeRule.setContent {
             LumeTheme {
                 FilterPanel(
@@ -1219,15 +1226,65 @@ class LumePanelsUiTest {
                 )
             }
         }
-        composeRule.onNodeWithText("Categorias").performClick()
-        composeRule.onNodeWithText("Filme e Vintage").assertIsDisplayed()
-        composeRule.onNodeWithText("Comida e Produto").assertIsDisplayed()
-        // Três coleções têm 6 presets cada.
-        composeRule.onAllNodesWithText("6").assertCountEquals(3)
-        // Abrir a coleção mostra os presets dela em linhas + a volta.
-        composeRule.onNodeWithText("Filme e Vintage").performClick()
+        composeRule.onNodeWithTag("preset_chip_collection_Filme e Vintage")
+            .performScrollTo()
+        composeRule.onNodeWithTag("preset_chip_collection_Filme e Vintage")
+            .performClick()
         composeRule.onNodeWithText("Filme 400").assertIsDisplayed()
-        composeRule.onNodeWithText("Todas as categorias").assertIsDisplayed()
+        composeRule.onNodeWithText("Luz da Manhã").assertDoesNotExist()
+        // Voltar pra Todas mostra tudo de novo.
+        composeRule.onNodeWithTag("preset_chip_all").performScrollTo()
+        composeRule.onNodeWithTag("preset_chip_all").performClick()
+        composeRule.onNodeWithText("Luz da Manhã").assertIsDisplayed()
         uitestShot("26_filtro_colecoes")
     }
+
+    @Test
+    fun painelFiltro_favoritoSemAplicarEFiltra() {
+        var appliedName: String? by mutableStateOf(null)
+        var favorites by mutableStateOf(emptyList<String>())
+        composeRule.setContent {
+            LumeTheme {
+                FilterPanel(
+                    presets = BuiltInPresets.all,
+                    preview = null,
+                    appliedPresetName = appliedName,
+                    presetIntensity = 1f,
+                    onApplyPreset = { appliedName = it.name },
+                    onClearPreset = { appliedName = null },
+                    onIntensityChange = {},
+                    onIntensityFinished = {},
+                    onSavePresetClick = {},
+                    onSharePresetClick = {},
+                    onShuffleClick = {},
+                    favoritePresetIds = favorites,
+                    onToggleFavorite = { id ->
+                        favorites = if (id in favorites) {
+                            favorites - id
+                        } else {
+                            favorites + id
+                        }
+                    }
+                )
+            }
+        }
+        // Favoritos vazia: texto curto dentro do painel.
+        composeRule.onNodeWithTag("preset_chip_favorites").performClick()
+        composeRule.onNodeWithText(
+            "Nenhum favorito ainda. Toque no coração de um preset " +
+                "para ele aparecer aqui."
+        ).assertIsDisplayed()
+        composeRule.onNodeWithTag("preset_chip_all").performClick()
+        // Coração favorita SEM aplicar o preset.
+        composeRule.onNodeWithTag("preset_favorite_builtin-luz-da-manha")
+            .performClick()
+        Assert.assertEquals(listOf("builtin-luz-da-manha"), favorites)
+        Assert.assertEquals(null, appliedName)
+        // A chip Favoritos mostra só o favoritado.
+        composeRule.onNodeWithTag("preset_chip_favorites").performClick()
+        composeRule.onNodeWithText("Luz da Manhã").assertIsDisplayed()
+        composeRule.onNodeWithText("Tarde Dourada").assertDoesNotExist()
+        uitestShot("27_filtro_favoritos")
+    }
+
 }

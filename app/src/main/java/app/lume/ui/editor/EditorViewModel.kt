@@ -19,6 +19,7 @@ import app.lume.core.CubeParser
 import app.lume.core.EditHistory
 import app.lume.core.Geometry
 import app.lume.core.Preset
+import app.lume.core.PresetCatalog
 import app.lume.data.PresetLimitReached
 import app.lume.core.Recipe
 import app.lume.core.argbToHex
@@ -100,6 +101,8 @@ data class EditorUiState(
     val paletteColors: List<Int> = emptyList(),
     /** Ids dos últimos presets usados (máx. 4, o mais recente primeiro). */
     val recentPresetIds: List<String> = emptyList(),
+    /** Ids dos presets favoritados (coração na miniatura). */
+    val favoritePresetIds: List<String> = emptyList(),
     val recentColorHexes: List<String> = emptyList(),
     /** A dica do gesto segurar-pra-ver-original já foi exibida uma vez. */
     val originalHintShown: Boolean = false,
@@ -209,6 +212,16 @@ class EditorViewModel(
                 }
                 .collect { ids ->
                     _uiState.update { it.copy(recentPresetIds = ids) }
+                }
+        }
+        viewModelScope.launch {
+            appContext.appDataStore.data
+                .map { prefs ->
+                    prefs[PreferenceKeys.FAVORITE_PRESET_IDS].orEmpty()
+                        .split(",").filter { it.isNotBlank() }
+                }
+                .collect { ids ->
+                    _uiState.update { it.copy(favoritePresetIds = ids) }
                 }
         }
         viewModelScope.launch {
@@ -1067,7 +1080,20 @@ class EditorViewModel(
         }
     }
 
-    /** Volta à receita de antes do preset (cartão "Original" da tira). */
+    /** Coração da miniatura: favorita/desfavorita sem aplicar. */
+    fun toggleFavoritePreset(presetId: String) {
+        val ids = PresetCatalog.toggleFavorite(
+            _uiState.value.favoritePresetIds, presetId
+        )
+        _uiState.update { it.copy(favoritePresetIds = ids) }
+        viewModelScope.launch {
+            appContext.appDataStore.edit { prefs ->
+                prefs[PreferenceKeys.FAVORITE_PRESET_IDS] = ids.joinToString(",")
+            }
+        }
+    }
+
+    /** Volta à receita de antes do preset (célula "Original" da grade). */
     fun clearPreset() {
         val base = presetBaseRecipe ?: return
         appliedPreset = null

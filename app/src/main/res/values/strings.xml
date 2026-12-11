@@ -131,11 +131,15 @@
     <string name="editor_history_clear_all">Limpar tudo</string>
     <string name="editor_history_empty">Nenhuma edição ainda. Mexa num controle ou aplique um preset — cada passo aparece aqui para remover um só.</string>
     <string name="editor_copy_edit">Copiar edição</string>
-    <string name="editor_filter_all">Todos</string>
+    <string name="editor_filter_all">Todas</string>
     <string name="editor_filter_luts">LUTs</string>
     <string name="editor_filter_my_luts">Meus LUTs</string>
     <string name="editor_filter_categories">Categorias</string>
     <string name="editor_filter_effects">Efeitos</string>
+    <string name="editor_filter_favorites">Favoritos</string>
+    <string name="editor_no_favorites_yet">Nenhum favorito ainda. Toque no coração de um preset para ele aparecer aqui.</string>
+    <string name="editor_favorite_add">Favoritar %1$s</string>
+    <string name="editor_favorite_remove">Desfavoritar %1$s</string>
     <string name="editor_all_categories">Todas as categorias</string>
     <string name="editor_shuffle">Embaralhar</string>
     <string name="editor_lut_intensity">Intensidade do LUT</string>

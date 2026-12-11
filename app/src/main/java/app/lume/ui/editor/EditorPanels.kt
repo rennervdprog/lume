@@ -19,6 +19,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -33,18 +34,20 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -113,6 +116,7 @@ import app.lume.core.HslChannel
 import app.lume.core.HslChannels
 import app.lume.core.Geometry
 import app.lume.core.Preset
+import app.lume.core.PresetCatalog
 import app.lume.core.ProPolicy
 import app.lume.core.Recipe
 import app.lume.core.RecipeColorMatrix
@@ -2213,10 +2217,16 @@ internal fun HistoryPanel(
     }
 }
 
-/** Abas do painel Filtro: presets (Todos + coleções), LUTs e efeitos artísticos. */
+/**
+ * Chips do painel Predefinições (11/12): Todas, Favoritos, Recentes,
+ * uma chip por coleção (as categorias reais dos presets, incluindo a
+ * dos presets do usuário), LUTs, Meus LUTs e Efeitos. Nada do painel
+ * antigo some — só muda a organização: grade em vez de lista.
+ */
 sealed interface FilterTab {
     data object All : FilterTab
-    data object Categories : FilterTab
+    data object Favorites : FilterTab
+    data object Recents : FilterTab
     data object Luts : FilterTab
     data object MyLuts : FilterTab
     data object Effects : FilterTab
@@ -2253,6 +2263,8 @@ internal fun FilterPanel(
     onRequestPaywall: () -> Unit = {},
     initialTab: FilterTab = FilterTab.All,
     recentPresets: List<Preset> = emptyList(),
+    favoritePresetIds: List<String> = emptyList(),
+    onToggleFavorite: (String) -> Unit = {},
     onPeekPreset: (Preset, Boolean) -> Unit = { _, _ -> },
     onPeekLut: (String?, Boolean) -> Unit = { _, _ -> },
     scrollToPresetName: String? = null,
@@ -2261,95 +2273,84 @@ internal fun FilterPanel(
 ) {
     val appliedPreset = presets.firstOrNull { it.name == appliedPresetName }
     var selectedTab by remember(presets) { mutableStateOf(initialTab) }
-    val collections = remember(presets) {
-        presets.map { it.collection }.distinct()
-    }
+    val collections = remember(presets) { PresetCatalog.categories(presets) }
+    val favoriteIds = remember(favoritePresetIds) { favoritePresetIds.toSet() }
     val visiblePresets = when (val tab = selectedTab) {
-        is FilterTab.Collection -> presets.filter { it.collection == tab.name }
+        is FilterTab.Collection -> PresetCatalog.inCategory(presets, tab.name)
+        is FilterTab.Favorites -> PresetCatalog.favorites(presets, favoriteIds)
+        is FilterTab.Recents -> recentPresets
         else -> presets
     }
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(LumeSpacing.xs)
     ) {
-        // Categorias: texto puro com traço azul na selecionada, sem
-        // pílulas — a fileira nunca muda de altura nem pula.
+        // Chips de categoria roláveis, fixos no topo: selecionada
+        // laranja com texto escuro (secondaryContainer do tema).
         LazyRow(
             contentPadding = PaddingValues(horizontal = LumeSpacing.md),
-            horizontalArrangement = Arrangement.spacedBy(LumeSpacing.md)
+            horizontalArrangement = Arrangement.spacedBy(LumeSpacing.xs)
         ) {
             item {
-                TextTab(
-                    label = stringResource(R.string.editor_filter_all),
+                FilterChip(
                     selected = selectedTab == FilterTab.All,
-                    onClick = { selectedTab = FilterTab.All }
+                    onClick = { selectedTab = FilterTab.All },
+                    label = { Text(stringResource(R.string.editor_filter_all)) },
+                    modifier = Modifier.testTag("preset_chip_all")
                 )
             }
             item {
-                TextTab(
-                    label = stringResource(R.string.editor_filter_luts),
-                    selected = selectedTab == FilterTab.Luts,
-                    onClick = { selectedTab = FilterTab.Luts }
+                FilterChip(
+                    selected = selectedTab == FilterTab.Favorites,
+                    onClick = { selectedTab = FilterTab.Favorites },
+                    label = { Text(stringResource(R.string.editor_filter_favorites)) },
+                    modifier = Modifier.testTag("preset_chip_favorites")
                 )
             }
-            item {
-                TextTab(
-                    label = stringResource(R.string.editor_filter_my_luts),
-                    selected = selectedTab == FilterTab.MyLuts,
-                    onClick = { selectedTab = FilterTab.MyLuts }
-                )
-            }
-            item {
-                TextTab(
-                    label = stringResource(R.string.editor_filter_categories),
-                    selected = selectedTab == FilterTab.Categories ||
-                        selectedTab is FilterTab.Collection,
-                    onClick = { selectedTab = FilterTab.Categories }
-                )
-            }
-            item {
-                TextTab(
-                    label = stringResource(R.string.editor_filter_effects),
-                    selected = selectedTab == FilterTab.Effects,
-                    onClick = { selectedTab = FilterTab.Effects }
-                )
-            }
-        }
-        // Recentes (parte 2): os últimos presets usados, só nas abas
-        // de presets — mais rápido que rolar a tira toda vez.
-        if ((selectedTab is FilterTab.All || selectedTab is FilterTab.Collection) &&
-            recentPresets.isNotEmpty()
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(LumeSpacing.xxs)) {
-                Text(
-                    text = stringResource(R.string.common_recents),
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.padding(horizontal = LumeSpacing.md)
-                )
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = LumeSpacing.md),
-                    horizontalArrangement = Arrangement.spacedBy(LumeSpacing.sm)
-                ) {
-                    items(items = recentPresets, key = { it.id }) { preset ->
-                        PresetThumbItem(
-                            preset = preset,
-                            preview = preview,
-                            appliedPresetName = appliedPresetName,
-                            onApplyPreset = onApplyPreset,
-                            onClearPreset = onClearPreset,
-                            onPeekPreset = onPeekPreset
-                        )
-                    }
+            if (recentPresets.isNotEmpty()) {
+                item {
+                    FilterChip(
+                        selected = selectedTab == FilterTab.Recents,
+                        onClick = { selectedTab = FilterTab.Recents },
+                        label = { Text(stringResource(R.string.common_recents)) },
+                        modifier = Modifier.testTag("preset_chip_recents")
+                    )
                 }
             }
+            items(items = collections, key = { it }) { collection ->
+                FilterChip(
+                    selected = selectedTab == FilterTab.Collection(collection),
+                    onClick = { selectedTab = FilterTab.Collection(collection) },
+                    label = { Text(collection) },
+                    modifier = Modifier.testTag("preset_chip_collection_$collection")
+                )
+            }
+            item {
+                FilterChip(
+                    selected = selectedTab == FilterTab.Luts,
+                    onClick = { selectedTab = FilterTab.Luts },
+                    label = { Text(stringResource(R.string.editor_filter_luts)) },
+                    modifier = Modifier.testTag("preset_chip_luts")
+                )
+            }
+            item {
+                FilterChip(
+                    selected = selectedTab == FilterTab.MyLuts,
+                    onClick = { selectedTab = FilterTab.MyLuts },
+                    label = { Text(stringResource(R.string.editor_filter_my_luts)) },
+                    modifier = Modifier.testTag("preset_chip_my_luts")
+                )
+            }
+            item {
+                FilterChip(
+                    selected = selectedTab == FilterTab.Effects,
+                    onClick = { selectedTab = FilterTab.Effects },
+                    label = { Text(stringResource(R.string.editor_filter_effects)) },
+                    modifier = Modifier.testTag("preset_chip_effects")
+                )
+            }
         }
-        when (val tab = selectedTab) {
-            is FilterTab.Categories -> CollectionRows(
-                collections = collections,
-                presets = presets,
-                preview = preview,
-                onCollectionSelect = { selectedTab = FilterTab.Collection(it) }
-            )
+        when (selectedTab) {
             is FilterTab.Luts -> LutFilmstrip(
                 preview = preview,
                 selectedLutId = selectedLutId,
@@ -2374,39 +2375,31 @@ internal fun FilterPanel(
                 onRequestPaywall = onRequestPaywall
             )
             else -> {
-                if (tab is FilterTab.Collection) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { selectedTab = FilterTab.Categories }
-                            .padding(
-                                horizontal = LumeSpacing.md,
-                                vertical = LumeSpacing.xs
-                            )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.ChevronLeft,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                if (selectedTab == FilterTab.Favorites && visiblePresets.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.editor_no_favorites_yet),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(
+                            horizontal = LumeSpacing.md,
+                            vertical = LumeSpacing.md
                         )
-                        Text(
-                            text = stringResource(R.string.editor_all_categories),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
+                    )
+                } else {
+                    PresetGrid(
+                        presets = visiblePresets,
+                        preview = preview,
+                        appliedPresetName = appliedPresetName,
+                        favoriteIds = favoriteIds,
+                        onApplyPreset = onApplyPreset,
+                        onClearPreset = onClearPreset,
+                        onToggleFavorite = onToggleFavorite,
+                        onPeekPreset = onPeekPreset,
+                        scrollToPresetName = scrollToPresetName,
+                        shuffleNonce = shuffleNonce,
+                        onShuffleOutsideTab = { selectedTab = FilterTab.All }
+                    )
                 }
-                PresetRows(
-                    presets = visiblePresets,
-                    preview = preview,
-                    appliedPresetName = appliedPresetName,
-                    onApplyPreset = onApplyPreset,
-                    onClearPreset = onClearPreset,
-                    onPeekPreset = onPeekPreset,
-                    scrollToPresetName = scrollToPresetName,
-                    shuffleNonce = shuffleNonce
-                )
             }
         }
         // Ações na própria linha, sempre no mesmo lugar: o QR fica
@@ -2470,51 +2463,53 @@ internal fun FilterPanel(
                 )
             }
         }
-        // Intensidade sempre visível; desativada sem preset aplicado.
+        // Intensidade só aparece com o preset aplicado, fixa embaixo
+        // da grade (preview aprovado): Original limpa e ela some;
+        // ajuste manual aposenta o vínculo e ela some também.
         // Duplo toque volta a 100%.
-        SlimSliderRow(
-            caption = stringResource(R.string.common_intensity),
-            value = if (appliedPreset != null) presetIntensity * 100f else 100f,
-            valueRange = 0f..100f,
-            onValueChange = { onIntensityChange(it / 100f) },
-            onValueChangeFinished = onIntensityFinished,
-            formatValue = { "${it.roundToInt()}%" },
-            enabled = appliedPreset != null,
-            defaultValue = 100f,
-            onDoubleTap = {
-                onIntensityChange(1f)
-                onIntensityFinished()
-            },
-            modifier = Modifier.padding(horizontal = LumeSpacing.md)
-        )
-        SlimSliderRow(
-            caption = stringResource(R.string.editor_lut_intensity),
-            value = if (selectedLutId != null) lutIntensity * 100f else 100f,
-            valueRange = 0f..100f,
-            onValueChange = { onLutIntensityChange(it / 100f) },
-            onValueChangeFinished = onLutIntensityFinished,
-            formatValue = { "${it.roundToInt()}%" },
-            enabled = selectedLutId != null,
-            defaultValue = 100f,
-            onDoubleTap = {
-                onLutIntensityChange(1f)
-                onLutIntensityFinished()
-            },
-            modifier = Modifier.padding(horizontal = LumeSpacing.md)
-        )
+        if (appliedPreset != null) {
+            SlimSliderRow(
+                caption = stringResource(R.string.common_intensity),
+                value = presetIntensity * 100f,
+                valueRange = 0f..100f,
+                onValueChange = { onIntensityChange(it / 100f) },
+                onValueChangeFinished = onIntensityFinished,
+                formatValue = { "${it.roundToInt()}%" },
+                defaultValue = 100f,
+                onDoubleTap = {
+                    onIntensityChange(1f)
+                    onIntensityFinished()
+                },
+                modifier = Modifier.padding(horizontal = LumeSpacing.md)
+            )
+        }
+        if (selectedLutId != null) {
+            SlimSliderRow(
+                caption = stringResource(R.string.editor_lut_intensity),
+                value = lutIntensity * 100f,
+                valueRange = 0f..100f,
+                onValueChange = { onLutIntensityChange(it / 100f) },
+                onValueChangeFinished = onLutIntensityFinished,
+                formatValue = { "${it.roundToInt()}%" },
+                defaultValue = 100f,
+                onDoubleTap = {
+                    onLutIntensityChange(1f)
+                    onLutIntensityFinished()
+                },
+                modifier = Modifier.padding(horizontal = LumeSpacing.md)
+            )
+        }
         // Intensidade do efeito artístico (o Esboço não tem
-        // intensidade — liga/desliga, sem slider): sempre visível,
-        // desativada sem efeito aplicado.
+        // intensidade — liga/desliga, sem slider).
         val selectedEffect = ArtisticEffect.fromId(selectedArtisticId)
-        if (selectedEffect == null || selectedEffect.hasIntensity) {
+        if (selectedEffect != null && selectedEffect.hasIntensity) {
             SlimSliderRow(
                 caption = stringResource(R.string.editor_effect_intensity),
-                value = if (selectedEffect != null) artisticIntensity * 100f else 100f,
+                value = artisticIntensity * 100f,
                 valueRange = 0f..100f,
                 onValueChange = { onArtisticIntensityChange(it / 100f) },
                 onValueChangeFinished = onArtisticIntensityFinished,
                 formatValue = { "${it.roundToInt()}%" },
-                enabled = selectedEffect != null,
                 defaultValue = 100f,
                 onDoubleTap = {
                     onArtisticIntensityChange(1f)
@@ -2526,37 +2521,60 @@ internal fun FilterPanel(
     }
 }
 
-/** Linhas de presets (0.15.9, aba Todos ou uma coleção): miniatura 48dp + nome inteiro. */
+/**
+ * Grade de miniaturas vivas (11/12): 3 colunas, cada célula é a foto
+ * aberta com a receita do preset aplicada pelo motor, nome embaixo.
+ * A primeira célula é o Original. A grade rola dentro do painel;
+ * chips e intensidade ficam fixos fora dela.
+ */
 @Composable
-private fun PresetRows(
+private fun PresetGrid(
     presets: List<Preset>,
     preview: ImageBitmap?,
     appliedPresetName: String?,
+    favoriteIds: Set<String>,
     onApplyPreset: (Preset) -> Unit,
     onClearPreset: () -> Unit,
+    onToggleFavorite: (String) -> Unit,
     onPeekPreset: (Preset, Boolean) -> Unit,
     scrollToPresetName: String? = null,
     shuffleNonce: Int = 0,
+    onShuffleOutsideTab: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
     LaunchedEffect(scrollToPresetName, shuffleNonce) {
         val name = scrollToPresetName ?: return@LaunchedEffect
         val index = presets.indexOfFirst { it.name == name }
-        if (index >= 0) listState.animateScrollToItem(index + 1)
+        if (index >= 0) {
+            // +1: a célula Original ocupa a primeira posição.
+            gridState.animateScrollToItem(index + 1)
+        } else if (shuffleNonce > 0) {
+            // O embaralhar sorteou um preset fora da categoria aberta:
+            // volta pra Todas pra ele aparecer selecionado na grade.
+            onShuffleOutsideTab()
+        }
     }
-    LazyColumn(
-        state = listState,
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(3),
+        state = gridState,
+        contentPadding = PaddingValues(horizontal = LumeSpacing.md),
+        horizontalArrangement = Arrangement.spacedBy(LumeSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(LumeSpacing.sm),
         modifier = modifier
             .fillMaxWidth()
-            .height(240.dp)
+            .height(232.dp)
+            .testTag("preset_grid")
     ) {
-        item {
-            PresetRow(
+        item(key = "original") {
+            PresetCell(
                 label = stringResource(R.string.editor_original),
                 selected = appliedPresetName == null,
+                favorite = null,
                 onClick = onClearPreset,
-                onPeek = null
+                onPeek = null,
+                onToggleFavorite = null,
+                testTag = "preset_cell_original"
             ) {
                 if (preview != null) {
                     Image(
@@ -2570,75 +2588,142 @@ private fun PresetRows(
         }
         items(items = presets, key = { it.id }) { preset ->
             val selected = preset.name == appliedPresetName
-            PresetRow(
+            PresetCell(
                 label = preset.name,
                 selected = selected,
+                favorite = preset.id in favoriteIds,
                 onClick = {
                     if (selected) onClearPreset() else onApplyPreset(preset)
                 },
-                onPeek = { peeking -> onPeekPreset(preset, peeking) }
+                onPeek = { peeking -> onPeekPreset(preset, peeking) },
+                onToggleFavorite = { onToggleFavorite(preset.id) },
+                favoriteTestTag = "preset_favorite_${preset.id}",
+                testTag = "preset_cell_${preset.id}"
             ) {
-                PresetRowThumb(preset = preset, preview = preview)
+                PresetCellThumb(preset = preset, preview = preview)
             }
         }
     }
 }
 
 /**
- * Uma linha de preset: miniatura 48dp + nome inteiro + ✓ quando
- * aplicado. O toque aplica (ou tira, se já aplicado); segurar
- * espreita o preset na foto, como na tira antiga.
+ * Uma célula da grade: miniatura quadrada + nome embaixo (1 linha,
+ * encolhe com reticências sem quebrar a grade) + coração de favorito
+ * no canto. Toque aplica (ou tira, se já aplicado); segurar espreita
+ * o preset na foto grande; o coração favorita sem aplicar.
  */
 @Composable
-private fun PresetRow(
+private fun PresetCell(
     label: String,
     selected: Boolean,
+    favorite: Boolean?,
     onClick: () -> Unit,
     onPeek: ((Boolean) -> Unit)?,
+    onToggleFavorite: (() -> Unit)?,
+    testTag: String,
+    favoriteTestTag: String? = null,
     modifier: Modifier = Modifier,
     thumbnail: @Composable () -> Unit
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
-            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.small)
             .then(holdPeekModifier(onClick, onPeek))
-            .padding(horizontal = LumeSpacing.md, vertical = 6.dp)
+            .testTag(testTag)
     ) {
         Box(
             modifier = Modifier
-                .size(48.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(RoundedCornerShape(12.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .then(
+                    if (selected) {
+                        Modifier.border(
+                            2.dp,
+                            MaterialTheme.colorScheme.primary,
+                            RoundedCornerShape(12.dp)
+                        )
+                    } else {
+                        Modifier
+                    }
+                )
         ) {
             thumbnail()
+            if (favorite != null && onToggleFavorite != null) {
+                // Área de toque de 48dp no canto (o desenho é 20dp),
+                // longe o bastante do toque que aplica o preset.
+                Box(
+                    contentAlignment = Alignment.TopEnd,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(48.dp)
+                        .clickable(onClick = onToggleFavorite)
+                        .then(
+                            if (favoriteTestTag != null) {
+                                Modifier.testTag(favoriteTestTag)
+                            } else {
+                                Modifier
+                            }
+                        )
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .padding(4.dp)
+                            .size(26.dp)
+                            .background(Color.Black.copy(alpha = 0.45f), CircleShape)
+                            .clip(CircleShape)
+                    ) {
+                        Icon(
+                            imageVector = if (favorite) {
+                                Icons.Filled.Favorite
+                            } else {
+                                Icons.Filled.FavoriteBorder
+                            },
+                            contentDescription = stringResource(
+                                if (favorite) {
+                                    R.string.editor_favorite_remove
+                                } else {
+                                    R.string.editor_favorite_add
+                                },
+                                label
+                            ),
+                            tint = if (favorite) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                Color.White
+                            },
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
         }
         Text(
             text = label,
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.labelSmall,
+            // Nome do selecionado no laranja claro (texto pequeno
+            // sobre escuro); a borda fica no laranja vivo.
             color = if (selected) {
-                MaterialTheme.colorScheme.primary
+                SolarizeColors.accentInk
             } else {
-                MaterialTheme.colorScheme.onSurface
+                MaterialTheme.colorScheme.onSurfaceVariant
             },
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
             modifier = Modifier
-                .weight(1f)
-                .padding(start = LumeSpacing.sm)
+                .fillMaxWidth()
+                .padding(top = LumeSpacing.xxs)
         )
-        if (selected) {
-            Icon(
-                imageVector = Icons.Filled.Check,
-                contentDescription = stringResource(R.string.editor_applied),
-                tint = MaterialTheme.colorScheme.primary
-            )
-        }
     }
 }
 
-/** Miniatura de preset na linha: o motor, ou a prévia com a matriz como reserva. */
+/** Miniatura da célula: o motor, ou a prévia com a matriz como reserva. */
 @Composable
-private fun PresetRowThumb(preset: Preset, preview: ImageBitmap?) {
+private fun PresetCellThumb(preset: Preset, preview: ImageBitmap?) {
     val engineThumb = rememberPresetThumb(preview, preset)
     val filter = remember(preset.recipe) {
         ColorFilter.colorMatrix(
@@ -2660,109 +2745,45 @@ private fun PresetRowThumb(preset: Preset, preview: ImageBitmap?) {
             colorFilter = filter,
             modifier = Modifier.fillMaxSize()
         )
-    }
-}
-
-/** Linhas de coleção (aba Categorias): miniatura 48dp + nome inteiro + contador + seta. */
-@Composable
-private fun CollectionRows(
-    collections: List<String>,
-    presets: List<Preset>,
-    preview: ImageBitmap?,
-    onCollectionSelect: (String) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(modifier = modifier.fillMaxWidth()) {
-        collections.forEach { collection ->
-            val count = presets.count { it.collection == collection }
-            val first = presets.firstOrNull { it.collection == collection }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onCollectionSelect(collection) }
-                    .padding(horizontal = LumeSpacing.md, vertical = 6.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                ) {
-                    if (first != null) {
-                        PresetRowThumb(preset = first, preview = preview)
-                    }
-                }
-                Text(
-                    text = collection,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = LumeSpacing.sm)
-                )
-                Text(
-                    text = "$count",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Icon(
-                    imageVector = Icons.Filled.ChevronRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = LumeSpacing.xs)
-                )
-            }
-        }
-    }
-}
-
-/** Uma miniatura de preset (tira + Recentes): o mesmo gesto nos dois lugares. */
-@Composable
-private fun PresetThumbItem(
-    preset: Preset,
-    preview: ImageBitmap?,
-    appliedPresetName: String?,
-    onApplyPreset: (Preset) -> Unit,
-    onClearPreset: () -> Unit,
-    onPeekPreset: (Preset, Boolean) -> Unit
-) {
-    val selected = preset.name == appliedPresetName
-    val engineThumb = rememberPresetThumb(preview, preset)
-    // Reserva (só quando o motor não entregou): a aproximação por
-    // matriz de antes.
-    val filter = remember(preset.recipe) {
-        ColorFilter.colorMatrix(
-            ColorMatrix(RecipeColorMatrix.values(preset.recipe))
+    } else {
+        PresetSwatch(
+            preset = preset,
+            modifier = Modifier.fillMaxSize()
         )
     }
-    PresetThumbSquare(
-        label = preset.name,
-        selected = selected,
-        onClick = { if (selected) onClearPreset() else onApplyPreset(preset) },
-        onPeek = { peeking -> onPeekPreset(preset, peeking) }
-    ) {
-        if (engineThumb != null) {
-            Image(
-                bitmap = engineThumb,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        } else if (preview != null) {
-            Image(
-                bitmap = preview,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                colorFilter = filter,
-                modifier = Modifier.fillMaxSize()
-            )
+}
+
+/**
+ * Cache das miniaturas vivas: (foto, preset, receita) -> bitmap
+ * pequeno. Sem ele, cada célula que sai e volta na rolagem
+ * renderizaria de novo no motor (thread GL única, disputando com o
+ * render da foto grande). Limite de 64 miniaturas de ~160px — pouca
+ * memória, e trocar de foto despeja as antigas pelo LRU. Bitmap
+ * despejado NÃO é reciclado: pode estar desenhado numa célula em
+ * voo; quem libera é o GC.
+ */
+private object PresetThumbCache {
+    private val cache = android.util.LruCache<String, Bitmap>(64)
+    private var smallSourceKey: Int? = null
+    private var smallSource: Bitmap? = null
+
+    fun get(key: String): Bitmap? = synchronized(cache) { cache.get(key) }
+
+    fun put(key: String, bitmap: Bitmap) {
+        synchronized(cache) { cache.put(key, bitmap) }
+    }
+
+    /** Cópia reduzida da foto (~288px) da qual as miniaturas renderizam. */
+    fun smallSource(source: Bitmap): Bitmap = synchronized(cache) {
+        val key = System.identityHashCode(source)
+        val current = smallSource
+        if (smallSourceKey == key && current != null && !current.isRecycled) {
+            current
         } else {
-            PresetSwatch(
-                preset = preset,
-                modifier = Modifier.fillMaxSize()
-            )
+            downscaleThumb(source, 288).also {
+                smallSourceKey = key
+                smallSource = it
+            }
         }
     }
 }
@@ -2770,25 +2791,36 @@ private fun PresetThumbItem(
 /**
  * Miniatura de um preset sobre a foto aberta, renderizada pelo motor
  * (a matriz antiga mentia: HSL, curva e efeito do preset não
- * apareciam nela). Sem foto aberta não há o que renderizar (null) —
- * a tira cai para a matriz/PresetSwatch. Se o motor falhar, a tira
- * também cai para a matriz (nunca um cartão vazio).
+ * apareciam nela), a partir de uma cópia reduzida da foto e com
+ * cache por (foto, preset). Enquanto renderiza, a célula mostra a
+ * foto com a matriz de reserva — nunca um cartão vazio nem trava a
+ * rolagem. Sem foto aberta não há o que renderizar (null).
  */
 @Composable
 private fun rememberPresetThumb(source: ImageBitmap?, preset: Preset): ImageBitmap? {
     val context = LocalContext.current
-    var thumb by remember(source, preset) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(source, preset) {
-        thumb = null
+    val cacheKey = remember(source, preset) {
+        val src = source?.asAndroidBitmap() ?: return@remember null
+        "${System.identityHashCode(src)}|${preset.id}|${preset.recipe.hashCode()}"
+    }
+    var thumb by remember(cacheKey) {
+        mutableStateOf(cacheKey?.let { PresetThumbCache.get(it)?.asImageBitmap() })
+    }
+    LaunchedEffect(cacheKey) {
+        val key = cacheKey ?: return@LaunchedEffect
+        if (thumb != null) return@LaunchedEffect
         val src = source?.asAndroidBitmap() ?: return@LaunchedEffect
         val rendered = withContext(Dispatchers.Default) {
             val lutGrid = preset.recipe.lutId?.let { LutGrids.bitmapFor(context, it) }
-            GlEngine.render(src, preset.recipe, lutGrid)
+            GlEngine.render(PresetThumbCache.smallSource(src), preset.recipe, lutGrid)
         }
-        val base = rendered ?: src
-        val scaled = downscaleThumb(base, 144)
+        val base = rendered ?: PresetThumbCache.smallSource(src)
+        val scaled = downscaleThumb(base, 160)
         if (rendered != null && scaled !== rendered) {
             rendered.recycle()
+        }
+        if (scaled !== base || rendered != null) {
+            PresetThumbCache.put(key, scaled)
         }
         thumb = scaled.asImageBitmap()
     }

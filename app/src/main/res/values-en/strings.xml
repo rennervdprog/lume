@@ -137,6 +137,10 @@
     <string name="editor_filter_my_luts">My LUTs</string>
     <string name="editor_filter_categories">Categories</string>
     <string name="editor_filter_effects">Effects</string>
+    <string name="editor_filter_favorites">Favorites</string>
+    <string name="editor_no_favorites_yet">No favorites yet. Tap the heart on a preset to add it here.</string>
+    <string name="editor_favorite_add">Favorite %1$s</string>
+    <string name="editor_favorite_remove">Unfavorite %1$s</string>
     <string name="editor_all_categories">All categories</string>
     <string name="editor_shuffle">Shuffle</string>
     <string name="editor_lut_intensity">LUT intensity</string>

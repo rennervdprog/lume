@@ -155,6 +155,11 @@
     <string name="editor_filter_my_luts">私のLUT</string>
     <string name="editor_filter_categories">カテゴリー</string>
     <string name="editor_filter_effects">効果</string>
+    <!-- TODO(i18n): revisar com falante nativo -->
+    <string name="editor_filter_favorites">お気に入り</string>
+    <string name="editor_no_favorites_yet">まだお気に入りがありません。プリセットのハートをタップするとここに追加されます。</string>
+    <string name="editor_favorite_add">%1$sをお気に入りに追加</string>
+    <string name="editor_favorite_remove">%1$sをお気に入りから外す</string>
     <string name="editor_all_categories">すべてのカテゴリー</string>
     <string name="editor_shuffle">シャッフル</string>
     <string name="editor_lut_intensity">LUTの強度</string>
