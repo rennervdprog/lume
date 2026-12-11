@@ -11,6 +11,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
@@ -700,13 +702,16 @@ class LumePanelsUiTest {
                 )
             }
         }
-        // Aba padrão é Estilos: 8 cartões de estilo.
-        composeRule.onAllNodesWithTag("text_style_titulo").assertCountEquals(1)
+        // Seção padrão é Texto: campo em repouso, sem foco (o
+        // teclado não abre ao entrar na aba).
+        composeRule.onNodeWithTag("text_content_field").assertIsDisplayed()
+        composeRule.onNodeWithTag("text_content_field").assertIsNotFocused()
+        composeRule.onNodeWithText("Toca pra escrever…").assertIsDisplayed()
         composeRule.onNodeWithText("Fonte").performClick()
         composeRule.waitForIdle()
-        // Sem texto, cada célula de fonte mostra só "Aa" (11 fontes);
-        // o nome aparece em todas (grade 3 colunas); a padrão é Manrope.
-        composeRule.onAllNodesWithText("Aa").assertCountEquals(11)
+        // Cada célula de fonte mostra "Ag" na própria fonte
+        // (11 fontes); o nome aparece em todas (grade 3 colunas).
+        composeRule.onAllNodesWithText("Ag").assertCountEquals(11)
         composeRule.onNodeWithText("Manrope").assertIsDisplayed()
         composeRule.onNodeWithText("Roboto Condensed").assertIsDisplayed()
         Assert.assertTrue(
@@ -716,6 +721,7 @@ class LumePanelsUiTest {
         )
         // Com texto, o ✕ interno aparece e limpa o campo ao tocar.
         layers = listOf(TextOverlay(text = "Olá"))
+        composeRule.onNodeWithTag("text_section_text").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription("Limpar texto")
             .assertIsDisplayed()
@@ -727,7 +733,7 @@ class LumePanelsUiTest {
             composeRule.onAllNodesWithContentDescription("Limpar texto")
                 .fetchSemanticsNodes().isEmpty()
         )
-        composeRule.onAllNodesWithText("Aa").assertCountEquals(11)
+        composeRule.onNodeWithTag("text_content_field").assertIsNotFocused()
         uitestShot("23_texto_compacto")
     }
 
@@ -745,8 +751,12 @@ class LumePanelsUiTest {
                 )
             }
         }
-        // Aba padrão é Estilos: o cartão Contorno aplica o look
+        // Seção Estilo: o cartão Contorno aplica o look
         // (preenchimento transparente + contorno), sem tocar no texto.
+        composeRule.onNodeWithTag("text_section_style").performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag("text_style_titulo").assertCountEquals(1)
+        composeRule.onNodeWithTag("text_style_contorno").performScrollTo()
         composeRule.onNodeWithTag("text_style_contorno").performClick()
         composeRule.waitForIdle()
         val styled = layers.first()
@@ -803,6 +813,34 @@ class LumePanelsUiTest {
     }
 
     @Test
+    fun painelTexto_tecladoSoAbreAoTocarNoCampo() {
+        var layers by mutableStateOf(listOf(TextOverlay(text = "Olá")))
+        var editing by mutableStateOf(false)
+        composeRule.setContent {
+            LumeTheme {
+                TextPanel(
+                    layers = layers,
+                    selectedIndex = 0,
+                    onLayersChange = { layers = it },
+                    onSelectLayer = {},
+                    paletteColors = emptyList(),
+                    editing = editing,
+                    onEditingChange = { editing = it }
+                )
+            }
+        }
+        // Abrir a aba não foca o campo nem pede o teclado.
+        composeRule.onNodeWithTag("text_content_field").assertIsDisplayed()
+        composeRule.onNodeWithTag("text_content_field").assertIsNotFocused()
+        Assert.assertFalse(editing)
+        // Tocar no campo pede a edição e o foco vai para ele.
+        composeRule.onNodeWithTag("text_content_field").performClick()
+        composeRule.waitForIdle()
+        Assert.assertTrue(editing)
+        composeRule.onNodeWithTag("text_content_field").assertIsFocused()
+    }
+
+    @Test
     fun painelTexto_seletorCoresHexAplicaCor() {
         var layers by mutableStateOf(listOf(TextOverlay(text = "Olá")))
         composeRule.setContent {
@@ -816,9 +854,14 @@ class LumePanelsUiTest {
                 )
             }
         }
-        composeRule.onNodeWithText("Cor").performClick()
+        composeRule.onNodeWithTag("text_section_style").performClick()
         composeRule.waitForIdle()
-        // O seletor mostra o hex da cor atual; trocar o hex aplica a cor.
+        // A cor personalizada abre o seletor completo; trocar o
+        // hex aplica a cor.
+        composeRule.onNodeWithTag("text_custom_color").performScrollTo()
+        composeRule.onNodeWithTag("text_custom_color").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("text_color_hex").performScrollTo()
         composeRule.onNodeWithTag("text_color_hex").assertIsDisplayed()
         composeRule.onNodeWithTag("text_color_hex").performTextClearance()
         composeRule.onNodeWithTag("text_color_hex").performTextInput("2DD4BF")

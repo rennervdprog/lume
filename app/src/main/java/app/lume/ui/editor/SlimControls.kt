@@ -242,7 +242,7 @@ internal fun SlimSlider(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .alpha(if (enabled) 1f else 0.4f)
+                .alpha(if (enabled) 1f else 0.32f)
                 .testTag("slim_slider")
                 .semantics {
                     progressBarRangeInfo =
@@ -556,7 +556,7 @@ internal fun SlimSliderRow(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .alpha(if (enabled) 1f else 0.4f),
+                    .alpha(if (enabled) 1f else 0.32f),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(

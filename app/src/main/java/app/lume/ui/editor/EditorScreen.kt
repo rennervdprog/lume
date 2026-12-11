@@ -35,10 +35,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -110,6 +113,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -445,6 +449,11 @@ fun EditorScreen(
         mutableStateOf(listOf(TextOverlay()))
     }
     var selectedTextIndex by rememberSaveable { mutableIntStateOf(0) }
+    // Editando o conteúdo de uma camada (teclado aberto): só vira
+    // true ao tocar no campo da aba Texto ou direto num texto da
+    // foto — abrir a aba nunca abre o teclado (11/12).
+    var textEditing by remember { mutableStateOf(false) }
+    var textImeSeen by remember { mutableStateOf(false) }
     // Índice da camada arrastada (para o deslocamento elástico só
     // valer nela); -1 = nenhuma.
     var textOvershootIndex by remember { mutableIntStateOf(-1) }
@@ -500,6 +509,23 @@ fun EditorScreen(
     LaunchedEffect(selectedTool) {
         if (selectedTool == EditorTool.CROP || selectedTool == EditorTool.TEXT) {
             splitMode = false
+        }
+        if (selectedTool != EditorTool.TEXT) {
+            textEditing = false
+        }
+    }
+    // Se o teclado some por fora (voltar do sistema, gesto), a
+    // edição fecha junto e o trilho volta — a barra Pronto não
+    // fica órfã sem teclado.
+    val imeBottomPx = WindowInsets.ime.getBottom(LocalDensity.current)
+    LaunchedEffect(textEditing, imeBottomPx) {
+        if (textEditing && imeBottomPx > 0) {
+            textImeSeen = true
+        } else if (textEditing && textImeSeen && imeBottomPx == 0) {
+            textEditing = false
+            textImeSeen = false
+        } else if (!textEditing) {
+            textImeSeen = false
         }
     }
     // Tamanho da área da foto em pixels: a foto exibida (Fit) vive
@@ -743,7 +769,9 @@ fun EditorScreen(
             textLayers.mapIndexedNotNull { index, layer ->
                 val layout = textLayouts.getOrNull(index)
                     ?: return@mapIndexedNotNull null
-                if (layer.isEmpty) return@mapIndexedNotNull null
+                if (layer.isEmpty || !layer.visible || layer.opacity <= 0f) {
+                    return@mapIndexedNotNull null
+                }
                 val halfW = layout.widthPx / 2f + with(density) { 16.dp.toPx() }
                 val halfH = layout.heightPx / 2f + with(density) { 16.dp.toPx() }
                 val cx = displayedOffset.x + layer.centerX * displayedSize.width
@@ -794,6 +822,7 @@ fun EditorScreen(
     val latestHistogramChipBounds by rememberUpdatedState(histogramChipBounds)
     val latestHintPillBounds by rememberUpdatedState(hintPillBounds)
     val latestTextHitIndex by rememberUpdatedState(textHitIndex)
+    val latestTextEditing by rememberUpdatedState(textEditing)
 
     // A moldura do Cortar só existe com o painel aberto na aba CORTAR:
     // o render suspende o corte e a moldura mostra o corte sobre a
@@ -808,11 +837,13 @@ fun EditorScreen(
     // Confirmar/descartar fecha o painel; no Editar, volta pra só a
     // sub-aba (o grupo fecha, a sub-aba fica).
     val onConfirmPanel: () -> Unit = {
+        textEditing = false
         viewModel.confirmPanelSession()
         panelVisible = false
         editGroup = null
     }
     val onDiscardPanel: () -> Unit = {
+        textEditing = false
         if (selectedTool == EditorTool.FILTER) {
             // Nas Predefinições, o X volta à receita de antes do preset.
             viewModel.clearPreset()
@@ -826,8 +857,10 @@ fun EditorScreen(
     // Voltar do sistema fecha em camadas antes de sair (0.15.13 +
     // redesenho passo 1): painel aberto confirma e volta pra
     // sub-aba; só sub-aba aberta fecha a sub-aba; senão sai.
-    BackHandler(enabled = panelVisible || editSubTabVisible) {
-        if (panelVisible) {
+    BackHandler(enabled = panelVisible || editSubTabVisible || textEditing) {
+        if (textEditing) {
+            textEditing = false
+        } else if (panelVisible) {
             onConfirmPanel()
         } else {
             editSubTabVisible = false
@@ -846,6 +879,10 @@ fun EditorScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                // O teclado empurra o editor para cima (a foto
+                // encolhe junto) em vez de cobrir o painel: é o
+                // que deixa a barra Pronto colada acima dele.
+                .imePadding()
         ) {
             if (state.photoUri == null || state.preview == null) {
                 Box(
@@ -969,6 +1006,14 @@ fun EditorScreen(
                                     // Toques no texto são do texto
                                     // (arrastar/pinça) — a foto ignora.
                                     if (latestTextHitIndex(downPos) >= 0) {
+                                        return@awaitEachGesture
+                                    }
+                                    // Editando texto: tocar na foto
+                                    // fora de um texto fecha o
+                                    // teclado (e não dispara outro
+                                    // gesto da foto nesse toque).
+                                    if (textToolActive && latestTextEditing) {
+                                        textEditing = false
                                         return@awaitEachGesture
                                     }
                                     val chipBounds = latestHistogramChipBounds
@@ -1511,12 +1556,37 @@ fun EditorScreen(
                                                 var lastPositions =
                                                     mapOf(down.id to down.position)
                                                 val pinchTracker = PinchTracker()
+                                                // Toque x arrasto: toque
+                                                // curto sem sair do lugar
+                                                // seleciona E abre o
+                                                // teclado; arrastar move
+                                                // (o deslocamento só é
+                                                // aplicado depois do
+                                                // slop, para o toque não
+                                                // empurrar o texto).
+                                                val downTime = down.uptimeMillis
+                                                var upTime = downTime
+                                                var maxPointers = 1
+                                                var dragStarted = false
+                                                var pendingDx = 0f
+                                                var pendingDy = 0f
+                                                val tapSlopPx =
+                                                    viewConfiguration.touchSlop * 2f
                                                 while (true) {
                                                     val event = awaitPointerEvent()
                                                     val pressed = event.changes.filter {
                                                         it.pressed
                                                     }
-                                                    if (pressed.isEmpty()) break
+                                                    if (pressed.isEmpty()) {
+                                                        upTime = event.changes
+                                                            .firstOrNull()
+                                                            ?.uptimeMillis
+                                                            ?: upTime
+                                                        break
+                                                    }
+                                                    if (pressed.size > maxPointers) {
+                                                        maxPointers = pressed.size
+                                                    }
                                                     // moveBy é extensão do
                                                     // escopo restrito do gesto
                                                     // (AwaitPointerEventScope):
@@ -1561,15 +1631,34 @@ fun EditorScreen(
                                                         val c = pressed[0]
                                                         val last = lastPositions[c.id]
                                                         if (last != null) {
-                                                            moveBy(
-                                                                c.position.x - last.x,
-                                                                c.position.y - last.y
-                                                            )
+                                                            val dx = c.position.x - last.x
+                                                            val dy = c.position.y - last.y
+                                                            if (dragStarted) {
+                                                                moveBy(dx, dy)
+                                                            } else {
+                                                                pendingDx += dx
+                                                                pendingDy += dy
+                                                                val distance =
+                                                                    (c.position - down.position)
+                                                                        .getDistance()
+                                                                if (distance > tapSlopPx) {
+                                                                    dragStarted = true
+                                                                    moveBy(
+                                                                        pendingDx,
+                                                                        pendingDy
+                                                                    )
+                                                                    pendingDx = 0f
+                                                                    pendingDy = 0f
+                                                                }
+                                                            }
                                                         }
                                                         lastPositions =
                                                             mapOf(c.id to c.position)
                                                         pinchTracker.reset()
                                                     } else {
+                                                        dragStarted = true
+                                                        pendingDx = 0f
+                                                        pendingDy = 0f
                                                         val sorted = pressed.sortedBy {
                                                             it.id.value
                                                         }
@@ -1599,6 +1688,17 @@ fun EditorScreen(
                                                     }
                                                     pressed.forEach { it.consume() }
                                                 }
+                                                // Toque direto no texto:
+                                                // seleciona (já feito no
+                                                // down) e abre o teclado
+                                                // naquela camada.
+                                                if (!dragStarted &&
+                                                    maxPointers == 1 &&
+                                                    upTime - downTime <= 500L
+                                                ) {
+                                                    panelVisible = true
+                                                    textEditing = true
+                                                }
                                             }
                                             textOvershootIndex = -1
                                             scope.launch {
@@ -1614,7 +1714,11 @@ fun EditorScreen(
                                 // leva a alça. A curva sai pelo Canvas
                                 // nativo (o Text do Compose não faz arco).
                                 for ((index, layer) in textLayers.withIndex()) {
-                                    if (layer.isEmpty) continue
+                                    if (layer.isEmpty || !layer.visible ||
+                                        layer.opacity <= 0f
+                                    ) {
+                                        continue
+                                    }
                                     val layout = textLayouts.getOrNull(index)
                                         ?: continue
                                     val overshoot = if (index == textOvershootIndex) {
@@ -1664,6 +1768,11 @@ fun EditorScreen(
                                             } else {
                                                 FontWeight.Normal
                                             },
+                                            fontStyle = if (layer.italic) {
+                                                FontStyle.Italic
+                                            } else {
+                                                FontStyle.Normal
+                                            },
                                             letterSpacing = layer.letterSpacingEm.em,
                                             textAlign = layerTextAlign,
                                             shadow = if (layer.shadowIntensity > 0f) {
@@ -1689,6 +1798,8 @@ fun EditorScreen(
                                                 .offset { layerOffset }
                                                 .graphicsLayer {
                                                     rotationZ = layer.rotationDegrees
+                                                    alpha = layer.opacity
+                                                        .coerceIn(0f, 1f)
                                                 }
                                                 .then(
                                                     if (layer.backgroundEnabled) {
@@ -1717,7 +1828,7 @@ fun EditorScreen(
                                             ) {
                                                 // Só contorno.
                                                 Text(
-                                                    text = layer.text,
+                                                    text = layer.displayText,
                                                     style = layerStyle.copy(
                                                         drawStyle = Stroke(
                                                             width = strokeWidth,
@@ -1731,7 +1842,7 @@ fun EditorScreen(
                                                 // Contorno atrás, preenchimento na frente.
                                                 Box {
                                                     Text(
-                                                        text = layer.text,
+                                                        text = layer.displayText,
                                                         style = layerStyle.copy(
                                                             drawStyle = Stroke(
                                                                 width = strokeWidth,
@@ -1743,7 +1854,7 @@ fun EditorScreen(
                                                         maxLines = TextOverlay.MAX_LINES
                                                     )
                                                     Text(
-                                                        text = layer.text,
+                                                        text = layer.displayText,
                                                         style = layerStyle,
                                                         color = Color(layer.colorArgb),
                                                         maxLines = TextOverlay.MAX_LINES
@@ -1751,7 +1862,7 @@ fun EditorScreen(
                                                 }
                                             } else {
                                                 Text(
-                                                    text = layer.text,
+                                                    text = layer.displayText,
                                                     style = layerStyle,
                                                     color = Color(layer.colorArgb),
                                                     maxLines = TextOverlay.MAX_LINES
@@ -1770,7 +1881,9 @@ fun EditorScreen(
                                     val selectedLayer = textLayers.getOrNull(selectedIndex)
                                     val selectedLayout = textLayouts.getOrNull(selectedIndex)
                                     if (selectedLayer != null && selectedLayout != null &&
-                                        !selectedLayer.isEmpty
+                                        !selectedLayer.isEmpty &&
+                                        selectedLayer.visible &&
+                                        selectedLayer.opacity > 0f
                                     ) {
                                         Box(
                                             modifier = Modifier
@@ -2078,7 +2191,14 @@ fun EditorScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 320.dp)
+                        .heightIn(
+                            max = when {
+                                selectedTool == EditorTool.TEXT && textEditing ->
+                                    260.dp
+                                selectedTool == EditorTool.TEXT -> 360.dp
+                                else -> 320.dp
+                            }
+                        )
                         .animateContentSize(
                             tween(SOLARIZE_MOTION_MS, easing = SolarizeEasing)
                         )
@@ -2089,7 +2209,16 @@ fun EditorScreen(
                             moveMs = 420,
                             key = selectedTool to editGroup
                         )
-                        .verticalScroll(rememberScrollState())
+                        // Na aba Texto quem rola é o conteúdo das
+                        // seções (camadas e abas ficam fixas); nas
+                        // outras ferramentas o painel inteiro rola.
+                        .then(
+                            if (selectedTool == EditorTool.TEXT) {
+                                Modifier
+                            } else {
+                                Modifier.verticalScroll(rememberScrollState())
+                            }
+                        )
                         .padding(vertical = LumeSpacing.sm)
                 ) {
                     when (selectedTool) {
@@ -2139,7 +2268,9 @@ fun EditorScreen(
                                 }
                             },
                             recentColorHexes = state.recentColorHexes,
-                            onColorCommit = { viewModel.rememberColor(it) }
+                            onColorCommit = { viewModel.rememberColor(it) },
+                            editing = textEditing,
+                            onEditingChange = { textEditing = it }
                         )
                         EditorTool.CROP -> CropPanel(
                             geometry = state.geometry,
@@ -2386,11 +2517,61 @@ fun EditorScreen(
                     }
                 )
             }
+            // Barra Pronto da edição de texto: fica no lugar do
+            // trilho, colada acima do teclado (o imePadding da
+            // coluna raiz empurra tudo para cima dele).
+            if (textEditing && selectedTool == EditorTool.TEXT && !fullscreen) {
+                val editingIndex = selectedTextIndex.coerceIn(
+                    0, (textLayers.size - 1).coerceAtLeast(0)
+                )
+                val editingLayer = textLayers.getOrNull(editingIndex)
+                val editingName = editingLayer?.text
+                    ?.lineSequence()?.firstOrNull()?.take(32)
+                    ?.ifBlank { null }
+                    ?: stringResource(
+                        R.string.text_layer_fallback,
+                        editingIndex + 1
+                    )
+                HorizontalDivider()
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .padding(
+                            horizontal = LumeSpacing.md,
+                            vertical = LumeSpacing.xs
+                        )
+                        .testTag("text_editing_bar")
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.text_editing_layer,
+                            editingName
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        onClick = { textEditing = false },
+                        modifier = Modifier.testTag("text_done_editing")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.text_done),
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
             // O trilho sobrevive ao painel fechado (0.15.13): depois
             // do ✔️ o usuário continua editando tocando numa
             // ferramenta. Antes o trilho sumia junto com o painel e
             // o editor ficava sem saída (só o voltar, que saía).
-            if (!fullscreen) {
+            if (!fullscreen && !textEditing) {
                 HorizontalDivider()
                 EditorToolRail(
                     selected = if (panelVisible || editSubTabVisible) {
@@ -2460,7 +2641,7 @@ fun EditorScreen(
             onDismiss = { showExportSheet = false },
             onSave = {
                 showExportSheet = false
-                viewModel.exportPhoto(textLayers.filter { !it.isEmpty })
+                viewModel.exportPhoto(textLayers.filter { !it.isEmpty && it.visible })
             }
         )
     }

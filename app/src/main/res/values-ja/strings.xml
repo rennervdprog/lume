@@ -190,7 +190,7 @@
     <string name="editor_error_export">写真をエクスポートできませんでした。</string>
     <string name="text_add_text">テキストを追加する</string>
     <string name="text_field_label">写真内のテキスト</string>
-    <string name="text_field_placeholder">ここに記入してください</string>
+    <string name="text_field_placeholder">タップして入力…</string>
     <string name="text_clear_text">テキストを消去する</string>
     <string name="text_layer_fallback">テキスト %1$d</string>
     <string name="text_add_layer">+ 追加</string>
@@ -212,10 +212,42 @@
     <string name="text_outline">アウトライン</string>
     <string name="text_outline_thickness">太さ</string>
     <!-- TODO(i18n): termo criado (ピル型の背景); confirmar. -->
-    <string name="text_background_pill">ピル型の背景</string>
+    <string name="text_background_pill">テキストの背景</string>
     <string name="text_shadow">シャドウ</string>
     <string name="text_reset_rotation">0°に戻る</string>
     <string name="text_curve">カーブ</string>
+    <!-- TODO(i18n): confirmar termo da aba Texto reorganizada. -->
+    <string name="text_section_style">スタイル</string>
+    <!-- TODO(i18n): confirmar termo da aba Texto reorganizada. -->
+    <string name="text_section_settings">設定</string>
+    <!-- TODO(i18n): confirmar termo da aba Texto reorganizada. -->
+    <string name="text_keyboard_hint">キーボードはテキストをタップしたときだけ開きます。</string>
+    <!-- TODO(i18n): confirmar termo da aba Texto reorganizada. -->
+    <string name="text_editing_layer">編集中：%1$s</string>
+    <!-- TODO(i18n): confirmar termo da aba Texto reorganizada. -->
+    <string name="text_done">完了</string>
+    <!-- TODO(i18n): confirmar termo da aba Texto reorganizada. -->
+    <string name="text_show_layer">レイヤーを表示</string>
+    <!-- TODO(i18n): confirmar termo da aba Texto reorganizada. -->
+    <string name="text_hide_layer">レイヤーを非表示</string>
+    <!-- TODO(i18n): confirmar termo da aba Texto reorganizada. -->
+    <string name="text_alignment">配置</string>
+    <!-- TODO(i18n): confirmar termo da aba Texto reorganizada. -->
+    <string name="text_uppercase">大文字</string>
+    <!-- TODO(i18n): confirmar termo da aba Texto reorganizada. -->
+    <string name="text_italic">斜体</string>
+    <!-- TODO(i18n): confirmar termo da aba Texto reorganizada. -->
+    <string name="text_color_label">テキストの色</string>
+    <!-- TODO(i18n): confirmar termo da aba Texto reorganizada. -->
+    <string name="text_custom_color">カスタムカラー</string>
+    <!-- TODO(i18n): confirmar termo da aba Texto reorganizada. -->
+    <string name="text_duplicate">複製</string>
+    <!-- TODO(i18n): confirmar termo da aba Texto reorganizada. -->
+    <string name="text_bring_to_front">前面へ移動</string>
+    <!-- TODO(i18n): confirmar termo da aba Texto reorganizada. -->
+    <string name="text_reset_style">スタイルをリセット</string>
+    <!-- TODO(i18n): confirmar termo da aba Texto reorganizada. -->
+    <string name="text_delete_layer">レイヤーを削除</string>
     <string name="crop_tab_straighten">補正</string>
     <!-- TODO(i18n): 傾き補正; confirmar. -->
     <string name="crop_straighten">傾き補正</string>

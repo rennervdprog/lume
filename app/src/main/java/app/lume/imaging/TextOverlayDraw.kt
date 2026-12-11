@@ -35,7 +35,7 @@ object TextOverlayDraw {
     }
 
     fun drawAll(context: Context, bitmap: Bitmap, overlays: List<TextOverlay>) {
-        val layers = overlays.filter { !it.isEmpty }
+        val layers = overlays.filter { !it.isEmpty && it.visible && it.opacity > 0f }
         if (layers.isEmpty()) return
         val canvas = Canvas(bitmap)
         for (overlay in layers) {
@@ -59,15 +59,16 @@ object TextOverlayDraw {
         photoHeightPx: Int,
         typeface: Typeface
     ) {
-        if (overlay.isEmpty) return
+        if (overlay.isEmpty || !overlay.visible || overlay.opacity <= 0f) return
         val baseSizePx = overlay.sizeFraction * photoWidthPx
         if (baseSizePx <= 0f) return
-        val lines = overlay.text.split('\n').take(TextOverlay.MAX_LINES)
+        val lines = overlay.displayText.split('\n').take(TextOverlay.MAX_LINES)
         if (lines.isEmpty()) return
 
         val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             this.typeface = typeface
             isFakeBoldText = overlay.bold
+            textSkewX = if (overlay.italic) -0.25f else 0f
             letterSpacing = overlay.letterSpacingEm
             textSize = baseSizePx
             textAlign = when (overlay.align) {
@@ -95,6 +96,15 @@ object TextOverlayDraw {
             fillPaint.fontMetrics.descent
         )
 
+        // Opacidade da camada inteira (fundo, contorno, sombra e
+        // preenchimento juntos), igual ao graphicsLayer da tela.
+        val layerAlpha = (overlay.opacity.coerceIn(0f, 1f) * 255f).toInt()
+        if (layerAlpha < 255) {
+            canvas.saveLayerAlpha(
+                RectF(0f, 0f, photoWidthPx.toFloat(), photoHeightPx.toFloat()),
+                layerAlpha
+            )
+        }
         canvas.save()
         if (overlay.rotationDegrees != 0f) {
             canvas.rotate(overlay.rotationDegrees, cx, cy)
@@ -139,6 +149,7 @@ object TextOverlayDraw {
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 this.typeface = typeface
                 isFakeBoldText = overlay.bold
+                textSkewX = if (overlay.italic) -0.25f else 0f
                 letterSpacing = overlay.letterSpacingEm
                 textSize = fontSize
                 textAlign = fillPaint.textAlign
@@ -173,6 +184,9 @@ object TextOverlayDraw {
             }
         }
         canvas.restore()
+        if (layerAlpha < 255) {
+            canvas.restore()
+        }
     }
 
     /**
