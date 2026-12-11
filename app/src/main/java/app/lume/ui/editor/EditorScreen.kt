@@ -2018,7 +2018,12 @@ fun EditorScreen(
                     // translúcido sobre a foto com Desfazer em
                     // laranja. Some ao desfazer, ao tocar
                     // Automático de novo ou ao mexer em Luz/Cor.
-                    if (state.autoApplied && chromeVisible) {
+                    // NÃO é gated por chromeVisible: o toque no
+                    // Automático acontece com só a sub-aba aberta
+                    // (panelVisible=false) e o selo precisa
+                    // aparecer nesse estado — só some na foto
+                    // cheia, como o resto do cromo.
+                    if (state.autoApplied && !fullscreen) {
                         Surface(
                             color = Color.Black.copy(alpha = 0.65f),
                             shape = MaterialTheme.shapes.small,

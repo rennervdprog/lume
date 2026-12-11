@@ -108,8 +108,13 @@ object AutoAdjust {
         } else {
             0f
         }
+        // Realce estourado recua de forma PERCEPTÍVEL: sem o piso
+        // de -10, um p95 logo acima de 0,92 gerava -0,5, que
+        // arredondava para 0 e o Automático não protegia nada
+        // (falha do CI 11/12 em foto uniforme 235: exposição
+        // descia -0,7, mas realces ficavam em 0).
         val highlights = if (stats.p95 > 0.92f) {
-            (-(stats.p95 - 0.92f) / 0.08f * 25f).coerceIn(-30f, 0f)
+            (-(stats.p95 - 0.92f) / 0.08f * 25f).coerceIn(-30f, -10f)
         } else {
             0f
         }

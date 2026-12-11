@@ -6,7 +6,6 @@ import android.opengl.GLES20
 import app.lume.core.Recipe
 import jp.co.cyberagent.android.gpuimage.GPUImageRenderer
 import jp.co.cyberagent.android.gpuimage.PixelBuffer
-import jp.co.cyberagent.android.gpuimage.filter.GPUImageBilateralBlurFilter
 import jp.co.cyberagent.android.gpuimage.filter.GPUImageColorBalanceFilter
 import jp.co.cyberagent.android.gpuimage.filter.GPUImageContrastFilter
 import jp.co.cyberagent.android.gpuimage.filter.GPUImageExposureFilter
@@ -119,8 +118,10 @@ internal class GpuImagePipeline {
     private val hslFilter = HslMixerFilter()
     private val toneCurveFilter = GPUImageToneCurveFilter()
     private val lutFilter = LutFilter()
-    private val noiseFilter = GPUImageBilateralBlurFilter()
-    private val bilateralFilter = GPUImageBilateralBlurFilter()
+    // Bilaterais PRÓPRIOS 5×5: o da biblioteca amostra só na
+    // diagonal e não suaviza de verdade (ver BilateralFilter).
+    private val noiseFilter = BilateralFilter()
+    private val bilateralFilter = BilateralFilter()
     private val gaussianFilter = LumeGaussianBlurFilter()
     private val sharpenFilter = GPUImageSharpenFilter()
     private val sharpnessFilter = GPUImageSharpenFilter()
