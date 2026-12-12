@@ -5,6 +5,7 @@ import app.lume.core.BackgroundKind
 import app.lume.core.BackgroundMaskMath
 import app.lume.core.BackgroundRemoval
 import app.lume.core.BackgroundRetouchMath
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
 
 /**
@@ -18,26 +19,26 @@ import kotlin.math.roundToInt
  *
  * Melhorias sobre a máscara crua, aqui e em [BackgroundMaskMath]:
  * aperto de borda (tira o halo da cor do fundo antigo) e feather
- * dosável pelo slider Suavizar borda. O raio do feather é em
- * pixels DA MÁSCARA, então preview e exportação (máscaras do
- * mesmo tamanho) suavizam igual em termos relativos.
+ * dosável pelo slider Suavizar borda. O raio do feather é
+ * proporcional ao lado maior da máscara
+ * ([BackgroundMaskMath.featherRadiusPx]), então preview e
+ * exportação suavizam a mesma fração da foto.
  */
 object BackgroundComposer {
-
-    /** Raio máximo do feather, em pixels da máscara (slider 100). */
-    private const val MAX_FEATHER_RADIUS_PX: Float = 6f
 
     fun compose(
         source: Bitmap,
         mask: AlphaMask,
         settings: BackgroundRemoval,
-        checkerboard: Boolean
+        checkerboard: Boolean,
+        shouldCancel: () -> Boolean = { false }
     ): Bitmap {
         val width = source.width
         val height = source.height
         val tightened = BackgroundMaskMath.tighten(mask.alpha)
-        val radius = settings.feather.coerceIn(0f, 100f) / 100f *
-            MAX_FEATHER_RADIUS_PX
+        val radius = BackgroundMaskMath.featherRadiusPx(
+            settings.feather, mask.width, mask.height
+        )
         val alpha = BackgroundMaskMath.feather(
             tightened, mask.width, mask.height, radius
         )
@@ -70,6 +71,13 @@ object BackgroundComposer {
         val checkerCell = maxOf(8, minOf(width, height) / 48)
 
         for (y in 0 until height) {
+            // Arrasto de slider cancela o render anterior: sem esta
+            // checagem o laço (milhões de pixels) rodava até o fim
+            // competindo com o render novo e um resultado velho
+            // podia pousar depois do novo na tela.
+            if (y % 32 == 0 && shouldCancel()) {
+                throw CancellationException("compose cancelado")
+            }
             val maskY = if (height <= 1) {
                 0f
             } else {

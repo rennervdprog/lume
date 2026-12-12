@@ -1,5 +1,7 @@
 package app.lume.core
 
+import kotlin.math.floor
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
@@ -113,10 +115,46 @@ object BackgroundMaskMath {
     }
 
     /**
+     * Raio do feather em pixels DA MÁSCARA para o slider 0..100.
+     *
+     * Proporcional ao lado maior da máscara (2% no 100): preview e
+     * exportação usam máscaras do mesmo tamanho relativo, então a
+     * largura da transição é a mesma fração da foto nos dois. A
+     * curva é mais lenta no começo (expoente 1,35) para o padrão
+     * 35 continuar sendo uma suavização discreta — numa máscara de
+     * 1024px: 35 → raio ~5px, 50 → ~8px, 100 → ~20px.
+     *
+     * Antes o teto era fixo em 6px: no 100 a transição inteira
+     * tinha ~14px de máscara (~7dp na tela), invisível no cabelo
+     * sobre o xadrez — o slider parecia não fazer nada (vídeo do
+     * Renner, 12/12).
+     */
+    fun featherRadiusPx(
+        feather: Float,
+        maskWidth: Int,
+        maskHeight: Int
+    ): Float {
+        val longest = maxOf(maskWidth, maskHeight)
+        if (longest <= 0) return 0f
+        val fraction = feather.coerceIn(0f, 100f) / 100f
+        return longest * MAX_FEATHER_RADIUS_FRACTION *
+            fraction.pow(FEATHER_CURVE_EXPONENT)
+    }
+
+    /** Fração do lado maior da máscara que o slider 100 alcança. */
+    private const val MAX_FEATHER_RADIUS_FRACTION: Float = 0.02f
+
+    /** Curva do slider: começo fino, fim bem macio. */
+    private const val FEATHER_CURVE_EXPONENT: Float = 1.35f
+
+    /**
      * Feather: blur de caixa separável (horizontal + vertical) com
      * raio em pixels da máscara. Raio 0 devolve cópia. Duas
      * passadas de caixa aproximam um gaussiano o bastante para a
-     * borda não mostrar degrau.
+     * borda não mostrar degrau. Raio fracionário mistura os dois
+     * raios inteiros vizinhos — sem isso o começo do slider
+     * (raio < 0,5px arredondando para 0) ficava morto e o arrasto
+     * andava em degraus.
      */
     fun feather(
         alpha: FloatArray,
@@ -124,11 +162,29 @@ object BackgroundMaskMath {
         height: Int,
         radiusPx: Float
     ): FloatArray {
-        val radius = radiusPx.roundToInt()
         val total = width * height
-        if (radius <= 0 || total <= 0 || alpha.size < total) {
+        if (radiusPx <= 0f || total <= 0 || alpha.size < total) {
             return alpha.copyOf()
         }
+        val lower = floor(radiusPx).toInt()
+        val blend = radiusPx - lower
+        if (blend < 0.01f) {
+            return featherInteger(alpha, width, height, lower)
+        }
+        val lowResult = featherInteger(alpha, width, height, lower)
+        val highResult = featherInteger(alpha, width, height, lower + 1)
+        return FloatArray(total) { index ->
+            lowResult[index] * (1f - blend) + highResult[index] * blend
+        }
+    }
+
+    private fun featherInteger(
+        alpha: FloatArray,
+        width: Int,
+        height: Int,
+        radius: Int
+    ): FloatArray {
+        if (radius <= 0) return alpha.copyOf()
         var current = boxBlur(alpha, width, height, radius, horizontal = true)
         current = boxBlur(current, width, height, radius, horizontal = false)
         current = boxBlur(current, width, height, radius, horizontal = true)

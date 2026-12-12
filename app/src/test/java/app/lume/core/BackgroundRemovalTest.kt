@@ -70,6 +70,60 @@ class BackgroundRemovalTest {
     }
 
     @Test
+    fun featherRadius_proportionalToMaskSize() {
+        // Mesmo slider, máscara dobrada = raio dobrado: preview e
+        // exportação suavizam a mesma fração da foto.
+        val small = BackgroundMaskMath.featherRadiusPx(100f, 512, 384)
+        val large = BackgroundMaskMath.featherRadiusPx(100f, 1024, 768)
+        assertEquals(small * 2f, large, 0.01f)
+        // 100 numa máscara de 1024px: ~20px de raio (antes o teto
+        // fixo era 6px e o slider parecia não fazer nada).
+        assertTrue(large in 18f..23f)
+        // Padrão 35 continua discreto, mas já perceptível.
+        val standard = BackgroundMaskMath.featherRadiusPx(
+            BackgroundRemoval.DEFAULT_FEATHER, 1024, 768
+        )
+        assertTrue(standard in 3.5f..7f)
+        assertEquals(
+            0f,
+            BackgroundMaskMath.featherRadiusPx(0f, 1024, 768),
+            0.001f
+        )
+    }
+
+    @Test
+    fun feather_transitionWidensMonotonicallyWithSlider() {
+        // Borda reta numa máscara de 1024px: a largura da
+        // transição de alfa (10%..90%) tem que crescer com o
+        // slider e o 100 ser materialmente mais macio que o 0 —
+        // é o comportamento que o vídeo do aparelho negou.
+        val width = 1024
+        val height = 8
+        val alpha = FloatArray(width * height) { index ->
+            if (index % width < width / 2) 1f else 0f
+        }
+        fun transitionWidth(feather: Float): Int {
+            val radius = BackgroundMaskMath.featherRadiusPx(
+                feather, width, height
+            )
+            val result = BackgroundMaskMath.feather(
+                BackgroundMaskMath.tighten(alpha), width, height, radius
+            )
+            val row = (height / 2) * width
+            return (0 until width).count { x ->
+                result[row + x] > 0.1f && result[row + x] < 0.9f
+            }
+        }
+        val at0 = transitionWidth(0f)
+        val at35 = transitionWidth(35f)
+        val at100 = transitionWidth(100f)
+        assertEquals(0, at0)
+        assertTrue("35 ($at35) deveria suavizar", at35 >= 6)
+        assertTrue("100 ($at100) > 35 ($at35)", at100 > at35 * 2)
+        assertTrue("100 ($at100) bem macio", at100 >= 30)
+    }
+
+    @Test
     fun feather_zeroRadiusIsCopy() {
         val alpha = floatArrayOf(0f, 0.5f, 1f, 0.25f)
         val result = BackgroundMaskMath.feather(alpha, 2, 2, 0f)

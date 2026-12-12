@@ -132,6 +132,15 @@ class EditorViewModel(
     private val history = EditHistory()
     private var previewBitmap: Bitmap? = null
     private var renderJob: Job? = null
+
+    /**
+     * Geração do render: cada [refreshRender] incrementa. Render
+     * de geração velha nunca publica — durante o arrasto de um
+     * slider vários renders coexistem em Dispatchers.Default e,
+     * sem isto, um resultado antigo podia terminar depois do novo
+     * e pousar na tela (o slider parecia não mudar nada).
+     */
+    private var renderGeneration: Int = 0
     private var presetBaseRecipe: Recipe? = null
     private var appliedPreset: Preset? = null
 
@@ -1639,6 +1648,7 @@ class EditorViewModel(
             background = BackgroundRemoval.IDENTITY
         ).isIdentity()
         renderJob?.cancel()
+        val generation = ++renderGeneration
         if (colorIdentity && effectiveGeometry.isIdentity() &&
             !recipe.background.applied
         ) {
@@ -1646,7 +1656,11 @@ class EditorViewModel(
             renderJob = viewModelScope.launch(Dispatchers.Default) {
                 val values = Histogram.compute(bitmap)
                 val rgbValues = Histogram.computeRgb(bitmap)
-                _uiState.update { it.copy(histogram = values, histogramRgb = rgbValues) }
+                if (generation == renderGeneration) {
+                    _uiState.update {
+                        it.copy(histogram = values, histogramRgb = rgbValues)
+                    }
+                }
             }
             return
         }
@@ -1683,7 +1697,8 @@ class EditorViewModel(
                 val final = if (mask != null) {
                     val composed = BackgroundComposer.compose(
                         geometryApplied, mask, recipe.background,
-                        checkerboard = true
+                        checkerboard = true,
+                        shouldCancel = { generation != renderGeneration }
                     )
                     if (composed !== geometryApplied &&
                         geometryApplied !== bitmap
@@ -1694,18 +1709,28 @@ class EditorViewModel(
                 } else {
                     geometryApplied
                 }
-                if (final !== bitmap) {
-                    renderedRing.addLast(final)
-                    while (renderedRing.size > 3) {
-                        renderedRing.removeFirst().recycle()
+                // Só a geração mais nova publica. Render velho que
+                // terminou depois do novo é descartado aqui, em vez
+                // de sobrescrever a tela com o valor antigo do
+                // slider.
+                synchronized(renderedRing) {
+                    if (generation != renderGeneration) {
+                        if (final !== bitmap) final.recycle()
+                        return@launch
                     }
-                }
-                _uiState.update {
-                    it.copy(
-                        editedPreview = final.asImageBitmap(),
-                        histogram = values,
-                        histogramRgb = rgbValues
-                    )
+                    if (final !== bitmap) {
+                        renderedRing.addLast(final)
+                        while (renderedRing.size > 3) {
+                            renderedRing.removeFirst().recycle()
+                        }
+                    }
+                    _uiState.update {
+                        it.copy(
+                            editedPreview = final.asImageBitmap(),
+                            histogram = values,
+                            histogramRgb = rgbValues
+                        )
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
