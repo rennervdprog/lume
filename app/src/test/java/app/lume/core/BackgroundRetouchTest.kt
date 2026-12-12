@@ -267,7 +267,7 @@ class BackgroundRetouchTest {
                 original, geometry, 400, 300
             )
             val back = RetouchGeometry.displayedToOriginal(
-                displayed.first, displayed.second,
+                displayed.x, displayed.y,
                 geometry, 400, 300
             )
             assertTrue(
@@ -296,17 +296,17 @@ class BackgroundRetouchTest {
             )
         )
         val restored = RecipeJson.decodeRecipe(RecipeJson.encodeRecipe(recipe))
-        assertEquals(7, restored.version)
+        assertEquals(7, restored?.version)
         assertEquals(
             recipe.background.retouch,
-            restored.background.retouch
+            restored?.background?.retouch
         )
         // JSON v6 (sem retoque) abre com lista vazia.
         val v6 = """{"version":6,"background":{"applied":true,""" +
             """"kind":"WHITE","feather":0.5}}"""
         val old = RecipeJson.decodeRecipe(v6)
-        assertTrue(old.background.applied)
-        assertTrue(old.background.retouch.isEmpty())
+        assertTrue(old?.background?.applied == true)
+        assertTrue(old?.background?.retouch?.isEmpty() == true)
     }
 
     @Test
