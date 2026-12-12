@@ -285,6 +285,75 @@ class GpuImagePipelineTest {
         assertTrue("Gama não clareou: ${Color.red(pixel)}", Color.red(pixel) in 145..175)
     }
 
+    @Test
+    fun graoApareceNaFotoLisa() = runBlocking {
+        // Foto lisa + grão 60: os pixels têm que variar (antes do
+        // filtro próprio, grain era campo morto e saía tudo igual).
+        val source = solidBitmap(64, 64, Color.rgb(128, 128, 128))
+        val out = GlEngine.render(source, Recipe(grain = 60f))
+        assertNotNull("Motor GL não renderizou com grão", out)
+        val values = (8 until 56).map { x -> Color.red(out!!.getPixel(x, 32)) }
+        val spread = (values.maxOrNull() ?: 0) - (values.minOrNull() ?: 0)
+        assertTrue("Grão não variou os pixels: amplitude $spread", spread >= 20)
+        // Determinístico: renderizar de novo dá o mesmo grão.
+        val again = GlEngine.render(source, Recipe(grain = 60f))
+        assertNotNull(again)
+        val valuesAgain = (8 until 56).map { x -> Color.red(again!!.getPixel(x, 32)) }
+        assertEquals(values, valuesAgain)
+    }
+
+    @Test
+    fun nitidezAumentaContrasteDaBorda() = runBlocking {
+        // Metade escura, metade clara: com nitidez o pixel do lado
+        // claro junto à borda clareia além do original (overshoot).
+        val source = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        for (x in 0 until 64) {
+            for (y in 0 until 64) {
+                source.setPixel(x, y, if (x < 32) Color.rgb(60, 60, 60) else Color.rgb(180, 180, 180))
+            }
+        }
+        val plain = GlEngine.render(source, Recipe())
+        val sharp = GlEngine.render(source, Recipe(sharpness = 100f))
+        assertNotNull(plain)
+        assertNotNull(sharp)
+        val plainEdge = Color.red(plain!!.getPixel(32, 32))
+        val sharpEdge = Color.red(sharp!!.getPixel(32, 32))
+        assertTrue(
+            "Nitidez não realçou a borda: $plainEdge -> $sharpEdge",
+            sharpEdge > plainEdge + 10
+        )
+    }
+
+    @Test
+    fun reducaoDeRuidoSuavizaVariacao() = runBlocking {
+        // Xadrez fino cinza: o bilateral do ruído mistura os
+        // vizinhos e a variação entre pixels vizinhos cai.
+        val source = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        for (x in 0 until 64) {
+            for (y in 0 until 64) {
+                val v = if ((x + y) % 2 == 0) 100 else 160
+                source.setPixel(x, y, Color.rgb(v, v, v))
+            }
+        }
+        val plain = GlEngine.render(source, Recipe())
+        val clean = GlEngine.render(source, Recipe(noiseReduction = 100f))
+        assertNotNull(plain)
+        assertNotNull(clean)
+        fun variation(bitmap: Bitmap): Int {
+            var total = 0
+            for (x in 8 until 55) {
+                total += abs(
+                    Color.red(bitmap.getPixel(x, 32)) -
+                        Color.red(bitmap.getPixel(x + 1, 32))
+                )
+            }
+            return total
+        }
+        val before = variation(plain!!)
+        val after = variation(clean!!)
+        assertTrue("Ruído não suavizou: $before -> $after", after < before / 2)
+    }
+
     private fun solidBitmap(width: Int, height: Int, color: Int): Bitmap =
         Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
             eraseColor(color)

@@ -11,6 +11,10 @@ import androidx.datastore.preferences.core.edit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.lume.R
+import app.lume.core.AutoAdjust
+import app.lume.core.BackgroundRemoval
+import app.lume.core.BackgroundToolStatus
+import app.lume.core.ProPolicy
 import app.lume.core.CopiedEditStore
 import app.lume.core.CropRatio
 import app.lume.core.CubeParseResult
@@ -18,6 +22,7 @@ import app.lume.core.CubeParser
 import app.lume.core.EditHistory
 import app.lume.core.Geometry
 import app.lume.core.Preset
+import app.lume.core.PresetCatalog
 import app.lume.data.PresetLimitReached
 import app.lume.core.Recipe
 import app.lume.core.argbToHex
@@ -31,6 +36,8 @@ import app.lume.data.UserLutStore
 import app.lume.data.local.PreferenceKeys
 import app.lume.data.local.appDataStore
 import app.lume.data.pro.EntitlementRepository
+import app.lume.imaging.AlphaMask
+import app.lume.imaging.BackgroundComposer
 import app.lume.imaging.BitmapLoader
 import app.lume.imaging.GeometryTransform
 import app.lume.imaging.GlEngine
@@ -38,6 +45,8 @@ import app.lume.imaging.Histogram
 import app.lume.imaging.LutGrid
 import app.lume.imaging.LutGrids
 import app.lume.imaging.PhotoExporter
+import app.lume.imaging.SubjectSegmentationEngine
+import app.lume.imaging.SubjectSegmentationOutcome
 import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -99,9 +108,17 @@ data class EditorUiState(
     val paletteColors: List<Int> = emptyList(),
     /** Ids dos últimos presets usados (máx. 4, o mais recente primeiro). */
     val recentPresetIds: List<String> = emptyList(),
+    /** Ids dos presets favoritados (coração na miniatura). */
+    val favoritePresetIds: List<String> = emptyList(),
     val recentColorHexes: List<String> = emptyList(),
     /** A dica do gesto segurar-pra-ver-original já foi exibida uma vez. */
-    val originalHintShown: Boolean = false
+    val originalHintShown: Boolean = false,
+    /** Automático aplicado e ainda valendo (selo sobre a foto). */
+    val autoApplied: Boolean = false,
+    /** Estado do Remover fundo (segmentação assíncrona). */
+    val backgroundStatus: BackgroundToolStatus = BackgroundToolStatus.IDLE,
+    /** Usos de prova restantes do Remover fundo (Pro = ilimitado). */
+    val backgroundTrialRemaining: Int = ProPolicy.FREE_AI_TRIAL_USES
 )
 
 class EditorViewModel(
@@ -116,6 +133,9 @@ class EditorViewModel(
     private var renderJob: Job? = null
     private var presetBaseRecipe: Recipe? = null
     private var appliedPreset: Preset? = null
+
+    /** Receita de antes do Automático, para o Desfazer do selo. */
+    private var autoBaseline: Recipe? = null
 
     /**
      * Geometria atual. Vive na sessão e no rascunho (0.15.7): o
@@ -153,6 +173,21 @@ class EditorViewModel(
 
     /** Receita + geometria de quando a ferramenta atual foi aberta (X/✓). */
     private var panelBaseline: Pair<Recipe, Geometry>? = null
+
+    /** Ferramenta dona da [panelBaseline] (não recapturar na mesma). */
+    private var panelBaselineTool: EditorTool? = null
+
+    /**
+     * Máscara do Remover fundo da foto atual (sessão; recalculada
+     * ao reabrir — nunca vai ao rascunho). [transformedMaskCache]
+     * guarda a máscara já com a geometria aplicada, para o slider
+     * de borda não retransformar a cada movimento.
+     */
+    private var subjectMask: AlphaMask? = null
+    private var subjectMaskUri: String? = null
+    private var transformedMaskCache: Pair<Geometry, AlphaMask>? = null
+    private var maskJob: Job? = null
+    private var backgroundPanelOpen: Boolean = false
 
     /**
      * Receita de prévia (hold-peek de preset/LUT e comparar com escopo
@@ -208,11 +243,34 @@ class EditorViewModel(
         viewModelScope.launch {
             appContext.appDataStore.data
                 .map { prefs ->
+                    prefs[PreferenceKeys.FAVORITE_PRESET_IDS].orEmpty()
+                        .split(",").filter { it.isNotBlank() }
+                }
+                .collect { ids ->
+                    _uiState.update { it.copy(favoritePresetIds = ids) }
+                }
+        }
+        viewModelScope.launch {
+            appContext.appDataStore.data
+                .map { prefs ->
                     prefs[PreferenceKeys.RECENT_COLOR_HEXES].orEmpty()
                         .split(",").filter { it.isNotBlank() }.take(8)
                 }
                 .collect { hexes ->
                     _uiState.update { it.copy(recentColorHexes = hexes) }
+                }
+        }
+        viewModelScope.launch {
+            appContext.appDataStore.data
+                .map { prefs -> prefs[PreferenceKeys.BACKGROUND_TRIAL_USED] ?: 0 }
+                .collect { used ->
+                    _uiState.update {
+                        it.copy(
+                            backgroundTrialRemaining =
+                                (ProPolicy.FREE_AI_TRIAL_USES - used)
+                                    .coerceAtLeast(0)
+                        )
+                    }
                 }
         }
         refreshUserLuts()
@@ -584,6 +642,13 @@ class EditorViewModel(
         currentTextOverlays = emptyList()
         cropPreviewMode = false
         panelBaseline = null
+        panelBaselineTool = null
+        maskJob?.cancel()
+        maskJob = null
+        subjectMask = null
+        subjectMaskUri = null
+        transformedMaskCache = null
+        backgroundPanelOpen = false
         clearCompareOverride()
         _uiState.update {
             it.copy(
@@ -601,7 +666,8 @@ class EditorViewModel(
                 presetIntensity = 1f,
                 hasBlendPhoto = false,
                 blendPreview = null,
-                paletteColors = emptyList()
+                paletteColors = emptyList(),
+                backgroundStatus = BackgroundToolStatus.IDLE
             )
         }
         viewModelScope.launch {
@@ -645,6 +711,7 @@ class EditorViewModel(
                 return@launch
             }
             previewBitmap = bitmap
+            autoBaseline = null
             val startRecipe = (draftRecipe ?: Recipe.IDENTITY).clamped()
             history.reset(startRecipe)
             currentGeometry = draftGeometry.clamped()
@@ -657,7 +724,8 @@ class EditorViewModel(
                     geometry = currentGeometry,
                     textOverlays = currentTextOverlays,
                     textDraftVersion = it.textDraftVersion + 1,
-                    isLoadingPhoto = false
+                    isLoadingPhoto = false,
+                    autoApplied = false
                 )
             }
             // Cores da foto (Fase 1): extração fora da thread de UI.
@@ -677,12 +745,114 @@ class EditorViewModel(
                     _uiState.update { it.copy(paletteColors = colors) }
                 }
             }
+            // Rascunho com fundo removido: a máscara não mora no
+            // rascunho, recalcula agora (estado no painel se falhar).
+            if (startRecipe.background.applied) {
+                ensureSubjectMask()
+            }
             refreshRender()
+        }
+    }
+
+    /**
+     * Automático de um toque (11/12): analisa a foto original
+     * (amostra reduzida, fora da thread principal) e ajusta
+     * Luz/Cor num passo do histórico. Tocar de novo — ou no
+     * Desfazer do selo — restaura exatamente os campos que ele
+     * mexeu. Mexer manualmente em Luz/Cor aposenta o selo (ver
+     * [updateRecipeDraft]): o ajuste vira do usuário.
+     */
+    fun toggleAuto() {
+        val baseline = autoBaseline
+        if (_uiState.value.autoApplied && baseline != null) {
+            val restored = AutoAdjust.restore(history.current, baseline)
+            autoBaseline = null
+            history.commit(restored)
+            clearAppliedPresetTracking()
+            clearCompareOverride()
+            persistDraft()
+            _uiState.update {
+                it.copy(
+                    recipe = restored,
+                    autoApplied = false,
+                    canUndo = history.canUndo,
+                    canRedo = history.canRedo
+                )
+            }
+            refreshRender()
+            return
+        }
+        val bitmap = previewBitmap ?: return
+        viewModelScope.launch {
+            val stats = withContext(Dispatchers.Default) {
+                if (bitmap.isRecycled || previewBitmap !== bitmap) {
+                    null
+                } else {
+                    val sample = samplePixels(bitmap)
+                    if (sample == null) null else AutoAdjust.statsFromPixels(sample)
+                }
+            } ?: return@launch
+            if (previewBitmap !== bitmap) return@launch
+            val before = history.current
+            val adjusted = AutoAdjust.apply(before, stats)
+            autoBaseline = before
+            history.commit(adjusted)
+            clearAppliedPresetTracking()
+            clearCompareOverride()
+            persistDraft()
+            _uiState.update {
+                it.copy(
+                    recipe = adjusted,
+                    autoApplied = true,
+                    canUndo = history.canUndo,
+                    canRedo = history.canRedo
+                )
+            }
+            refreshRender()
+        }
+    }
+
+    /** Pixels de uma amostra de no máximo 160px do lado maior. */
+    private fun samplePixels(bitmap: Bitmap): IntArray? {
+        return try {
+            val maxSide = maxOf(bitmap.width, bitmap.height)
+            val scaled = if (maxSide <= 160) {
+                bitmap
+            } else {
+                val scale = 160f / maxSide
+                Bitmap.createScaledBitmap(
+                    bitmap,
+                    (bitmap.width * scale).toInt().coerceAtLeast(1),
+                    (bitmap.height * scale).toInt().coerceAtLeast(1),
+                    true
+                )
+            }
+            val pixels = IntArray(scaled.width * scaled.height)
+            scaled.getPixels(pixels, 0, scaled.width, 0, 0, scaled.width, scaled.height)
+            if (scaled !== bitmap) scaled.recycle()
+            pixels
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** Aposenta o selo do Automático sem mexer na receita. */
+    private fun clearAutoTracking() {
+        autoBaseline = null
+        if (_uiState.value.autoApplied) {
+            _uiState.update { it.copy(autoApplied = false) }
         }
     }
 
     /** Arrasto de slider: atualiza o preview sem entrar no histórico. */
     fun updateRecipeDraft(recipe: Recipe) {
+        // Mexeu em Luz/Cor na mão: o selo do Automático sai e o
+        // ajuste passa a ser do usuário (sem restaurar nada).
+        if (_uiState.value.autoApplied &&
+            AutoAdjust.lightColorChanged(history.current, recipe)
+        ) {
+            clearAutoTracking()
+        }
         history.preview(recipe)
         clearAppliedPresetTracking()
         clearCompareOverride()
@@ -703,6 +873,8 @@ class EditorViewModel(
 
     fun undo() {
         val recipe = history.undo() ?: return
+        if (recipe.background.applied) ensureSubjectMask()
+        clearAutoTracking()
         clearAppliedPresetTracking()
         clearCompareOverride()
         persistDraft()
@@ -718,6 +890,8 @@ class EditorViewModel(
 
     fun redo() {
         val recipe = history.redo() ?: return
+        if (recipe.background.applied) ensureSubjectMask()
+        clearAutoTracking()
         clearAppliedPresetTracking()
         clearCompareOverride()
         persistDraft()
@@ -733,6 +907,7 @@ class EditorViewModel(
 
     fun resetAdjustments() {
         history.commit(Recipe.IDENTITY)
+        clearAutoTracking()
         clearAppliedPresetTracking()
         clearCompareOverride()
         currentGeometry = Geometry.IDENTITY
@@ -796,6 +971,193 @@ class EditorViewModel(
             )
         }
         scheduleDraftPersist()
+    }
+
+    // ---- Remover fundo (ML Kit no aparelho) ----
+
+    /**
+     * Painel do Remover fundo abriu: segmenta (se ainda não tem
+     * máscara) e, quando ela ficar pronta, aplica o fundo escolhido
+     * — abrir a ferramenta já mostra o recorte, como no preview. O
+     * uso de prova só desconta ao confirmar (✓ ou sair da
+     * ferramenta), nunca aqui; o X descarta sem descontar.
+     */
+    fun onBackgroundPanelOpened() {
+        backgroundPanelOpen = true
+        if (canUseBackgroundRemoval()) {
+            ensureSubjectMask()
+            maybeAutoApplyBackground()
+        }
+    }
+
+    fun onBackgroundPanelClosed() {
+        backgroundPanelOpen = false
+    }
+
+    /** Tentar de novo depois de baixar o modelo / falhar. */
+    fun retryBackgroundRemoval() {
+        if (!canUseBackgroundRemoval()) return
+        _uiState.update { it.copy(backgroundStatus = BackgroundToolStatus.IDLE) }
+        ensureSubjectMask()
+    }
+
+    private fun canUseBackgroundRemoval(): Boolean =
+        _uiState.value.isPro ||
+            _uiState.value.backgroundTrialRemaining > 0 ||
+            history.current.background.applied
+
+    private fun maybeAutoApplyBackground() {
+        if (!backgroundPanelOpen) return
+        if (subjectMask == null) return
+        if (history.current.background.applied) return
+        if (!canUseBackgroundRemoval()) return
+        updateBackground(
+            history.current.background.copy(applied = true),
+            commit = true
+        )
+    }
+
+    /**
+     * Muda a escolha do fundo. [commit] = toque discreto (tipo/cor)
+     * entra no histórico e no rascunho; arrasto do slider de borda
+     * vai como draft e confirma no fim do gesto, igual aos outros
+     * sliders. Não mexe no selo do Automático nem no preset.
+     */
+    fun updateBackground(settings: BackgroundRemoval, commit: Boolean) {
+        val recipe = history.current.copy(background = settings.clamped())
+        if (commit) {
+            history.commit(recipe)
+            persistDraft()
+            _uiState.update {
+                it.copy(
+                    recipe = history.current,
+                    canUndo = history.canUndo,
+                    canRedo = history.canRedo
+                )
+            }
+        } else {
+            history.preview(recipe)
+            _uiState.update { it.copy(recipe = history.current) }
+        }
+        if (settings.applied) ensureSubjectMask()
+        refreshRender()
+    }
+
+    /** Fim do arrasto do slider de borda. */
+    fun commitBackground() {
+        history.commit(history.current)
+        persistDraft()
+        _uiState.update {
+            it.copy(canUndo = history.canUndo, canRedo = history.canRedo)
+        }
+        refreshRender()
+    }
+
+    /**
+     * Desconta um uso de prova se esta sessão da ferramenta aplicou
+     * o fundo pela primeira vez (base sem fundo → atual com fundo),
+     * fora do Pro. Chamado no ✓ e ao sair da ferramenta pelo
+     * trilho — os dois caminhos de "aplicar". Idempotente: depois
+     * de descontar, a base passa a ser o estado atual.
+     */
+    fun settleBackgroundTrial() {
+        val baseline = panelBaseline ?: return
+        if (baseline.first.background.applied) return
+        if (!history.current.background.applied) return
+        if (_uiState.value.isPro) return
+        if (_uiState.value.backgroundTrialRemaining <= 0) return
+        panelBaseline = history.current to currentGeometry
+        _uiState.update {
+            it.copy(
+                backgroundTrialRemaining =
+                    (it.backgroundTrialRemaining - 1).coerceAtLeast(0)
+            )
+        }
+        viewModelScope.launch {
+            try {
+                appContext.appDataStore.edit { prefs ->
+                    val used = prefs[PreferenceKeys.BACKGROUND_TRIAL_USED] ?: 0
+                    prefs[PreferenceKeys.BACKGROUND_TRIAL_USED] =
+                        (used + 1).coerceAtMost(ProPolicy.FREE_AI_TRIAL_USES)
+                }
+            } catch (e: Exception) {
+                // Contador é conveniência de cobrança de prova: falhar
+                // aqui não pode quebrar a edição.
+            }
+        }
+    }
+
+    /**
+     * Garante a máscara da foto atual: segmenta fora da thread de
+     * UI sobre o bitmap de preview. Resultado de foto trocada no
+     * meio é descartado pelo URI capturado.
+     */
+    private fun ensureSubjectMask() {
+        val uri = _uiState.value.photoUri ?: return
+        if (subjectMask != null && subjectMaskUri == uri.toString()) return
+        if (maskJob?.isActive == true) return
+        val bitmap = previewBitmap ?: return
+        if (bitmap.isRecycled) return
+        val status = _uiState.value.backgroundStatus
+        if (status == BackgroundToolStatus.NO_SUBJECT ||
+            status == BackgroundToolStatus.FAILED ||
+            status == BackgroundToolStatus.DOWNLOADING_MODEL
+        ) {
+            return
+        }
+        _uiState.update { it.copy(backgroundStatus = BackgroundToolStatus.WORKING) }
+        maskJob = viewModelScope.launch(Dispatchers.Default) {
+            val outcome = SubjectSegmentationEngine.segment(appContext, bitmap)
+            if (_uiState.value.photoUri?.toString() != uri.toString()) {
+                return@launch
+            }
+            when (outcome) {
+                is SubjectSegmentationOutcome.Ready -> {
+                    subjectMask = outcome.mask
+                    subjectMaskUri = uri.toString()
+                    transformedMaskCache = null
+                    _uiState.update {
+                        it.copy(backgroundStatus = BackgroundToolStatus.READY)
+                    }
+                    maybeAutoApplyBackground()
+                    refreshRender()
+                }
+                SubjectSegmentationOutcome.NoSubject -> {
+                    _uiState.update {
+                        it.copy(backgroundStatus = BackgroundToolStatus.NO_SUBJECT)
+                    }
+                }
+                SubjectSegmentationOutcome.ModelDownloading -> {
+                    _uiState.update {
+                        it.copy(
+                            backgroundStatus =
+                                BackgroundToolStatus.DOWNLOADING_MODEL
+                        )
+                    }
+                }
+                SubjectSegmentationOutcome.Failed -> {
+                    _uiState.update {
+                        it.copy(backgroundStatus = BackgroundToolStatus.FAILED)
+                    }
+                }
+            }
+        }
+    }
+
+    /** Máscara com a geometria aplicada (cache por geometria). */
+    private fun transformedMask(geometry: Geometry): AlphaMask? {
+        val mask = subjectMask ?: return null
+        if (geometry.isIdentity()) return mask
+        transformedMaskCache?.let { (cachedGeometry, cachedMask) ->
+            if (cachedGeometry == geometry) return cachedMask
+        }
+        val maskBitmap = BackgroundComposer.maskBitmap(mask)
+        val transformed = GeometryTransform.apply(maskBitmap, geometry)
+        val result = BackgroundComposer.alphaMaskFrom(transformed)
+        if (transformed !== maskBitmap) transformed.recycle()
+        maskBitmap.recycle()
+        transformedMaskCache = geometry to result
+        return result
     }
 
     /**
@@ -873,9 +1235,20 @@ class EditorViewModel(
 
     // ---- Sessão de ferramenta (X/✓) ----
 
-    /** Guarda a receita + geometria de quando a ferramenta foi aberta. */
-    fun beginPanelSession() {
+    /**
+     * Guarda a receita + geometria de quando a ferramenta foi
+     * aberta. Com [tool], não recaptura se a base já é desta
+     * ferramenta — o Remover fundo captura no toque do trilho,
+     * antes de auto-aplicar, e o efeito da tela não pode sobrescrever
+     * a base com o fundo já aplicado (o X e o desconto da prova
+     * dependem da base sem fundo).
+     */
+    fun beginPanelSession(tool: EditorTool? = null) {
+        if (tool != null && tool == panelBaselineTool && panelBaseline != null) {
+            return
+        }
         panelBaseline = history.current to currentGeometry
+        panelBaselineTool = tool
     }
 
     /**
@@ -907,13 +1280,15 @@ class EditorViewModel(
         refreshRender()
     }
 
-    /** ✓ — confirma: a base da ferramenta passa a ser o estado atual. */
+    /** ✓ — confirma: desconta a prova (se aplicou) e a base vira o atual. */
     fun confirmPanelSession() {
+        settleBackgroundTrial()
         panelBaseline = history.current to currentGeometry
         persistDraftNow()
     }
 
     fun applyPreset(preset: Preset) {
+        clearAutoTracking()
         presetBaseRecipe = history.current
         appliedPreset = preset
         val blended = history.current.interpolatedTo(preset.recipe, 1f)
@@ -958,7 +1333,20 @@ class EditorViewModel(
         }
     }
 
-    /** Volta à receita de antes do preset (cartão "Original" da tira). */
+    /** Coração da miniatura: favorita/desfavorita sem aplicar. */
+    fun toggleFavoritePreset(presetId: String) {
+        val ids = PresetCatalog.toggleFavorite(
+            _uiState.value.favoritePresetIds, presetId
+        )
+        _uiState.update { it.copy(favoritePresetIds = ids) }
+        viewModelScope.launch {
+            appContext.appDataStore.edit { prefs ->
+                prefs[PreferenceKeys.FAVORITE_PRESET_IDS] = ids.joinToString(",")
+            }
+        }
+    }
+
+    /** Volta à receita de antes do preset (célula "Original" da grade). */
     fun clearPreset() {
         val base = presetBaseRecipe ?: return
         appliedPreset = null
@@ -1157,8 +1545,18 @@ class EditorViewModel(
         } else {
             currentGeometry
         }
+        if (recipe.background.applied && subjectMask == null) {
+            ensureSubjectMask()
+        }
+        // Cor identidade = receita sem ajustes de cor; o fundo
+        // removido sozinho não precisa passar pelo motor GL.
+        val colorIdentity = recipe.copy(
+            background = BackgroundRemoval.IDENTITY
+        ).isIdentity()
         renderJob?.cancel()
-        if (recipe.isIdentity() && effectiveGeometry.isIdentity()) {
+        if (colorIdentity && effectiveGeometry.isIdentity() &&
+            !recipe.background.applied
+        ) {
             _uiState.update { it.copy(editedPreview = bitmap.asImageBitmap()) }
             renderJob = viewModelScope.launch(Dispatchers.Default) {
                 val values = Histogram.compute(bitmap)
@@ -1172,23 +1570,50 @@ class EditorViewModel(
                 if (bitmap.isRecycled) return@launch
                 // Receita identidade: a geometria roda sobre o original.
                 // Se não, o motor de cor renderiza primeiro.
-                val base = if (recipe.isIdentity()) {
+                val base = if (colorIdentity) {
                     bitmap
                 } else {
                     PhotoExporter.renderWithEngine(
                         bitmap, recipe, lutGridFor(recipe), blendBitmapFor(recipe)
                     )
                 }
-                val final = GeometryTransform.apply(base, effectiveGeometry)
-                if (final !== base && base !== bitmap) {
+                val geometryApplied =
+                    GeometryTransform.apply(base, effectiveGeometry)
+                if (geometryApplied !== base && base !== bitmap) {
                     // Intermediário do motor: o final já o substitui.
                     base.recycle()
                 }
-                val values = Histogram.compute(final)
-                val rgbValues = Histogram.computeRgb(final)
-                renderedRing.addLast(final)
-                while (renderedRing.size > 3) {
-                    renderedRing.removeFirst().recycle()
+                // Histograma é da foto, não do xadrez do transparente.
+                val values = Histogram.compute(geometryApplied)
+                val rgbValues = Histogram.computeRgb(geometryApplied)
+                // Remover fundo: mesma composição da exportação, com
+                // xadrez no lugar do alfa. Sem máscara ainda
+                // (segmentando/falhou), mostra a foto como está e o
+                // painel explica o estado.
+                val mask = if (recipe.background.applied) {
+                    transformedMask(effectiveGeometry)
+                } else {
+                    null
+                }
+                val final = if (mask != null) {
+                    val composed = BackgroundComposer.compose(
+                        geometryApplied, mask, recipe.background,
+                        checkerboard = true
+                    )
+                    if (composed !== geometryApplied &&
+                        geometryApplied !== bitmap
+                    ) {
+                        geometryApplied.recycle()
+                    }
+                    composed
+                } else {
+                    geometryApplied
+                }
+                if (final !== bitmap) {
+                    renderedRing.addLast(final)
+                    while (renderedRing.size > 3) {
+                        renderedRing.removeFirst().recycle()
+                    }
                 }
                 _uiState.update {
                     it.copy(
@@ -1230,6 +1655,11 @@ class EditorViewModel(
     }
 
     private fun recyclePreview() {
+        maskJob?.cancel()
+        maskJob = null
+        subjectMask = null
+        subjectMaskUri = null
+        transformedMaskCache = null
         previewBitmap?.recycle()
         previewBitmap = null
         clearBlendBitmap()

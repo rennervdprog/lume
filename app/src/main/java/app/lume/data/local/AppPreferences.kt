@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 
@@ -25,6 +26,9 @@ object PreferenceKeys {
     /** Ids dos últimos presets usados, separados por vírgula (máx. 4). */
     val RECENT_PRESET_IDS: Preferences.Key<String> =
         stringPreferencesKey("recent_preset_ids")
+    /** Ids dos presets favoritados (coração), separados por vírgula. */
+    val FAVORITE_PRESET_IDS: Preferences.Key<String> =
+        stringPreferencesKey("favorite_preset_ids")
     /** Últimas cores usadas no Texto, em hex "#RRGGBB", separadas por vírgula (máx. 8). */
     val RECENT_COLOR_HEXES: Preferences.Key<String> =
         stringPreferencesKey("recent_color_hexes")
@@ -35,4 +39,11 @@ object PreferenceKeys {
      */
     val APP_LANGUAGE: Preferences.Key<String> =
         stringPreferencesKey("app_language")
+    /**
+     * Usos de prova do Remover fundo já consumidos (tabela
+     * grátis×Pro: 3 usos; desconta ao confirmar a aplicação,
+     * nunca ao abrir o painel).
+     */
+    val BACKGROUND_TRIAL_USED: Preferences.Key<Int> =
+        intPreferencesKey("background_trial_used")
 }

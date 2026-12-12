@@ -61,6 +61,14 @@ data class TextOverlay(
     val centerY: Float = DEFAULT_CENTER_Y,
     /** Negrito sintético (vale para as 11 fontes). */
     val bold: Boolean = false,
+    /** Itálico sintético (vale para as 11 fontes). */
+    val italic: Boolean = false,
+    /** Caixa alta só na renderização; o texto guardado não muda. */
+    val uppercase: Boolean = false,
+    /** Camada escondida não desenha na tela nem na exportação. */
+    val visible: Boolean = true,
+    /** Opacidade da camada inteira (0..1). */
+    val opacity: Float = 1f,
     /** Espaçamento entre letras, em em (-0,05..0,30). */
     val letterSpacingEm: Float = 0f,
     /** Rotação em graus (-45..45). */
@@ -80,8 +88,26 @@ data class TextOverlay(
 ) {
     val isEmpty: Boolean get() = text.isBlank()
 
+    /** Texto como ele aparece na foto (caixa alta sem reescrever). */
+    val displayText: String
+        get() = if (uppercase) text.uppercase() else text
+
+    /**
+     * Volta ao visual padrão mantendo conteúdo, posição, rotação e
+     * visibilidade da camada. É a ação "Resetar estilo" da aba
+     * Texto: nome/texto e lugar na foto nunca pulam.
+     */
+    fun resetStyle(): TextOverlay = TextOverlay(
+        text = text,
+        centerX = centerX,
+        centerY = centerY,
+        rotationDegrees = rotationDegrees,
+        visible = visible
+    ).clamped()
+
     /** Prende tamanho, posição e estilo nos limites válidos. */
     fun clamped(): TextOverlay = copy(
+        opacity = opacity.coerceIn(0f, 1f),
         sizeFraction = sizeFraction.coerceIn(MIN_SIZE_FRACTION, MAX_SIZE_FRACTION),
         centerX = centerX.coerceIn(0f, 1f),
         centerY = centerY.coerceIn(0f, 1f),
@@ -143,7 +169,8 @@ enum class TextStylePreset(val displayName: String) {
     MINIMAL("Minimal"),
     SOMBRA("Sombra");
 
-    fun apply(base: TextOverlay): TextOverlay = when (this) {
+    fun apply(base: TextOverlay): TextOverlay {
+        val styled = when (this) {
         TITULO -> base.copy(
             font = TextFont.ANTON,
             sizeFraction = 0.14f,
@@ -258,6 +285,16 @@ enum class TextStylePreset(val displayName: String) {
             shadowColorArgb = TextOverlay.DEFAULT_SHADOW_ARGB,
             curveArcDegrees = 0f,
             colorArgb = TextOverlay.DEFAULT_COLOR_ARGB
+        )
+        }
+        // O look é completo: itálico, caixa alta e opacidade de
+        // antes não vazam para o estilo tocado. Visibilidade é da
+        // camada, não do estilo, e fica como estava.
+        return styled.copy(
+            italic = false,
+            uppercase = false,
+            visible = base.visible,
+            opacity = 1f
         )
     }
 

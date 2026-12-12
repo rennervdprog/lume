@@ -7,11 +7,15 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -31,10 +35,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -106,6 +113,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -117,6 +125,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.lume.R
+import app.lume.core.BackgroundKind
 import app.lume.core.BuiltInLuts
 import app.lume.core.CropRatio
 import app.lume.core.Feature
@@ -233,6 +242,15 @@ private fun adjustGestureSpec(
         "saturation" -> single(
             context.getString(R.string.editor_adjust_saturation), recipe.saturation, -100f..100f, ::formatSigned
         ) { recipe.copy(saturation = it) }
+        "sharpness" -> single(
+            context.getString(R.string.editor_sharpness), recipe.sharpness, 0f..100f, { "${it.roundToInt()}%" }
+        ) { recipe.copy(sharpness = it) }
+        "noise" -> single(
+            context.getString(R.string.editor_noise_reduction), recipe.noiseReduction, 0f..100f, { "${it.roundToInt()}%" }
+        ) { recipe.copy(noiseReduction = it) }
+        "grain" -> single(
+            context.getString(R.string.editor_grain), recipe.grain, 0f..100f, { "${it.roundToInt()}%" }
+        ) { recipe.copy(grain = it) }
         "clarity" -> single(
             context.getString(R.string.editor_adjust_clarity), recipe.clarity, -100f..100f, ::formatSigned
         ) { recipe.copy(clarity = it) }
@@ -406,7 +424,16 @@ fun EditorScreen(
     var showExportSheet by remember { mutableStateOf(false) }
     var qrPreset by remember { mutableStateOf<Preset?>(null) }
     var showOriginal by rememberSaveable { mutableStateOf(false) }
-    var panelVisible by rememberSaveable { mutableStateOf(true) }
+    // Redesenho passo 1 (11/12): o editor abre só com a foto e o
+    // trilho principal — nenhum painel aberto. Tocar em Editar
+    // mostra só a sub-aba (editSubTabVisible) acima do trilho; as
+    // configurações de um grupo só abrem ao tocar no item dele
+    // (editGroup != null, com panelVisible). Tocar de novo no item
+    // fecha as configurações; tocar de novo em Editar fecha a
+    // sub-aba e volta pra só o trilho.
+    var panelVisible by rememberSaveable { mutableStateOf(false) }
+    var editSubTabVisible by rememberSaveable { mutableStateOf(false) }
+    var editGroup by rememberSaveable { mutableStateOf<String?>(null) }
     // Foto cheia (duplo toque): esconde painel, trilho, top bar e o
     // resto do cromo — só a foto. O duplo toque volta.
     var fullscreen by rememberSaveable { mutableStateOf(false) }
@@ -432,6 +459,11 @@ fun EditorScreen(
         mutableStateOf(listOf(TextOverlay()))
     }
     var selectedTextIndex by rememberSaveable { mutableIntStateOf(0) }
+    // Editando o conteúdo de uma camada (teclado aberto): só vira
+    // true ao tocar no campo da aba Texto ou direto num texto da
+    // foto — abrir a aba nunca abre o teclado (11/12).
+    var textEditing by remember { mutableStateOf(false) }
+    var textImeSeen by remember { mutableStateOf(false) }
     // Índice da camada arrastada (para o deslocamento elástico só
     // valer nela); -1 = nenhuma.
     var textOvershootIndex by remember { mutableIntStateOf(-1) }
@@ -487,6 +519,23 @@ fun EditorScreen(
     LaunchedEffect(selectedTool) {
         if (selectedTool == EditorTool.CROP || selectedTool == EditorTool.TEXT) {
             splitMode = false
+        }
+        if (selectedTool != EditorTool.TEXT) {
+            textEditing = false
+        }
+    }
+    // Se o teclado some por fora (voltar do sistema, gesto), a
+    // edição fecha junto e o trilho volta — a barra Pronto não
+    // fica órfã sem teclado.
+    val imeBottomPx = WindowInsets.ime.getBottom(LocalDensity.current)
+    LaunchedEffect(textEditing, imeBottomPx) {
+        if (textEditing && imeBottomPx > 0) {
+            textImeSeen = true
+        } else if (textEditing && textImeSeen && imeBottomPx == 0) {
+            textEditing = false
+            textImeSeen = false
+        } else if (!textEditing) {
+            textImeSeen = false
         }
     }
     // Tamanho da área da foto em pixels: a foto exibida (Fit) vive
@@ -551,15 +600,20 @@ fun EditorScreen(
     }
 
     // Alvo pendente da Home: a grade abre o Editor já na ferramenta
-    // tocada (e na subferramenta do Ajustar, quando há: HSL, Curva).
-    // Consumido uma vez ao entrar; sem pedido, abre no padrão
-    // (Ajustar, na Exposição).
+    // tocada (e na subferramenta do Editar, quando há: HSL, Curva —
+    // aí a sub-aba já nasce aberta no grupo dela). Consumido uma
+    // vez ao entrar; sem pedido, abre só com foto e trilho
+    // (redesenho passo 1).
     LaunchedEffect(Unit) {
         PendingEditorTarget.take()?.let { target ->
             selectedTool = target.tool
             target.adjustSub?.let { adjustSub = it }
             target.presetId?.let { pendingPresetId = it }
             pendingFilterTab = target.filterTab
+            if (target.tool == EditorTool.ADJUST) {
+                editSubTabVisible = true
+                editGroup = adjustGroupOf(adjustSub)
+            }
             panelVisible = true
         }
     }
@@ -579,7 +633,16 @@ fun EditorScreen(
 
     // Abrir uma ferramenta marca a base do X/✓.
     LaunchedEffect(selectedTool) {
-        viewModel.beginPanelSession()
+        viewModel.beginPanelSession(selectedTool)
+    }
+    // Remover fundo: abrir o painel segmenta e já mostra o recorte
+    // (o desconto da prova é no ✓/sair da ferramenta, não aqui).
+    LaunchedEffect(selectedTool, panelVisible) {
+        if (selectedTool == EditorTool.REMOVE_BG && panelVisible) {
+            viewModel.onBackgroundPanelOpened()
+        } else {
+            viewModel.onBackgroundPanelClosed()
+        }
     }
 
     // A dica do segurar-pra-ver-original some para sempre depois do
@@ -665,14 +728,17 @@ fun EditorScreen(
         EditorTool.BLEND -> BlendMode.fromId(state.recipe.blendMode)?.let {
             stringResource(R.string.editor_tool_blend_mode, it.label)
         } ?: stringResource(R.string.editor_tool_blend)
+        EditorTool.REMOVE_BG -> stringResource(R.string.editor_background_title)
         EditorTool.HISTORY -> stringResource(R.string.editor_tool_history)
     }
 
-    // Alvo do gesto na foto: a ferramenta atual do Ajustar como valor
-    // (null quando não há slider — Curva, Pro travado, canal HSL Pro).
+    // Alvo do gesto na foto: a ferramenta atual do Editar como valor
+    // (null quando não há slider — Curva, Pro travado, canal HSL Pro,
+    // ou quando só a sub-aba está aberta, sem grupo: aí o gesto na
+    // foto não mexe em valor nenhum).
     // O loop de gestos lê via rememberUpdatedState (não reinicia o
     // gesto quando a ferramenta muda entre gestos).
-    val adjustSpec = if (selectedTool == EditorTool.ADJUST) {
+    val adjustSpec = if (selectedTool == EditorTool.ADJUST && panelVisible) {
         adjustGestureSpec(context, state.recipe, adjustSub, hslChannel, hslAttr, state.isPro) {
             viewModel.updateRecipeDraft(it)
         }
@@ -683,7 +749,7 @@ fun EditorScreen(
     val latestZoom by rememberUpdatedState(zoomScale)
 
     // Próxima ferramenta com valor de gesto, na ordem dos grupos
-    // (Luz → Cor → Tom → Efeito, circular): o arrastar vertical pula
+    // (Luz → Cor → Efeitos → Detalhe, circular): o arrastar vertical pula
     // as que não têm slider (Curva, Pro travado).
     val nextAdjustTool: (String, Int) -> String = { currentId, direction ->
         val order = ADJUST_TOOL_ORDER
@@ -723,7 +789,9 @@ fun EditorScreen(
             textLayers.mapIndexedNotNull { index, layer ->
                 val layout = textLayouts.getOrNull(index)
                     ?: return@mapIndexedNotNull null
-                if (layer.isEmpty) return@mapIndexedNotNull null
+                if (layer.isEmpty || !layer.visible || layer.opacity <= 0f) {
+                    return@mapIndexedNotNull null
+                }
                 val halfW = layout.widthPx / 2f + with(density) { 16.dp.toPx() }
                 val halfH = layout.heightPx / 2f + with(density) { 16.dp.toPx() }
                 val cx = displayedOffset.x + layer.centerX * displayedSize.width
@@ -774,6 +842,7 @@ fun EditorScreen(
     val latestHistogramChipBounds by rememberUpdatedState(histogramChipBounds)
     val latestHintPillBounds by rememberUpdatedState(hintPillBounds)
     val latestTextHitIndex by rememberUpdatedState(textHitIndex)
+    val latestTextEditing by rememberUpdatedState(textEditing)
 
     // A moldura do Cortar só existe com o painel aberto na aba CORTAR:
     // o render suspende o corte e a moldura mostra o corte sobre a
@@ -785,32 +854,55 @@ fun EditorScreen(
         viewModel.setCropPreviewMode(cropOverlayVisible)
     }
 
+    // Confirmar/descartar fecha o painel; no Editar, volta pra só a
+    // sub-aba (o grupo fecha, a sub-aba fica).
     val onConfirmPanel: () -> Unit = {
+        textEditing = false
         viewModel.confirmPanelSession()
         panelVisible = false
+        editGroup = null
     }
     val onDiscardPanel: () -> Unit = {
+        textEditing = false
         if (selectedTool == EditorTool.FILTER) {
-            // No Filtro, o X volta à receita de antes do preset.
+            // Nas Predefinições, o X volta à receita de antes do preset.
             viewModel.clearPreset()
         } else {
             viewModel.discardPanelSession()
         }
         panelVisible = false
+        editGroup = null
     }
 
-    // Voltar do sistema fecha o painel antes de sair (0.15.13):
-    // sem BackHandler, o voltar saía do editor com o painel aberto.
-    BackHandler(enabled = panelVisible) { onConfirmPanel() }
+    // Voltar do sistema fecha em camadas antes de sair (0.15.13 +
+    // redesenho passo 1): painel aberto confirma e volta pra
+    // sub-aba; só sub-aba aberta fecha a sub-aba; senão sai.
+    BackHandler(enabled = panelVisible || editSubTabVisible || textEditing) {
+        if (textEditing) {
+            textEditing = false
+        } else if (panelVisible) {
+            onConfirmPanel()
+        } else {
+            editSubTabVisible = false
+            editGroup = null
+        }
+    }
 
     Scaffold(
         modifier = modifier,
-        snackbarHost = { SnackbarHost(snackbarHostState) }
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        // Fundo do editor #101013 (preview 11/12): o painel de
+        // ajustes é transparente sobre ele, igual ao preview.
+        containerColor = MaterialTheme.colorScheme.surface
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                // O teclado empurra o editor para cima (a foto
+                // encolhe junto) em vez de cobrir o painel: é o
+                // que deixa a barra Pronto colada acima dele.
+                .imePadding()
         ) {
             if (state.photoUri == null || state.preview == null) {
                 Box(
@@ -868,14 +960,25 @@ fun EditorScreen(
                         title = editorTitle,
                         panelOpen = panelVisible,
                         panelLive = selectedTool != EditorTool.CROP &&
-                            selectedTool != EditorTool.TEXT,
+                            selectedTool != EditorTool.TEXT &&
+                            selectedTool != EditorTool.REMOVE_BG,
                         onDiscard = onDiscardPanel,
                         discardRequireHold = viewModel.hasPanelChanges(),
                         onConfirm = onConfirmPanel,
-                        // ← fecha o painel antes de sair (0.15.13):
-                        // com o painel aberto ele confirma a
-                        // ferramenta; fechado, sai do editor.
-                        onBack = { if (panelVisible) onConfirmPanel() else onBack() },
+                        // ← fecha em camadas antes de sair
+                        // (0.15.13 + redesenho passo 1): painel
+                        // aberto confirma a ferramenta; só sub-aba
+                        // aberta fecha a sub-aba; senão sai.
+                        onBack = {
+                            when {
+                                panelVisible -> onConfirmPanel()
+                                editSubTabVisible -> {
+                                    editSubTabVisible = false
+                                    editGroup = null
+                                }
+                                else -> onBack()
+                            }
+                        },
                         canUndo = state.canUndo,
                         onUndoTap = { if (state.canUndo) viewModel.undo() },
                         canRedo = state.canRedo,
@@ -924,6 +1027,14 @@ fun EditorScreen(
                                     // Toques no texto são do texto
                                     // (arrastar/pinça) — a foto ignora.
                                     if (latestTextHitIndex(downPos) >= 0) {
+                                        return@awaitEachGesture
+                                    }
+                                    // Editando texto: tocar na foto
+                                    // fora de um texto fecha o
+                                    // teclado (e não dispara outro
+                                    // gesto da foto nesse toque).
+                                    if (textToolActive && latestTextEditing) {
+                                        textEditing = false
                                         return@awaitEachGesture
                                     }
                                     val chipBounds = latestHistogramChipBounds
@@ -1466,12 +1577,37 @@ fun EditorScreen(
                                                 var lastPositions =
                                                     mapOf(down.id to down.position)
                                                 val pinchTracker = PinchTracker()
+                                                // Toque x arrasto: toque
+                                                // curto sem sair do lugar
+                                                // seleciona E abre o
+                                                // teclado; arrastar move
+                                                // (o deslocamento só é
+                                                // aplicado depois do
+                                                // slop, para o toque não
+                                                // empurrar o texto).
+                                                val downTime = down.uptimeMillis
+                                                var upTime = downTime
+                                                var maxPointers = 1
+                                                var dragStarted = false
+                                                var pendingDx = 0f
+                                                var pendingDy = 0f
+                                                val tapSlopPx =
+                                                    viewConfiguration.touchSlop * 2f
                                                 while (true) {
                                                     val event = awaitPointerEvent()
                                                     val pressed = event.changes.filter {
                                                         it.pressed
                                                     }
-                                                    if (pressed.isEmpty()) break
+                                                    if (pressed.isEmpty()) {
+                                                        upTime = event.changes
+                                                            .firstOrNull()
+                                                            ?.uptimeMillis
+                                                            ?: upTime
+                                                        break
+                                                    }
+                                                    if (pressed.size > maxPointers) {
+                                                        maxPointers = pressed.size
+                                                    }
                                                     // moveBy é extensão do
                                                     // escopo restrito do gesto
                                                     // (AwaitPointerEventScope):
@@ -1516,15 +1652,34 @@ fun EditorScreen(
                                                         val c = pressed[0]
                                                         val last = lastPositions[c.id]
                                                         if (last != null) {
-                                                            moveBy(
-                                                                c.position.x - last.x,
-                                                                c.position.y - last.y
-                                                            )
+                                                            val dx = c.position.x - last.x
+                                                            val dy = c.position.y - last.y
+                                                            if (dragStarted) {
+                                                                moveBy(dx, dy)
+                                                            } else {
+                                                                pendingDx += dx
+                                                                pendingDy += dy
+                                                                val distance =
+                                                                    (c.position - down.position)
+                                                                        .getDistance()
+                                                                if (distance > tapSlopPx) {
+                                                                    dragStarted = true
+                                                                    moveBy(
+                                                                        pendingDx,
+                                                                        pendingDy
+                                                                    )
+                                                                    pendingDx = 0f
+                                                                    pendingDy = 0f
+                                                                }
+                                                            }
                                                         }
                                                         lastPositions =
                                                             mapOf(c.id to c.position)
                                                         pinchTracker.reset()
                                                     } else {
+                                                        dragStarted = true
+                                                        pendingDx = 0f
+                                                        pendingDy = 0f
                                                         val sorted = pressed.sortedBy {
                                                             it.id.value
                                                         }
@@ -1554,6 +1709,17 @@ fun EditorScreen(
                                                     }
                                                     pressed.forEach { it.consume() }
                                                 }
+                                                // Toque direto no texto:
+                                                // seleciona (já feito no
+                                                // down) e abre o teclado
+                                                // naquela camada.
+                                                if (!dragStarted &&
+                                                    maxPointers == 1 &&
+                                                    upTime - downTime <= 500L
+                                                ) {
+                                                    panelVisible = true
+                                                    textEditing = true
+                                                }
                                             }
                                             textOvershootIndex = -1
                                             scope.launch {
@@ -1569,7 +1735,11 @@ fun EditorScreen(
                                 // leva a alça. A curva sai pelo Canvas
                                 // nativo (o Text do Compose não faz arco).
                                 for ((index, layer) in textLayers.withIndex()) {
-                                    if (layer.isEmpty) continue
+                                    if (layer.isEmpty || !layer.visible ||
+                                        layer.opacity <= 0f
+                                    ) {
+                                        continue
+                                    }
                                     val layout = textLayouts.getOrNull(index)
                                         ?: continue
                                     val overshoot = if (index == textOvershootIndex) {
@@ -1619,6 +1789,11 @@ fun EditorScreen(
                                             } else {
                                                 FontWeight.Normal
                                             },
+                                            fontStyle = if (layer.italic) {
+                                                FontStyle.Italic
+                                            } else {
+                                                FontStyle.Normal
+                                            },
                                             letterSpacing = layer.letterSpacingEm.em,
                                             textAlign = layerTextAlign,
                                             shadow = if (layer.shadowIntensity > 0f) {
@@ -1644,6 +1819,8 @@ fun EditorScreen(
                                                 .offset { layerOffset }
                                                 .graphicsLayer {
                                                     rotationZ = layer.rotationDegrees
+                                                    alpha = layer.opacity
+                                                        .coerceIn(0f, 1f)
                                                 }
                                                 .then(
                                                     if (layer.backgroundEnabled) {
@@ -1672,7 +1849,7 @@ fun EditorScreen(
                                             ) {
                                                 // Só contorno.
                                                 Text(
-                                                    text = layer.text,
+                                                    text = layer.displayText,
                                                     style = layerStyle.copy(
                                                         drawStyle = Stroke(
                                                             width = strokeWidth,
@@ -1686,7 +1863,7 @@ fun EditorScreen(
                                                 // Contorno atrás, preenchimento na frente.
                                                 Box {
                                                     Text(
-                                                        text = layer.text,
+                                                        text = layer.displayText,
                                                         style = layerStyle.copy(
                                                             drawStyle = Stroke(
                                                                 width = strokeWidth,
@@ -1698,7 +1875,7 @@ fun EditorScreen(
                                                         maxLines = TextOverlay.MAX_LINES
                                                     )
                                                     Text(
-                                                        text = layer.text,
+                                                        text = layer.displayText,
                                                         style = layerStyle,
                                                         color = Color(layer.colorArgb),
                                                         maxLines = TextOverlay.MAX_LINES
@@ -1706,7 +1883,7 @@ fun EditorScreen(
                                                 }
                                             } else {
                                                 Text(
-                                                    text = layer.text,
+                                                    text = layer.displayText,
                                                     style = layerStyle,
                                                     color = Color(layer.colorArgb),
                                                     maxLines = TextOverlay.MAX_LINES
@@ -1725,7 +1902,9 @@ fun EditorScreen(
                                     val selectedLayer = textLayers.getOrNull(selectedIndex)
                                     val selectedLayout = textLayouts.getOrNull(selectedIndex)
                                     if (selectedLayer != null && selectedLayout != null &&
-                                        !selectedLayer.isEmpty
+                                        !selectedLayer.isEmpty &&
+                                        selectedLayer.visible &&
+                                        selectedLayer.opacity > 0f
                                     ) {
                                         Box(
                                             modifier = Modifier
@@ -1844,6 +2023,55 @@ fun EditorScreen(
                                     color = Color.White,
                                     style = MaterialTheme.typography.labelSmall
                                 )
+                            }
+                        }
+                    }
+                    // Selo do Automático (11/12): chip escuro
+                    // translúcido sobre a foto com Desfazer em
+                    // laranja. Some ao desfazer, ao tocar
+                    // Automático de novo ou ao mexer em Luz/Cor.
+                    // NÃO é gated por chromeVisible: o toque no
+                    // Automático acontece com só a sub-aba aberta
+                    // (panelVisible=false) e o selo precisa
+                    // aparecer nesse estado — só some na foto
+                    // cheia, como o resto do cromo.
+                    if (state.autoApplied && !fullscreen) {
+                        Surface(
+                            color = Color.Black.copy(alpha = 0.65f),
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 104.dp)
+                                .testTag("editor_auto_badge")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(
+                                    start = LumeSpacing.sm,
+                                    end = LumeSpacing.xs
+                                )
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.editor_auto_applied
+                                    ),
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                                TextButton(
+                                    onClick = { viewModel.toggleAuto() },
+                                    modifier = Modifier.testTag(
+                                        "editor_auto_undo"
+                                    )
+                                ) {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.common_undo
+                                        ),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
                             }
                         }
                     }
@@ -2006,16 +2234,62 @@ fun EditorScreen(
                 }
             }
 
+            // Movimento do redesenho (11/12): a ALTURA do painel
+            // anima em 480ms no easing único e a foto, que ocupa o
+            // resto do espaço, encolhe/cresce junto quadro a quadro
+            // — nunca o pulo seco de trocar o tamanho de uma vez.
+            // O conteúdo sobe 14dp com fade (cascadeIn) e a troca
+            // de grupo/ferramenta anima a altura sem fechar o
+            // painel (animateContentSize).
             AnimatedVisibility(
                 visible = chromeVisible,
-                enter = slideInVertically { it },
-                exit = slideOutVertically { it }
+                enter = expandVertically(
+                    animationSpec = tween(
+                        SOLARIZE_MOTION_MS,
+                        easing = SolarizeEasing
+                    ),
+                    expandFrom = Alignment.Top
+                ) + fadeIn(tween(340, easing = SolarizeEasing)),
+                exit = shrinkVertically(
+                    animationSpec = tween(
+                        SOLARIZE_MOTION_MS,
+                        easing = SolarizeEasing
+                    ),
+                    shrinkTowards = Alignment.Top
+                ) + fadeOut(tween(340, easing = SolarizeEasing))
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 320.dp)
-                        .verticalScroll(rememberScrollState())
+                        .heightIn(
+                            max = when {
+                                selectedTool == EditorTool.TEXT && textEditing ->
+                                    260.dp
+                                selectedTool == EditorTool.TEXT -> 360.dp
+                                selectedTool == EditorTool.FILTER -> 420.dp
+                                else -> 320.dp
+                            }
+                        )
+                        .animateContentSize(
+                            tween(SOLARIZE_MOTION_MS, easing = SolarizeEasing)
+                        )
+                        .cascadeIn(
+                            delayMs = 0,
+                            riseDp = 14f,
+                            fadeMs = 340,
+                            moveMs = 420,
+                            key = selectedTool to editGroup
+                        )
+                        // Na aba Texto quem rola é o conteúdo das
+                        // seções (camadas e abas ficam fixas); nas
+                        // outras ferramentas o painel inteiro rola.
+                        .then(
+                            if (selectedTool == EditorTool.TEXT) {
+                                Modifier
+                            } else {
+                                Modifier.verticalScroll(rememberScrollState())
+                            }
+                        )
                         .padding(vertical = LumeSpacing.sm)
                 ) {
                     when (selectedTool) {
@@ -2065,7 +2339,9 @@ fun EditorScreen(
                                 }
                             },
                             recentColorHexes = state.recentColorHexes,
-                            onColorCommit = { viewModel.rememberColor(it) }
+                            onColorCommit = { viewModel.rememberColor(it) },
+                            editing = textEditing,
+                            onEditingChange = { textEditing = it }
                         )
                         EditorTool.CROP -> CropPanel(
                             geometry = state.geometry,
@@ -2133,6 +2409,8 @@ fun EditorScreen(
                             recentPresets = state.recentPresetIds.mapNotNull { id ->
                                 state.presets.find { it.id == id }
                             },
+                            favoritePresetIds = state.favoritePresetIds,
+                            onToggleFavorite = { viewModel.toggleFavoritePreset(it) },
                             onPeekPreset = { preset, peek ->
                                 if (peek) {
                                     viewModel.peekPreset(preset)
@@ -2162,6 +2440,20 @@ fun EditorScreen(
                             onRequestPaywall = { viewModel.requestPaywall() },
                             preview = state.preview,
                             blendPreview = state.blendPreview
+                        )
+                        EditorTool.REMOVE_BG -> BackgroundPanel(
+                            settings = state.recipe.background,
+                            status = state.backgroundStatus,
+                            isPro = state.isPro,
+                            trialRemaining = state.backgroundTrialRemaining,
+                            onSettingsChange = { settings, commit ->
+                                viewModel.updateBackground(settings, commit)
+                            },
+                            onFeatherFinished = {
+                                viewModel.commitBackground()
+                            },
+                            onRetry = { viewModel.retryBackgroundRemoval() },
+                            onRequestPaywall = { viewModel.requestPaywall() }
                         )
                         EditorTool.HISTORY -> HistoryPanel(
                             recipe = state.recipe,
@@ -2271,27 +2563,180 @@ fun EditorScreen(
                     }
                 }
             }
+            // Sub-aba do Editar (redesenho passo 1): colada acima do
+            // trilho principal, só quando o Editar está aberto. As
+            // configurações do grupo (painel acima) só existem com
+            // editGroup != null.
+            AnimatedVisibility(
+                visible = editSubTabVisible && !fullscreen,
+                enter = expandVertically(
+                    animationSpec = tween(
+                        SOLARIZE_MOTION_MS,
+                        easing = SolarizeEasing
+                    ),
+                    expandFrom = Alignment.Top
+                ) + fadeIn(tween(340, easing = SolarizeEasing)),
+                exit = shrinkVertically(
+                    animationSpec = tween(
+                        SOLARIZE_MOTION_MS,
+                        easing = SolarizeEasing
+                    ),
+                    shrinkTowards = Alignment.Top
+                ) + fadeOut(tween(340, easing = SolarizeEasing))
+            ) {
+                EditSubTab(
+                    selectedGroup = editGroup,
+                    autoApplied = state.autoApplied,
+                    onAutoTap = { viewModel.toggleAuto() },
+                    onGroupSelect = { group ->
+                        if (editGroup == group) {
+                            // Tocar de novo no item fecha as
+                            // configurações, a sub-aba fica.
+                            editGroup = null
+                            panelVisible = false
+                        } else {
+                            editGroup = group
+                            panelVisible = true
+                            // O gesto na foto começa na 1ª
+                            // ferramenta do grupo aberto.
+                            adjustSub = ADJUST_TOOL_ORDER.first {
+                                adjustGroupOf(it) == group
+                            }
+                        }
+                    }
+                )
+            }
+            // Barra Pronto da edição de texto: fica no lugar do
+            // trilho, colada acima do teclado (o imePadding da
+            // coluna raiz empurra tudo para cima dele).
+            if (textEditing && selectedTool == EditorTool.TEXT && !fullscreen) {
+                val editingIndex = selectedTextIndex.coerceIn(
+                    0, (textLayers.size - 1).coerceAtLeast(0)
+                )
+                val editingLayer = textLayers.getOrNull(editingIndex)
+                val editingName = editingLayer?.text
+                    ?.lineSequence()?.firstOrNull()?.take(32)
+                    ?.ifBlank { null }
+                    ?: stringResource(
+                        R.string.text_layer_fallback,
+                        editingIndex + 1
+                    )
+                HorizontalDivider()
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .padding(
+                            horizontal = LumeSpacing.md,
+                            vertical = LumeSpacing.xs
+                        )
+                        .testTag("text_editing_bar")
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.text_editing_layer,
+                            editingName
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        onClick = { textEditing = false },
+                        modifier = Modifier.testTag("text_done_editing")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.text_done),
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
             // O trilho sobrevive ao painel fechado (0.15.13): depois
             // do ✔️ o usuário continua editando tocando numa
             // ferramenta. Antes o trilho sumia junto com o painel e
             // o editor ficava sem saída (só o voltar, que saía).
-            if (!fullscreen) {
+            if (!fullscreen && !textEditing) {
                 HorizontalDivider()
                 EditorToolRail(
-                    selected = selectedTool,
-                    onSelect = {
-                        // Tocar na ferramenta ativa fecha o painel.
-                        if (it == selectedTool && panelVisible) {
-                            panelVisible = false
+                    selected = if (panelVisible || editSubTabVisible) {
+                        selectedTool
+                    } else {
+                        null
+                    },
+                    onSelect = { tool ->
+                        if (selectedTool == EditorTool.REMOVE_BG &&
+                            panelVisible
+                        ) {
+                            // Sair pelo trilho (ou tocar de novo p/
+                            // fechar) também é aplicar: desconta a
+                            // prova se foi a 1ª aplicação.
+                            if (tool == EditorTool.REMOVE_BG) {
+                                viewModel.confirmPanelSession()
+                            } else {
+                                viewModel.settleBackgroundTrial()
+                            }
+                        }
+                        if (tool == EditorTool.REMOVE_BG &&
+                            selectedTool != EditorTool.REMOVE_BG
+                        ) {
+                            // Base capturada ANTES do auto-aplicar.
+                            viewModel.beginPanelSession(tool)
+                        }
+                        if (tool == EditorTool.ADJUST) {
+                            if (editSubTabVisible) {
+                                // Tocar de novo em Editar volta pra
+                                // só o trilho principal.
+                                editSubTabVisible = false
+                                editGroup = null
+                                panelVisible = false
+                            } else {
+                                // Editar abre SÓ a sub-aba: nenhum
+                                // painel, nenhuma configuração.
+                                selectedTool = tool
+                                editSubTabVisible = true
+                                editGroup = null
+                                panelVisible = false
+                            }
                         } else {
-                            selectedTool = it
-                            panelVisible = true
+                            editSubTabVisible = false
+                            editGroup = null
+                            // Tocar na ferramenta ativa fecha o painel.
+                            if (tool == selectedTool && panelVisible) {
+                                panelVisible = false
+                            } else {
+                                selectedTool = tool
+                                panelVisible = true
+                            }
                         }
                     },
-                    onDragSelect = {
-                        // Arrastar no trilho só troca (nunca fecha).
-                        selectedTool = it
-                        panelVisible = true
+                    onDragSelect = { tool ->
+                        if (selectedTool == EditorTool.REMOVE_BG &&
+                            tool != EditorTool.REMOVE_BG
+                        ) {
+                            viewModel.settleBackgroundTrial()
+                        }
+                        if (tool == EditorTool.REMOVE_BG &&
+                            selectedTool != EditorTool.REMOVE_BG
+                        ) {
+                            viewModel.beginPanelSession(tool)
+                        }
+                        // Arrastar no trilho só troca (nunca fecha):
+                        // no Editar, abre a sub-aba sem painel.
+                        selectedTool = tool
+                        if (tool == EditorTool.ADJUST) {
+                            editSubTabVisible = true
+                            editGroup = null
+                            panelVisible = false
+                        } else {
+                            editSubTabVisible = false
+                            editGroup = null
+                            panelVisible = true
+                        }
                     }
                 )
             }
@@ -2310,10 +2755,12 @@ fun EditorScreen(
 
     if (showExportSheet) {
         ExportSheet(
+            pngExport = state.recipe.background.applied &&
+                state.recipe.background.kind == BackgroundKind.TRANSPARENT,
             onDismiss = { showExportSheet = false },
             onSave = {
                 showExportSheet = false
-                viewModel.exportPhoto(textLayers.filter { !it.isEmpty })
+                viewModel.exportPhoto(textLayers.filter { !it.isEmpty && it.visible })
             }
         )
     }
@@ -2619,6 +3066,7 @@ private fun SavePresetDialog(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ExportSheet(
+    pngExport: Boolean = false,
     onDismiss: () -> Unit,
     onSave: () -> Unit
 ) {
@@ -2638,7 +3086,13 @@ private fun ExportSheet(
                 style = MaterialTheme.typography.titleLarge
             )
             Text(
-                text = stringResource(R.string.editor_export_format_info),
+                text = stringResource(
+                    if (pngExport) {
+                        R.string.editor_export_format_info_png
+                    } else {
+                        R.string.editor_export_format_info
+                    }
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

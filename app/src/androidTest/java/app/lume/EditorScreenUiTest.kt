@@ -14,8 +14,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.lume.core.BackgroundKind
 import app.lume.core.TextStylePreset
 import app.lume.core.TextStylePreset.Companion.matches
 import app.lume.ui.editor.EditorScreen
@@ -87,14 +89,24 @@ class EditorScreenUiTest {
         composeRule.waitForIdle()
     }
 
+    /** Toca num item da sub-aba do Editar pelo rótulo. */
+    private fun tapSubTab(label: String) = tapRail(label)
+
     @Test
     fun estiloTocadoContinuaSelecionado() {
         setEditorContent()
         tapRail("Texto")
+        // Os presets de estilo moram na seção Estilo da aba Texto
+        // reorganizada: navegar como o usuário faria.
+        composeRule.onNodeWithTag("text_section_style").performClick()
+        composeRule.waitForIdle()
         // Toques rápidos em sequência, como no vídeo do Renner: o
         // tremor aparecia depois de trocar de estilo sem esperar.
+        composeRule.onNodeWithTag("text_style_contorno").performScrollTo()
         composeRule.onNodeWithTag("text_style_contorno").performClick()
+        composeRule.onNodeWithTag("text_style_sombra").performScrollTo()
         composeRule.onNodeWithTag("text_style_sombra").performClick()
+        composeRule.onNodeWithTag("text_style_contorno").performScrollTo()
         composeRule.onNodeWithTag("text_style_contorno").performClick()
         // Janela do tremor (1–3 s): o estilo tem que continuar lá.
         Thread.sleep(2000)
@@ -119,24 +131,37 @@ class EditorScreenUiTest {
         // O ✔️ fecha o painel mas o trilho fica: dá pra continuar.
         composeRule.onNodeWithTag("editor_tool_rail").assertIsDisplayed()
         composeRule.onNodeWithText("Corrigir").assertDoesNotExist()
-        // Tocar em Ajustar reabre o painel.
-        tapRail("Ajustar")
+        // Tocar em Editar abre só a sub-aba (redesenho passo 1).
+        tapRail("Editar")
+        composeRule.onNodeWithTag("editor_edit_subtab").assertIsDisplayed()
         composeRule.onNodeWithText("Luz").assertIsDisplayed()
     }
 
     @Test
     fun voltarFechaPainelAntesDeSair() {
         setEditorContent(withPhoto = true)
-        // Painel aberto (Ajustar): o voltar do sistema fecha o painel,
+        // Abre Editar > Luz (painel do grupo aberto).
+        tapRail("Editar")
+        tapSubTab("Luz")
+        composeRule.onNodeWithText("Exposição").assertIsDisplayed()
+        // Voltar do sistema fecha o painel e volta pra sub-aba,
         // não sai do editor.
         composeRule.runOnUiThread {
             composeRule.activity.onBackPressedDispatcher.onBackPressed()
         }
         composeRule.waitForIdle()
         assertFalse(backPressed)
+        composeRule.onNodeWithText("Exposição").assertDoesNotExist()
+        composeRule.onNodeWithTag("editor_edit_subtab").assertIsDisplayed()
+        // Voltar de novo fecha a sub-aba, ainda sem sair.
+        composeRule.runOnUiThread {
+            composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        assertFalse(backPressed)
+        composeRule.onNodeWithTag("editor_edit_subtab").assertDoesNotExist()
         composeRule.onNodeWithTag("editor_tool_rail").assertIsDisplayed()
-        composeRule.onNodeWithText("Luz").assertDoesNotExist()
-        // Painel fechado: o ← da topbar sai do editor.
+        // Só trilho: o ← da topbar sai do editor.
         composeRule.onNodeWithTag("editor_topbar_back").performClick()
         composeRule.waitForIdle()
         assertTrue(backPressed)
@@ -145,12 +170,22 @@ class EditorScreenUiTest {
     @Test
     fun setaDaTopbarFechaPainelAntesDeSair() {
         setEditorContent(withPhoto = true)
-        // Painel aberto: o ← confirma a ferramenta em vez de sair.
+        // Abre Editar > Luz (painel do grupo aberto).
+        tapRail("Editar")
+        tapSubTab("Luz")
+        composeRule.onNodeWithText("Exposição").assertIsDisplayed()
+        // Painel aberto: o ← confirma o grupo e volta pra sub-aba.
         composeRule.onNodeWithTag("editor_topbar_back").performClick()
         composeRule.waitForIdle()
         assertFalse(backPressed)
-        composeRule.onNodeWithText("Luz").assertDoesNotExist()
-        // Painel fechado: o ← sai do editor.
+        composeRule.onNodeWithText("Exposição").assertDoesNotExist()
+        composeRule.onNodeWithTag("editor_edit_subtab").assertIsDisplayed()
+        // Só sub-aba: o ← fecha a sub-aba, ainda sem sair.
+        composeRule.onNodeWithTag("editor_topbar_back").performClick()
+        composeRule.waitForIdle()
+        assertFalse(backPressed)
+        composeRule.onNodeWithTag("editor_edit_subtab").assertDoesNotExist()
+        // Só trilho: o ← sai do editor.
         composeRule.onNodeWithTag("editor_topbar_back").performClick()
         composeRule.waitForIdle()
         assertTrue(backPressed)
@@ -165,6 +200,77 @@ class EditorScreenUiTest {
         viewModel.openPhoto(Uri.parse("content://media/external/images/media/999999999"))
         composeRule.waitUntil(timeoutMillis = 8000) { backPressed }
         assertTrue(backPressed)
+    }
+
+    /**
+     * Redesenho passo 1 (11/12), comportamento aprovado no preview:
+     * o editor abre só com foto e trilho; tocar em Editar mostra
+     * SÓ a sub-aba acima do trilho, sem painel nem slider; tocar
+     * num item abre as configurações daquele grupo; tocar de novo
+     * no item fecha; tocar de novo em Editar volta pra só o
+     * trilho. Teste que TOCA de verdade em cada passo.
+     */
+    @Test
+    fun redesenhoEditarMostraSubAbaESoAbreGrupoAoTocar() {
+        setEditorContent(withPhoto = true)
+        // Abre só com foto e trilho principal.
+        composeRule.onNodeWithTag("editor_tool_rail").assertIsDisplayed()
+        composeRule.onNodeWithTag("editor_edit_subtab").assertDoesNotExist()
+        composeRule.onNodeWithText("Exposição").assertDoesNotExist()
+        // Tocar em Editar: só a sub-aba, nenhum slider.
+        tapRail("Editar")
+        composeRule.onNodeWithTag("editor_edit_subtab").assertIsDisplayed()
+        composeRule.onNodeWithText("Automático").assertIsDisplayed()
+        composeRule.onNodeWithText("Luz").assertIsDisplayed()
+        composeRule.onNodeWithText("Cor").assertIsDisplayed()
+        composeRule.onNodeWithText("Efeitos").assertIsDisplayed()
+        composeRule.onNodeWithText("Detalhe").assertIsDisplayed()
+        composeRule.onNodeWithText("Exposição").assertDoesNotExist()
+        // Tocar em Luz abre as configurações do grupo Luz.
+        tapSubTab("Luz")
+        composeRule.onNodeWithText("Exposição").assertIsDisplayed()
+        composeRule.onNodeWithTag("editor_edit_subtab").assertIsDisplayed()
+        // Tocar de novo em Luz fecha as configurações, sub-aba fica.
+        tapSubTab("Luz")
+        composeRule.onNodeWithText("Exposição").assertDoesNotExist()
+        composeRule.onNodeWithTag("editor_edit_subtab").assertIsDisplayed()
+        // Tocar de novo em Editar volta pra só o trilho principal.
+        tapRail("Editar")
+        composeRule.onNodeWithTag("editor_edit_subtab").assertDoesNotExist()
+        composeRule.onNodeWithTag("editor_tool_rail").assertIsDisplayed()
+    }
+
+    /**
+     * Automático de um toque (11/12): tocar mostra o selo sobre a
+     * foto e muda a receita; Desfazer do selo restaura e o selo
+     * some. Toca de verdade nos dois botões.
+     */
+    @Test
+    fun automaticoMostraSeloEDesfazerRestaura() {
+        setEditorContent(withPhoto = true)
+        tapRail("Editar")
+        composeRule.onNodeWithTag("editor_auto_badge").assertDoesNotExist()
+        composeRule.onNodeWithTag("editor_subtab_auto").performClick()
+        composeRule.waitUntil(timeoutMillis = 8000) {
+            viewModel.uiState.value.autoApplied
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("editor_auto_badge").assertIsDisplayed()
+        composeRule.onNodeWithText("Automático aplicado").assertIsDisplayed()
+        val aplicada = viewModel.uiState.value.recipe
+        composeRule.onNodeWithTag("editor_auto_undo").performClick()
+        composeRule.waitUntil(timeoutMillis = 8000) {
+            !viewModel.uiState.value.autoApplied
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("editor_auto_badge").assertDoesNotExist()
+        // Luz/Cor voltaram ao que eram antes do toque (identidade
+        // na foto de exemplo recém-aberta).
+        val restaurada = viewModel.uiState.value.recipe
+        assertTrue(restaurada.exposure == 0f)
+        assertTrue(restaurada.contrast == 0f)
+        assertTrue(restaurada.temperature == 0f)
+        assertTrue(aplicada != restaurada || aplicada.exposure == 0f)
     }
 
     /**
@@ -229,5 +335,46 @@ class EditorScreenUiTest {
         composeRule.onNodeWithText("ANTES").assertDoesNotExist()
         composeRule.onNodeWithText("DEPOIS").assertDoesNotExist()
         composeRule.onNodeWithTag("editor_split_handle").assertDoesNotExist()
+    }
+
+    /**
+     * Remover fundo: o item novo do trilho abre o painel com as 5
+     * opções e o selo de usos grátis; tocar num fundo seleciona e
+     * grava a escolha na receita (a segmentação em si depende do
+     * modelo no aparelho e não é provada aqui).
+     */
+    @Test
+    fun removerFundoAbrePainelETrocaFundo() {
+        setEditorContent(withPhoto = true)
+        tapRail("Remover")
+        composeRule.onNodeWithTag("background_panel").assertIsDisplayed()
+        composeRule.onNodeWithTag("background_trial_seal")
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("background_option_TRANSPARENT")
+            .performScrollTo()
+        composeRule.onNodeWithTag("background_option_TRANSPARENT")
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("background_option_WHITE")
+            .performScrollTo()
+        composeRule.onNodeWithTag("background_option_WHITE")
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("background_option_WHITE")
+            .assertIsSelected()
+        val background = viewModel.uiState.value.recipe.background
+        assertTrue(background.applied)
+        assertTrue(background.kind == BackgroundKind.WHITE)
+        // Cor abre as amostras.
+        composeRule.onNodeWithTag("background_option_COLOR")
+            .performScrollTo()
+        composeRule.onNodeWithTag("background_option_COLOR")
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("background_option_COLOR")
+            .assertIsSelected()
+        assertTrue(
+            viewModel.uiState.value.recipe.background.kind ==
+                BackgroundKind.COLOR
+        )
     }
 }

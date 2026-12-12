@@ -13,7 +13,7 @@ class RecipeLutTest {
         val recipe = Recipe()
         assertNull(recipe.lutId)
         assertEquals(0f, recipe.lutIntensity, 0f)
-        assertEquals(4, Recipe.CURRENT_VERSION)
+        assertEquals(6, Recipe.CURRENT_VERSION)
         assertEquals(Recipe.CURRENT_VERSION, recipe.version)
         assertTrue(recipe.isIdentity())
     }

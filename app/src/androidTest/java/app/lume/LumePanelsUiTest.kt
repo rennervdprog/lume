@@ -1,11 +1,18 @@
 package app.lume
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
@@ -67,8 +74,9 @@ class LumePanelsUiTest {
 
     @Test
     fun painelAjustar_mostraGrupoLuzEmpilhado() {
-        // 0.15.9: sem fileira de sub-ferramentas — o grupo Luz mostra
-        // os 6 sliders empilhados de uma vez, com abas de texto.
+        // Redesenho passo 1 (11/12): o painel mostra SÓ o grupo
+        // aberto na sub-aba (aqui Luz, pela sub-ferramenta
+        // Exposição) — sem abas de grupo dentro do painel.
         var selectedSub by mutableStateOf("exposure")
         composeRule.setContent {
             LumeTheme {
@@ -87,10 +95,11 @@ class LumePanelsUiTest {
                 )
             }
         }
-        composeRule.onNodeWithText("Luz").assertIsDisplayed()
-        composeRule.onNodeWithText("Cor").assertIsDisplayed()
-        composeRule.onNodeWithText("Tom").assertIsDisplayed()
-        composeRule.onNodeWithText("Efeito").assertIsDisplayed()
+        // Sem abas de grupo dentro do painel: quem troca de grupo é
+        // a sub-aba acima do trilho.
+        composeRule.onNodeWithText("Cor").assertDoesNotExist()
+        composeRule.onNodeWithText("Efeitos").assertDoesNotExist()
+        composeRule.onNodeWithText("Detalhe").assertDoesNotExist()
         // Os 6 sliders de Luz estão na tela ao mesmo tempo.
         composeRule.onNodeWithText("Exposição").assertIsDisplayed()
         composeRule.onNodeWithText("+0.5").assertIsDisplayed()
@@ -112,29 +121,48 @@ class LumePanelsUiTest {
     fun painelAjustar_mostraCurva() {
         composeRule.setContent {
             LumeTheme {
-                AdjustPanel(
-                    recipe = Recipe(),
-                    isPro = false,
-                    selectedSub = "curve",
-                    onSubSelect = {},
-                    hslChannel = 0,
-                    onHslChannelSelect = {},
-                    hslAttr = "hue",
-                    onHslAttrSelect = {},
-                    onDraft = {},
-                    onCommit = {},
-                    onRequestPaywall = {}
-                )
+                // A Curva vive no grupo Luz (redesenho passo 1), que
+                // é alto: o harness rola como o painel real rola.
+                Column(
+                    Modifier
+                        .verticalScroll(rememberScrollState())
+                        .testTag("painel_scroll")
+                ) {
+                    AdjustPanel(
+                        recipe = Recipe(),
+                        isPro = false,
+                        selectedSub = "curve",
+                        onSubSelect = {},
+                        hslChannel = 0,
+                        onHslChannelSelect = {},
+                        hslAttr = "hue",
+                        onHslAttrSelect = {},
+                        onDraft = {},
+                        onCommit = {},
+                        onRequestPaywall = {}
+                    )
+                }
             }
         }
         // 0.15.9: a curva é uma linha ("Curva de tons ›") com o nome
         // do preset à direita; os chips só aparecem ao abrir a linha.
+        composeRule.onNodeWithText("Curva de tons").performScrollTo()
         composeRule.onNodeWithText("Curva de tons").assertIsDisplayed()
         composeRule.onNodeWithText("Linear").assertIsDisplayed()
         composeRule.onNodeWithText("Curva de tons").performClick()
         // "Contraste", "Fade" e "Suave" são os chips de preset da
-        // própria curva.
-        composeRule.onNodeWithText("Contraste").assertIsDisplayed()
+        // própria curva. O chip "Contraste" é o nó clicável — o
+        // rótulo do slider Contraste do grupo Luz também está na
+        // tela (redesenho passo 1: o grupo inteiro fica composto).
+        // Os chips abrem abaixo da dobra e vivem numa fileira de
+        // rolagem horizontal: quem rola até eles é o contêiner
+        // vertical do painel (rolar a partir do chip mexe no eixo
+        // errado).
+        composeRule.onNodeWithTag("painel_scroll")
+            .performScrollToNode(hasText("Suave"))
+        composeRule.onNode(
+            hasClickAction() and hasText("Contraste")
+        ).assertIsDisplayed()
         composeRule.onNodeWithText("Fade").assertIsDisplayed()
         composeRule.onNodeWithText("Suave").assertIsDisplayed()
         uitestShot("11_ajustar_curva")
@@ -181,23 +209,28 @@ class LumePanelsUiTest {
         var paywallRequested = false
         composeRule.setContent {
             LumeTheme {
-                AdjustPanel(
-                    recipe = Recipe(),
-                    isPro = false,
-                    selectedSub = "hsl",
-                    onSubSelect = {},
-                    hslChannel = 0,
-                    onHslChannelSelect = {},
-                    hslAttr = hslAttr,
-                    onHslAttrSelect = { hslAttr = it },
-                    onDraft = {},
-                    onCommit = {},
-                    onRequestPaywall = { paywallRequested = true }
-                )
+                // O HSL vive no grupo Cor (redesenho passo 1), que
+                // é alto: o harness rola como o painel real rola.
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    AdjustPanel(
+                        recipe = Recipe(),
+                        isPro = false,
+                        selectedSub = "hsl",
+                        onSubSelect = {},
+                        hslChannel = 0,
+                        onHslChannelSelect = {},
+                        hslAttr = hslAttr,
+                        onHslAttrSelect = { hslAttr = it },
+                        onDraft = {},
+                        onCommit = {},
+                        onRequestPaywall = { paywallRequested = true }
+                    )
+                }
             }
         }
-        // 0.15.9: o HSL vive dentro do grupo Cor — sem trilho.
-        composeRule.onNodeWithText("Cor").assertIsDisplayed()
+        // Sem cabeçalho de grupo dentro do painel: quem nomeia o
+        // grupo é a sub-aba. A seção HSL fica no fim do grupo Cor.
+        composeRule.onNodeWithText("Vermelho · Matiz").performScrollTo()
         // Legenda do slider = canal + atributo.
         composeRule.onNodeWithText("Vermelho · Matiz").assertIsDisplayed()
         // Grátis libera os 4 primeiros canais; os outros 4 têm cadeado.
@@ -229,28 +262,70 @@ class LumePanelsUiTest {
         var selectedSub by mutableStateOf("clarity")
         composeRule.setContent {
             LumeTheme {
-                AdjustPanel(
-                    recipe = Recipe(clarity = 10f, vignette = 20f),
-                    isPro = false,
-                    selectedSub = selectedSub,
-                    onSubSelect = { selectedSub = it },
-                    hslChannel = 0,
-                    onHslChannelSelect = {},
-                    hslAttr = "hue",
-                    onHslAttrSelect = {},
-                    onDraft = {},
-                    onCommit = {},
-                    onRequestPaywall = {}
-                )
+                // Detalhe completo (11/12) tem 6 sliders: o harness
+                // rola como o painel real rola.
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    AdjustPanel(
+                        recipe = Recipe(clarity = 10f, vignette = 20f),
+                        isPro = false,
+                        selectedSub = selectedSub,
+                        onSubSelect = { selectedSub = it },
+                        hslChannel = 0,
+                        onHslChannelSelect = {},
+                        hslAttr = "hue",
+                        onHslAttrSelect = {},
+                        onDraft = {},
+                        onCommit = {},
+                        onRequestPaywall = {}
+                    )
+                }
             }
         }
-        // 0.15.9: o grupo Efeito mostra Claridade e Vinheta ao mesmo
-        // tempo — sem trocar de sub-ferramenta.
-        composeRule.onNodeWithText("Claridade").assertIsDisplayed()
+        // Redesenho passo 1: Claridade mora no grupo Detalhe; a
+        // Vinheta mudou para Efeitos e NÃO aparece aqui.
+        composeRule.onNodeWithText("Claridade").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("+10").assertIsDisplayed()
-        composeRule.onNodeWithText("Vinheta").assertIsDisplayed()
-        composeRule.onNodeWithText("+20").assertIsDisplayed()
+        composeRule.onNodeWithText("Vinheta").assertDoesNotExist()
         uitestShot("14_ajustar_efeitos")
+    }
+
+    @Test
+    fun painelDetalhe_mostraSeisSliders() {
+        var selectedSub by mutableStateOf("sharpness")
+        composeRule.setContent {
+            LumeTheme {
+                Column(
+                    Modifier
+                        .verticalScroll(rememberScrollState())
+                        .testTag("painel_scroll")
+                ) {
+                    AdjustPanel(
+                        recipe = Recipe(sharpness = 40f, grain = 25f),
+                        isPro = false,
+                        selectedSub = selectedSub,
+                        onSubSelect = { selectedSub = it },
+                        hslChannel = 0,
+                        onHslChannelSelect = {},
+                        hslAttr = "hue",
+                        onHslAttrSelect = {},
+                        onDraft = {},
+                        onCommit = {},
+                        onRequestPaywall = {}
+                    )
+                }
+            }
+        }
+        // Detalhe completo (11/12): Nitidez, Redução de ruído e
+        // Grão novos, depois Claridade, Desfoque e Pele. Desfoque
+        // e Pele são Pro: sem Pro viram linha travada com o nome.
+        composeRule.onNodeWithText("Nitidez").assertIsDisplayed()
+        composeRule.onNodeWithText("40%").assertIsDisplayed()
+        composeRule.onNodeWithText("Redução de ruído").assertIsDisplayed()
+        composeRule.onNodeWithText("Grão").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("25%").assertIsDisplayed()
+        composeRule.onNodeWithText("Claridade").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Desfoque").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Pele").performScrollTo().assertIsDisplayed()
     }
     @Test
     fun painelFiltro_mostraMiniaturasEIntensidade() {
@@ -272,17 +347,23 @@ class LumePanelsUiTest {
                 )
             }
         }
+        // Grade de miniaturas vivas (11/12): Original + presets,
+        // chips de categoria fixos no topo.
+        composeRule.onNodeWithTag("preset_grid").assertIsDisplayed()
         composeRule.onNodeWithText("Original").assertIsDisplayed()
         composeRule.onNodeWithText("Luz da Manhã").assertIsDisplayed()
         composeRule.onNodeWithText("Embaralhar").assertIsDisplayed()
-        composeRule.onNodeWithText("Todos").assertIsDisplayed()
-        composeRule.onNodeWithText("Categorias").assertIsDisplayed()
-        // 0.15.6: a intensidade é sempre visível (desativada sem
-        // preset aplicado) — já está lá antes de aplicar.
-        composeRule.onNodeWithText("Intensidade").assertIsDisplayed()
-        // Aplicar um preset mantém o slider de intensidade.
+        composeRule.onNodeWithText("Todas").assertIsDisplayed()
+        composeRule.onNodeWithText("Favoritos").assertIsDisplayed()
+        // Intensidade só aparece com preset aplicado (preview).
+        composeRule.onNodeWithText("Intensidade").assertDoesNotExist()
         composeRule.onNodeWithText("Luz da Manhã").performClick()
+        Assert.assertEquals("Luz da Manhã", appliedName)
         composeRule.onNodeWithText("Intensidade").assertIsDisplayed()
+        // Original limpa o preset e a intensidade some.
+        composeRule.onNodeWithTag("preset_cell_original").performClick()
+        Assert.assertEquals(null, appliedName)
+        composeRule.onNodeWithText("Intensidade").assertDoesNotExist()
         uitestShot("15_filtro")
     }
 
@@ -309,17 +390,19 @@ class LumePanelsUiTest {
                 )
             }
         }
+        // LUTs/Meus LUTs são chips no fim da fileira rolável.
+        composeRule.onNodeWithTag("preset_chip_luts").performScrollTo()
         composeRule.onNodeWithText("LUTs").assertIsDisplayed()
+        composeRule.onNodeWithTag("preset_chip_my_luts").performScrollTo()
         composeRule.onNodeWithText("Meus LUTs").assertIsDisplayed()
-        composeRule.onNodeWithText("LUTs").performClick()
+        composeRule.onNodeWithTag("preset_chip_luts").performScrollTo()
+        composeRule.onNodeWithTag("preset_chip_luts").performClick()
         composeRule.onNodeWithText("Sem LUT").assertIsDisplayed()
         composeRule.onNodeWithText("Importar").assertIsDisplayed()
         // O primeiro LUT está visível na tira sem rolar.
         composeRule.onNodeWithText("Laranja & Verde-azulado").assertIsDisplayed()
-        // 0.15.6: a intensidade do LUT é sempre visível (desativada
-        // sem LUT aplicado) — já está lá antes de aplicar.
-        composeRule.onNodeWithText("Intensidade do LUT").assertIsDisplayed()
-        // Aplicar um LUT mantém o slider de intensidade do LUT.
+        // Intensidade do LUT só com LUT aplicado.
+        composeRule.onNodeWithText("Intensidade do LUT").assertDoesNotExist()
         composeRule.onNodeWithText("Laranja & Verde-azulado").performClick()
         composeRule.onNodeWithText("Intensidade do LUT").assertIsDisplayed()
         uitestShot("17_filtro_luts")
@@ -375,39 +458,52 @@ class LumePanelsUiTest {
         var paywallRequests = 0
         composeRule.setContent {
             LumeTheme {
-                AdjustPanel(
-                    recipe = Recipe(levelsBlack = 20f),
-                    isPro = isPro,
-                    selectedSub = selectedSub,
-                    onSubSelect = { selectedSub = it },
-                    hslChannel = 0,
-                    onHslChannelSelect = {},
-                    hslAttr = "hue",
-                    onHslAttrSelect = {},
-                    onDraft = {},
-                    onCommit = {},
-                    onRequestPaywall = { paywallRequests++ }
-                )
+                // Níveis mora no grupo Luz (redesenho passo 1), que
+                // é alto: o harness rola como o painel real rola.
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    AdjustPanel(
+                        recipe = Recipe(levelsBlack = 20f),
+                        isPro = isPro,
+                        selectedSub = selectedSub,
+                        onSubSelect = { selectedSub = it },
+                        hslChannel = 0,
+                        onHslChannelSelect = {},
+                        hslAttr = "hue",
+                        onHslAttrSelect = {},
+                        onDraft = {},
+                        onCommit = {},
+                        onRequestPaywall = { paywallRequests++ }
+                    )
+                }
             }
         }
         // Com Pro, a seção Níveis mostra os três sliders com legenda.
+        composeRule.onNodeWithText("Ponto preto").performScrollTo()
         composeRule.onNodeWithText("Ponto preto").assertIsDisplayed()
         composeRule.onNodeWithText("Meio-tom").assertIsDisplayed()
+        composeRule.onNodeWithText("Ponto branco").performScrollTo()
         composeRule.onNodeWithText("Ponto branco").assertIsDisplayed()
         // Sem Pro, "Níveis" vira linha travada: o toque abre o
         // paywall em vez da seção.
         isPro = false
         composeRule.waitForIdle()
+        composeRule.onNodeWithText("Níveis").performScrollTo()
         composeRule.onNodeWithText("Níveis").assertIsDisplayed()
         composeRule.onNodeWithText("Níveis").performClick()
         Assert.assertEquals(1, paywallRequests)
         // Desfoque é Pro no plano grátis: o toque abre o paywall
-        // em vez de selecionar. Ele vive no grupo Efeito.
-        composeRule.onNodeWithText("Efeito").performClick()
+        // em vez de selecionar. Ele vive no grupo Detalhe — trocar
+        // de grupo é trocar a sub-ferramenta (quem faz isso na tela
+        // real é a sub-aba).
+        selectedSub = "blur"
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Desfoque").performScrollTo()
         composeRule.onNodeWithText("Desfoque").performClick()
         Assert.assertEquals(2, paywallRequests)
         // RGB é grátis: a seção aparece no grupo Cor, sem paywall.
-        composeRule.onNodeWithText("Cor").performClick()
+        selectedSub = "rgb"
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Vermelho").performScrollTo()
         composeRule.onNodeWithText("Vermelho").assertIsDisplayed()
         Assert.assertEquals(2, paywallRequests)
         uitestShot("18_ajustar_niveis")
@@ -436,15 +532,13 @@ class LumePanelsUiTest {
                 )
             }
         }
-        composeRule.onNodeWithText("Efeitos").performScrollTo()
+        composeRule.onNodeWithTag("preset_chip_effects").performScrollTo()
         composeRule.onNodeWithText("Efeitos").assertIsDisplayed()
-        composeRule.onNodeWithText("Efeitos").performClick()
+        composeRule.onNodeWithTag("preset_chip_effects").performClick()
         composeRule.onNodeWithText("Sem efeito").assertIsDisplayed()
         composeRule.onNodeWithText("Toon").assertIsDisplayed()
-        // 0.15.6: a intensidade do efeito é sempre visível
-        // (desativada sem efeito aplicado) — já está lá antes.
-        composeRule.onNodeWithText("Intensidade do efeito").assertIsDisplayed()
-        // Aplicar um efeito mantém o slider de intensidade do efeito.
+        // Intensidade do efeito só com efeito aplicado.
+        composeRule.onNodeWithText("Intensidade do efeito").assertDoesNotExist()
         composeRule.onNodeWithText("Toon").performClick()
         composeRule.onNodeWithText("Intensidade do efeito").assertIsDisplayed()
         uitestShot("19_filtro_efeitos")
@@ -474,14 +568,13 @@ class LumePanelsUiTest {
                 )
             }
         }
-        composeRule.onNodeWithText("Efeitos").performScrollTo()
-        composeRule.onNodeWithText("Efeitos").performClick()
+        composeRule.onNodeWithTag("preset_chip_effects").performScrollTo()
+        composeRule.onNodeWithTag("preset_chip_effects").performClick()
         composeRule.onNodeWithText("Toon").performClick()
         Assert.assertTrue(paywallRequested)
-        // Nada foi aplicado — mas 0.15.6 deixa a intensidade sempre
-        // visível (desativada sem efeito aplicado), então o slider
-        // continua lá; o que prova o bloqueio é o paywall acima.
-        composeRule.onNodeWithText("Intensidade do efeito").assertIsDisplayed()
+        // Nada foi aplicado: sem efeito, sem slider de intensidade;
+        // o que prova o bloqueio é o paywall acima.
+        composeRule.onNodeWithText("Intensidade do efeito").assertDoesNotExist()
     }
 
     @Test
@@ -573,7 +666,7 @@ class LumePanelsUiTest {
     }
 
     @Test
-    fun painelAjustar_abasMostramGrupoAtual() {
+    fun painelAjustar_grupoSegueSubFerramenta() {
         var selectedSub by mutableStateOf("exposure")
         composeRule.setContent {
             LumeTheme {
@@ -592,11 +685,8 @@ class LumePanelsUiTest {
                 )
             }
         }
-        // As 4 abas de texto estão no topo do painel.
-        composeRule.onNodeWithText("Luz").assertIsDisplayed()
-        composeRule.onNodeWithText("Cor").assertIsDisplayed()
-        composeRule.onNodeWithText("Tom").assertIsDisplayed()
-        composeRule.onNodeWithText("Efeito").assertIsDisplayed()
+        // Redesenho passo 1: sem abas dentro do painel — o grupo
+        // mostrado segue a sub-ferramenta (quem troca é a sub-aba).
         // Grupo Luz aberto: os sliders de Luz existem e a seção HSL
         // (Cor) nem é composta.
         composeRule.onNodeWithText("Exposição").assertIsDisplayed()
@@ -605,8 +695,10 @@ class LumePanelsUiTest {
             composeRule.onAllNodesWithText("Vermelho · Matiz")
                 .fetchSemanticsNodes().isEmpty()
         )
-        // Tocar na aba "Cor" mostra o grupo Cor (HSL) e esconde Luz.
-        composeRule.onNodeWithText("Cor").performClick()
+        // Trocar a sub-ferramenta para o grupo Cor mostra o HSL e
+        // esconde a Luz.
+        selectedSub = "hsl"
+        composeRule.waitForIdle()
         composeRule.onNodeWithText("Vermelho · Matiz").assertIsDisplayed()
         Assert.assertTrue(
             "Exposição não deveria existir com o grupo Cor aberto",
@@ -659,13 +751,16 @@ class LumePanelsUiTest {
                 )
             }
         }
-        // Aba padrão é Estilos: 8 cartões de estilo.
-        composeRule.onAllNodesWithTag("text_style_titulo").assertCountEquals(1)
+        // Seção padrão é Texto: campo em repouso, sem foco (o
+        // teclado não abre ao entrar na aba).
+        composeRule.onNodeWithTag("text_content_field").assertIsDisplayed()
+        composeRule.onNodeWithTag("text_content_field").assertIsNotFocused()
+        composeRule.onNodeWithText("Toca pra escrever…").assertIsDisplayed()
         composeRule.onNodeWithText("Fonte").performClick()
         composeRule.waitForIdle()
-        // Sem texto, cada célula de fonte mostra só "Aa" (11 fontes);
-        // o nome aparece em todas (grade 3 colunas); a padrão é Manrope.
-        composeRule.onAllNodesWithText("Aa").assertCountEquals(11)
+        // Cada célula de fonte mostra "Ag" na própria fonte
+        // (11 fontes); o nome aparece em todas (grade 3 colunas).
+        composeRule.onAllNodesWithText("Ag").assertCountEquals(11)
         composeRule.onNodeWithText("Manrope").assertIsDisplayed()
         composeRule.onNodeWithText("Roboto Condensed").assertIsDisplayed()
         Assert.assertTrue(
@@ -675,6 +770,7 @@ class LumePanelsUiTest {
         )
         // Com texto, o ✕ interno aparece e limpa o campo ao tocar.
         layers = listOf(TextOverlay(text = "Olá"))
+        composeRule.onNodeWithTag("text_section_text").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription("Limpar texto")
             .assertIsDisplayed()
@@ -686,7 +782,7 @@ class LumePanelsUiTest {
             composeRule.onAllNodesWithContentDescription("Limpar texto")
                 .fetchSemanticsNodes().isEmpty()
         )
-        composeRule.onAllNodesWithText("Aa").assertCountEquals(11)
+        composeRule.onNodeWithTag("text_content_field").assertIsNotFocused()
         uitestShot("23_texto_compacto")
     }
 
@@ -704,8 +800,12 @@ class LumePanelsUiTest {
                 )
             }
         }
-        // Aba padrão é Estilos: o cartão Contorno aplica o look
+        // Seção Estilo: o cartão Contorno aplica o look
         // (preenchimento transparente + contorno), sem tocar no texto.
+        composeRule.onNodeWithTag("text_section_style").performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag("text_style_titulo").assertCountEquals(1)
+        composeRule.onNodeWithTag("text_style_contorno").performScrollTo()
         composeRule.onNodeWithTag("text_style_contorno").performClick()
         composeRule.waitForIdle()
         val styled = layers.first()
@@ -730,9 +830,13 @@ class LumePanelsUiTest {
         }
         composeRule.onNodeWithText("Fonte").performClick()
         composeRule.waitForIdle()
+        // Pacifico é a 10ª das 11 fontes (4ª fileira da grade):
+        // rola até ela antes de tocar, como o usuário faria.
+        composeRule.onNodeWithTag("text_font_pacifico").performScrollTo()
         composeRule.onNodeWithTag("text_font_pacifico").performClick()
         composeRule.waitForIdle()
         Assert.assertEquals(TextFont.PACIFICO, layers.first().font)
+        composeRule.onNodeWithTag("text_bold").performScrollTo()
         composeRule.onNodeWithTag("text_bold").performClick()
         composeRule.waitForIdle()
         Assert.assertTrue(layers.first().bold)
@@ -762,6 +866,34 @@ class LumePanelsUiTest {
     }
 
     @Test
+    fun painelTexto_tecladoSoAbreAoTocarNoCampo() {
+        var layers by mutableStateOf(listOf(TextOverlay(text = "Olá")))
+        var editing by mutableStateOf(false)
+        composeRule.setContent {
+            LumeTheme {
+                TextPanel(
+                    layers = layers,
+                    selectedIndex = 0,
+                    onLayersChange = { layers = it },
+                    onSelectLayer = {},
+                    paletteColors = emptyList(),
+                    editing = editing,
+                    onEditingChange = { editing = it }
+                )
+            }
+        }
+        // Abrir a aba não foca o campo nem pede o teclado.
+        composeRule.onNodeWithTag("text_content_field").assertIsDisplayed()
+        composeRule.onNodeWithTag("text_content_field").assertIsNotFocused()
+        Assert.assertFalse(editing)
+        // Tocar no campo pede a edição e o foco vai para ele.
+        composeRule.onNodeWithTag("text_content_field").performClick()
+        composeRule.waitForIdle()
+        Assert.assertTrue(editing)
+        composeRule.onNodeWithTag("text_content_field").assertIsFocused()
+    }
+
+    @Test
     fun painelTexto_seletorCoresHexAplicaCor() {
         var layers by mutableStateOf(listOf(TextOverlay(text = "Olá")))
         composeRule.setContent {
@@ -775,9 +907,14 @@ class LumePanelsUiTest {
                 )
             }
         }
-        composeRule.onNodeWithText("Cor").performClick()
+        composeRule.onNodeWithTag("text_section_style").performClick()
         composeRule.waitForIdle()
-        // O seletor mostra o hex da cor atual; trocar o hex aplica a cor.
+        // A cor personalizada abre o seletor completo; trocar o
+        // hex aplica a cor.
+        composeRule.onNodeWithTag("text_custom_color").performScrollTo()
+        composeRule.onNodeWithTag("text_custom_color").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("text_color_hex").performScrollTo()
         composeRule.onNodeWithTag("text_color_hex").assertIsDisplayed()
         composeRule.onNodeWithTag("text_color_hex").performTextClearance()
         composeRule.onNodeWithTag("text_color_hex").performTextInput("2DD4BF")
@@ -787,7 +924,7 @@ class LumePanelsUiTest {
     }
 
     @Test
-    fun painelFiltro_mostraLinhaRecentes() {
+    fun painelFiltro_chipRecentesFiltraGrade() {
         // Um só setContent dirigido por estado: setContent não pode
         // ser chamado 2x no mesmo teste (o erro do CI) — a segunda
         // fase muda o estado e espera a recomposição.
@@ -810,15 +947,17 @@ class LumePanelsUiTest {
                 )
             }
         }
-        // 0.15.6: com recentes, a linha "Recentes" aparece acima da
-        // tira de presets.
-        composeRule.onNodeWithText("Recentes").assertIsDisplayed()
-        // Sem recentes, a linha não existe.
+        // Com recentes, a chip Recentes filtra a grade pra eles.
+        composeRule.onNodeWithTag("preset_chip_recents").assertIsDisplayed()
+        composeRule.onNodeWithTag("preset_chip_recents").performClick()
+        composeRule.onNodeWithText("Luz da Manhã").assertIsDisplayed()
+        composeRule.onNodeWithText("Tarde Dourada").assertDoesNotExist()
+        // Sem recentes, a chip não existe.
         recentPresets = emptyList()
         composeRule.waitForIdle()
         Assert.assertTrue(
-            "sem recentes a linha Recentes não deveria existir",
-            composeRule.onAllNodesWithText("Recentes")
+            "sem recentes a chip Recentes não deveria existir",
+            composeRule.onAllNodesWithTag("preset_chip_recents")
                 .fetchSemanticsNodes().isEmpty()
         )
         uitestShot("24_filtro_recentes")
@@ -894,9 +1033,11 @@ class LumePanelsUiTest {
 
     @Test
     fun editorTrilho_mostraSeisFerramentasComSelecionado() {
-        // 0.15.8: o trilho virou barra de 64dp com fundo e pílula no
-        // selecionado. A cor da pílula não é afirmável por semântica —
-        // afirma-se a estrutura: barra + as 6 ferramentas.
+        // Redesenho passo 1 (11/12): trilho principal na ordem
+        // aprovada — Predefinições, Cortar, Editar, Texto, Mistura,
+        // Histórico. O destaque é a barrinha laranja deslizante
+        // (sem pílula, preview de 11/12): afirma-se a estrutura, a
+        // ordem, a barrinha presente e o toque.
         var selecionada = EditorTool.ADJUST
         composeRule.setContent {
             LumeTheme {
@@ -907,12 +1048,27 @@ class LumePanelsUiTest {
             }
         }
         composeRule.onNodeWithTag("editor_tool_rail").assertIsDisplayed()
+        composeRule.onNodeWithTag("editor_rail_indicator").assertExists()
+        // "Predefinições" é largo para o emulador de 320px: existe e
+        // está na ordem (abaixo), mas pode cortar nas bordas.
+        composeRule.onNodeWithText("Predefinições").assertExists()
         composeRule.onNodeWithText("Cortar").assertIsDisplayed()
-        composeRule.onNodeWithText("Filtro").assertIsDisplayed()
-        composeRule.onNodeWithText("Ajustar").assertIsDisplayed()
+        composeRule.onNodeWithText("Editar").assertIsDisplayed()
         composeRule.onNodeWithText("Texto").assertIsDisplayed()
         composeRule.onNodeWithText("Mistura").assertIsDisplayed()
         composeRule.onNodeWithText("Histórico").assertIsDisplayed()
+        // Ordem da esquerda para a direita, pelos centros dos itens.
+        val centros = listOf(
+            "editor_tool_FILTER", "editor_tool_CROP", "editor_tool_ADJUST",
+            "editor_tool_TEXT", "editor_tool_BLEND", "editor_tool_HISTORY"
+        ).map {
+            composeRule.onNodeWithTag(it)
+                .fetchSemanticsNode().boundsInRoot.center.x
+        }
+        Assert.assertTrue(
+            "o trilho deveria estar na ordem aprovada: $centros",
+            centros.zipWithNext().all { (a, b) -> a < b }
+        )
         composeRule.onNodeWithText("Texto").performClick()
         Assert.assertEquals(
             "o toque deveria selecionar a ferramenta",
@@ -1050,9 +1206,9 @@ class LumePanelsUiTest {
     }
 
     @Test
-    fun painelFiltro_mostraColecoesEmLinhas() {
-        // 0.15.9: a aba Categorias lista as coleções em linhas —
-        // nome inteiro, contador e seta — sem truncar.
+    fun painelFiltro_chipCategoriaFiltraGrade() {
+        // Chips de categoria (11/12): tocar filtra a grade pros
+        // presets da coleção, sem drill-down.
         composeRule.setContent {
             LumeTheme {
                 FilterPanel(
@@ -1070,15 +1226,65 @@ class LumePanelsUiTest {
                 )
             }
         }
-        composeRule.onNodeWithText("Categorias").performClick()
-        composeRule.onNodeWithText("Filme e Vintage").assertIsDisplayed()
-        composeRule.onNodeWithText("Comida e Produto").assertIsDisplayed()
-        // Três coleções têm 6 presets cada.
-        composeRule.onAllNodesWithText("6").assertCountEquals(3)
-        // Abrir a coleção mostra os presets dela em linhas + a volta.
-        composeRule.onNodeWithText("Filme e Vintage").performClick()
+        composeRule.onNodeWithTag("preset_chip_collection_Filme e Vintage")
+            .performScrollTo()
+        composeRule.onNodeWithTag("preset_chip_collection_Filme e Vintage")
+            .performClick()
         composeRule.onNodeWithText("Filme 400").assertIsDisplayed()
-        composeRule.onNodeWithText("Todas as categorias").assertIsDisplayed()
+        composeRule.onNodeWithText("Luz da Manhã").assertDoesNotExist()
+        // Voltar pra Todas mostra tudo de novo.
+        composeRule.onNodeWithTag("preset_chip_all").performScrollTo()
+        composeRule.onNodeWithTag("preset_chip_all").performClick()
+        composeRule.onNodeWithText("Luz da Manhã").assertIsDisplayed()
         uitestShot("26_filtro_colecoes")
     }
+
+    @Test
+    fun painelFiltro_favoritoSemAplicarEFiltra() {
+        var appliedName: String? by mutableStateOf(null)
+        var favorites by mutableStateOf(emptyList<String>())
+        composeRule.setContent {
+            LumeTheme {
+                FilterPanel(
+                    presets = BuiltInPresets.all,
+                    preview = null,
+                    appliedPresetName = appliedName,
+                    presetIntensity = 1f,
+                    onApplyPreset = { appliedName = it.name },
+                    onClearPreset = { appliedName = null },
+                    onIntensityChange = {},
+                    onIntensityFinished = {},
+                    onSavePresetClick = {},
+                    onSharePresetClick = {},
+                    onShuffleClick = {},
+                    favoritePresetIds = favorites,
+                    onToggleFavorite = { id ->
+                        favorites = if (id in favorites) {
+                            favorites - id
+                        } else {
+                            favorites + id
+                        }
+                    }
+                )
+            }
+        }
+        // Favoritos vazia: texto curto dentro do painel.
+        composeRule.onNodeWithTag("preset_chip_favorites").performClick()
+        composeRule.onNodeWithText(
+            "Nenhum favorito ainda. Toque no coração de um preset " +
+                "para ele aparecer aqui."
+        ).assertIsDisplayed()
+        composeRule.onNodeWithTag("preset_chip_all").performClick()
+        // Coração favorita SEM aplicar o preset.
+        composeRule.onNodeWithTag("preset_favorite_builtin-luz-da-manha")
+            .performClick()
+        Assert.assertEquals(listOf("builtin-luz-da-manha"), favorites)
+        Assert.assertEquals(null, appliedName)
+        // A chip Favoritos mostra só o favoritado.
+        composeRule.onNodeWithTag("preset_chip_favorites").performClick()
+        composeRule.onNodeWithText("Luz da Manhã").assertIsDisplayed()
+        composeRule.onNodeWithText("Tarde Dourada").assertDoesNotExist()
+        uitestShot("27_filtro_favoritos")
+    }
+
 }

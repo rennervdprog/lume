@@ -81,17 +81,43 @@
     <string name="common_intensity">強度</string>
     <string name="common_rotate">回転</string>
     <string name="editor_tool_crop">切り抜き</string>
-    <string name="editor_tool_filter">フィルター</string>
-    <string name="editor_tool_adjust">調整</string>
+    <!-- TODO(i18n): プリセット (termo do Lightroom JA); confirmar. -->
+    <string name="editor_tool_filter">プリセット</string>
+    <!-- TODO(i18n): 編集 (termo do Lightroom JA); confirmar. -->
+    <string name="editor_tool_adjust">編集</string>
     <string name="editor_tool_text">テキスト</string>
     <!-- TODO(i18n): ブレンド vs 合成; confirmar. -->
     <string name="editor_tool_blend">ブレンド</string>
     <string name="editor_tool_history">履歴</string>
+    <!-- TODO(i18n): strings do Remover fundo aguardando revisão de nativo. -->
+    <string name="editor_tool_remove_bg">背景</string>
+    <string name="editor_background_title">背景を削除</string>
+    <string name="editor_background_transparent">透明</string>
+    <string name="editor_background_white">白</string>
+    <string name="editor_background_black">黒</string>
+    <string name="editor_background_color">色</string>
+    <string name="editor_background_blur">ぼかし</string>
+    <string name="editor_background_feather">境界を柔らかく</string>
+    <string name="editor_background_working">切り抜き中…</string>
+    <string name="editor_background_downloading">モデルをダウンロード中…インターネットに接続して再試行してください。</string>
+    <string name="editor_background_no_subject">この写真では被写体が見つかりませんでした。</string>
+    <string name="editor_background_failed">今は切り抜けませんでした。</string>
+    <string name="editor_background_retry">再試行</string>
+    <string name="editor_background_trial">無料利用あと%1$d回</string>
+    <string name="editor_background_trial_one">無料利用あと1回</string>
+    <string name="editor_background_remove_effect">削除を取り消す</string>
+    <string name="editor_background_history">背景を削除・%1$s</string>
+    <string name="editor_export_format_info_png">透明PNG・ギャラリーのSolarizeフォルダ</string>
     <!-- TODO(i18n): ライト (termo do Lightroom JA) vs 光; confirmar. -->
     <string name="editor_group_light">ライト</string>
     <string name="editor_group_color">色</string>
     <string name="editor_group_tone">トーン</string>
+    <!-- TODO(i18n): 効果 (termo do Lightroom JA); confirmar. -->
     <string name="editor_group_effect">効果</string>
+    <!-- TODO(i18n): ディテール (termo do Lightroom JA); confirmar. -->
+    <string name="editor_group_detail">ディテール</string>
+    <!-- TODO(i18n): 自動 (termo do Lightroom JA); confirmar. -->
+    <string name="editor_group_auto">自動</string>
     <string name="editor_reset_group">リセット</string>
     <string name="editor_exposure">露出</string>
     <string name="editor_contrast">コントラスト</string>
@@ -119,6 +145,10 @@
     <string name="editor_blur">ぼかし</string>
     <string name="editor_skin">肌</string>
     <string name="editor_grain">粒子</string>
+    <!-- TODO(i18n): confirmar termos de Detalhe/Automático com nativo. -->
+    <string name="editor_sharpness">シャープネス</string>
+    <string name="editor_noise_reduction">ノイズ軽減</string>
+    <string name="editor_auto_applied">自動調整を適用しました</string>
     <string name="editor_smooth_skin">肌をなめらかにする</string>
     <string name="editor_levels_black_point">ブラックポイント</string>
     <string name="editor_levels_midtone">中間調</string>
@@ -144,6 +174,11 @@
     <string name="editor_filter_my_luts">私のLUT</string>
     <string name="editor_filter_categories">カテゴリー</string>
     <string name="editor_filter_effects">効果</string>
+    <!-- TODO(i18n): revisar com falante nativo -->
+    <string name="editor_filter_favorites">お気に入り</string>
+    <string name="editor_no_favorites_yet">まだお気に入りがありません。プリセットのハートをタップするとここに追加されます。</string>
+    <string name="editor_favorite_add">%1$sをお気に入りに追加</string>
+    <string name="editor_favorite_remove">%1$sをお気に入りから外す</string>
     <string name="editor_all_categories">すべてのカテゴリー</string>
     <string name="editor_shuffle">シャッフル</string>
     <string name="editor_lut_intensity">LUTの強度</string>
@@ -183,7 +218,7 @@
     <string name="editor_error_export">写真をエクスポートできませんでした。</string>
     <string name="text_add_text">テキストを追加する</string>
     <string name="text_field_label">写真内のテキスト</string>
-    <string name="text_field_placeholder">ここに記入してください</string>
+    <string name="text_field_placeholder">タップして入力…</string>
     <string name="text_clear_text">テキストを消去する</string>
     <string name="text_layer_fallback">テキスト %1$d</string>
     <string name="text_add_layer">+ 追加</string>
@@ -205,10 +240,42 @@
     <string name="text_outline">アウトライン</string>
     <string name="text_outline_thickness">太さ</string>
     <!-- TODO(i18n): termo criado (ピル型の背景); confirmar. -->
-    <string name="text_background_pill">ピル型の背景</string>
+    <string name="text_background_pill">テキストの背景</string>
     <string name="text_shadow">シャドウ</string>
     <string name="text_reset_rotation">0°に戻る</string>
     <string name="text_curve">カーブ</string>
+    <!-- TODO(i18n): confirmar termo da aba Texto reorganizada. -->
+    <string name="text_section_style">スタイル</string>
+    <!-- TODO(i18n): confirmar termo da aba Texto reorganizada. -->
+    <string name="text_section_settings">設定</string>
+    <!-- TODO(i18n): confirmar termo da aba Texto reorganizada. -->
+    <string name="text_keyboard_hint">キーボードはテキストをタップしたときだけ開きます。</string>
+    <!-- TODO(i18n): confirmar termo da aba Texto reorganizada. -->
+    <string name="text_editing_layer">編集中：%1$s</string>
+    <!-- TODO(i18n): confirmar termo da aba Texto reorganizada. -->
+    <string name="text_done">完了</string>
+    <!-- TODO(i18n): confirmar termo da aba Texto reorganizada. -->
+    <string name="text_show_layer">レイヤーを表示</string>
+    <!-- TODO(i18n): confirmar termo da aba Texto reorganizada. -->
+    <string name="text_hide_layer">レイヤーを非表示</string>
+    <!-- TODO(i18n): confirmar termo da aba Texto reorganizada. -->
+    <string name="text_alignment">配置</string>
+    <!-- TODO(i18n): confirmar termo da aba Texto reorganizada. -->
+    <string name="text_uppercase">大文字</string>
+    <!-- TODO(i18n): confirmar termo da aba Texto reorganizada. -->
+    <string name="text_italic">斜体</string>
+    <!-- TODO(i18n): confirmar termo da aba Texto reorganizada. -->
+    <string name="text_color_label">テキストの色</string>
+    <!-- TODO(i18n): confirmar termo da aba Texto reorganizada. -->
+    <string name="text_custom_color">カスタムカラー</string>
+    <!-- TODO(i18n): confirmar termo da aba Texto reorganizada. -->
+    <string name="text_duplicate">複製</string>
+    <!-- TODO(i18n): confirmar termo da aba Texto reorganizada. -->
+    <string name="text_bring_to_front">前面へ移動</string>
+    <!-- TODO(i18n): confirmar termo da aba Texto reorganizada. -->
+    <string name="text_reset_style">スタイルをリセット</string>
+    <!-- TODO(i18n): confirmar termo da aba Texto reorganizada. -->
+    <string name="text_delete_layer">レイヤーを削除</string>
     <string name="crop_tab_straighten">補正</string>
     <!-- TODO(i18n): 傾き補正; confirmar. -->
     <string name="crop_straighten">傾き補正</string>
@@ -369,6 +436,7 @@
     <string name="share_photo_chooser_title">写真を共有する</string>
     <string name="export_open_original_failed">元の写真を開くことができませんでした。</string>
     <string name="export_save_failed">ファイルを保存できませんでした。</string>
+    <string name="export_background_failed">書き出し用に背景を切り抜けませんでした。背景を削除を開いて再試行してください。</string>
     <plurals name="library_photo_count">
         <item quantity="one">写真1枚</item>
         <item quantity="other">%1$d枚の写真</item>

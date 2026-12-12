@@ -1,6 +1,8 @@
 package app.lume.ui.editor
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -14,11 +16,17 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,24 +35,27 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -56,6 +67,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -66,11 +78,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -79,17 +94,30 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import android.graphics.Bitmap
 import app.lume.R
+import app.lume.core.BackgroundKind
+import app.lume.core.BackgroundRemoval
+import app.lume.core.BackgroundToolStatus
 import app.lume.core.BuiltInLuts
 import app.lume.core.CurvePoint
 import app.lume.core.Feature
@@ -97,6 +125,7 @@ import app.lume.core.HslChannel
 import app.lume.core.HslChannels
 import app.lume.core.Geometry
 import app.lume.core.Preset
+import app.lume.core.PresetCatalog
 import app.lume.core.ProPolicy
 import app.lume.core.Recipe
 import app.lume.core.RecipeColorMatrix
@@ -109,6 +138,7 @@ import app.lume.imaging.GlEngine
 import app.lume.imaging.LutGrids
 import app.lume.ui.components.PresetSwatch
 import app.lume.ui.theme.LumeSpacing
+import app.lume.ui.theme.SolarizeColors
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -132,157 +162,438 @@ internal fun formatExposure(value: Float): String {
     return if (value > 0f) "+$text" else text
 }
 
-/** Ordem canônica dos grupos do Ajustar (parte 1, item 4). */
-internal val ADJUST_GROUP_ORDER: List<String> = listOf("Luz", "Cor", "Tom", "Efeito")
+/** Ordem canônica dos grupos do Editar (redesenho passo 1, 11/12):
+ * os mesmos da sub-aba acima do trilho, na ordem do vídeo. */
+internal val ADJUST_GROUP_ORDER: List<String> = listOf("Luz", "Cor", "Efeitos", "Detalhe")
 
 /**
- * Ordem canônica das 23 sub-ferramentas do Ajustar, grupo a grupo
- * (Luz → Cor → Tom → Efeito): é ela que o gesto vertical na foto
+ * Ordem canônica das 23 sub-ferramentas do Editar, grupo a grupo
+ * (Luz → Cor → Efeitos → Detalhe): é ela que o gesto vertical na foto
  * percorre (dentro do grupo, passando ao próximo no fim).
+ * Reagrupado no redesenho: Curva e Níveis moram na Luz (como no
+ * vídeo), Desvio de matiz na Cor, Névoa/Gama/Vinheta/Fade nos
+ * Efeitos e Nitidez/Ruído/Grão/Claridade/Desfoque/Pele no Detalhe
+ * (Detalhe completo, 11/12).
  */
 internal val ADJUST_TOOL_ORDER: List<String> = listOf(
     "exposure", "contrast", "highlights", "shadows", "whites", "blacks",
+    "curve", "levels",
     "temperature", "tint", "vibrance", "saturation", "hsl", "rgb", "balance",
-    "curve", "levels", "haze", "gamma", "hueShift",
-    "clarity", "vignette", "fade", "blur", "smooth"
+    "hueShift",
+    "haze", "gamma", "vignette", "fade",
+    "sharpness", "noise", "grain", "clarity", "blur", "smooth"
 )
 
-/** Grupo de uma sub-ferramenta do Ajustar, pela ordem canônica. */
+/** Grupo de uma sub-ferramenta do Editar, pela ordem canônica. */
 internal fun adjustGroupOf(subId: String): String = when (subId) {
-    "exposure", "contrast", "highlights", "shadows", "whites", "blacks" -> "Luz"
-    "temperature", "tint", "vibrance", "saturation", "hsl", "rgb", "balance" -> "Cor"
-    "curve", "levels", "haze", "gamma", "hueShift" -> "Tom"
-    else -> "Efeito"
+    "exposure", "contrast", "highlights", "shadows", "whites", "blacks",
+    "curve", "levels" -> "Luz"
+    "temperature", "tint", "vibrance", "saturation", "hsl", "rgb", "balance",
+    "hueShift" -> "Cor"
+    "haze", "gamma", "vignette", "fade" -> "Efeitos"
+    else -> "Detalhe"
 }
 
-/** Rótulo visível de um grupo do Ajustar (a chave interna segue "Luz"/"Cor"/"Tom"/"Efeito"). */
+/** Rótulo visível de um grupo do Editar (a chave interna segue "Luz"/"Cor"/"Efeitos"/"Detalhe"). */
 @Composable
 private fun adjustGroupLabel(group: String): String = when (group) {
     "Luz" -> stringResource(R.string.editor_group_light)
     "Cor" -> stringResource(R.string.editor_group_color)
-    "Tom" -> stringResource(R.string.editor_group_tone)
-    else -> stringResource(R.string.editor_group_effect)
+    "Efeitos" -> stringResource(R.string.editor_group_effect)
+    else -> stringResource(R.string.editor_group_detail)
 }
 
 enum class EditorTool {
-    CROP, FILTER, ADJUST, TEXT, BLEND, HISTORY
+    CROP, FILTER, ADJUST, TEXT, BLEND, REMOVE_BG, HISTORY
 }
 
-/** Trilho de ferramentas (0.15.8): barra de 64dp com fundo
- * surfaceContainerLow e divisor no topo; o selecionado ganha
- * pílula cheia primaryContainer com ícone e rótulo em
- * onPrimaryContainer (padrão M3).
- * Deslizar o dedo sobre o trilho troca de ferramenta sem soltar,
- * com o destaque seguindo o dedo ([onDragSelect]); o toque simples
- * continua selecionando ([onSelect]). */
+/** Um item do trilho/sub-aba do redesenho: ícone desenhado que
+ * recebe a cor animada do item e a cor da superfície atrás dele. */
+private data class RailEntry(
+    val testTag: String,
+    val label: String,
+    val icon: (Color, Color) -> ImageVector,
+    val selected: Boolean,
+    val onClick: () -> Unit
+)
+
+/**
+ * Rótulo do trilho que nunca quebra o item (preview aprovado em
+ * 11/12): uma linha centrada, peso 600, começa em 10.5sp e
+ * encolhe em passos de 0.4sp até caber na largura fixa do item
+ * (piso 7.3sp; depois disso, reticências). Cada nome ajusta
+ * sozinho, medido com o TextMeasurer real e recalculado quando
+ * a largura ou o idioma muda — vale para qualquer língua, sem
+ * tamanho por idioma. O ícone fica sempre em 24dp: nome nenhum
+ * empurra ou encolhe o ícone.
+ */
 @Composable
-internal fun EditorToolRail(
-    selected: EditorTool,
-    onSelect: (EditorTool) -> Unit,
-    onDragSelect: ((EditorTool) -> Unit)? = null,
-    modifier: Modifier = Modifier
+private fun RailLabel(text: String, color: Color) {
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val maxWidthPx = constraints.maxWidth
+        val textMeasurer = rememberTextMeasurer()
+        val density = LocalDensity.current
+        val fontSize = remember(text, maxWidthPx, density) {
+            var size = 10.5f
+            while (size > 7.3f) {
+                val measured = textMeasurer.measure(
+                    text = AnnotatedString(text),
+                    style = TextStyle(
+                        fontSize = size.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    maxLines = 1
+                )
+                if (measured.size.width <= maxWidthPx) break
+                size -= 0.4f
+            }
+            size.coerceAtLeast(7.3f)
+        }
+        Text(
+            text = text,
+            style = TextStyle(
+                fontSize = fontSize.sp,
+                fontWeight = FontWeight.SemiBold
+            ),
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+/**
+ * Trilho de largura fixa (preview aprovado em 11/12), usado pelo
+ * trilho principal e pela sub-aba do Editar: 64dp, divisor no
+ * topo, itens com largura igual (weight 1) e ícone fixo em
+ * 24dp — nome comprido encolhe a fonte do rótulo (ver
+ * [RailLabel]), nunca o ícone. SEM pílula atrás do selecionado:
+ * o destaque é ícone + rótulo em laranja com uma barrinha fixa
+ * de 26×2.5dp centrada no item — no topo do trilho principal,
+ * na base da sub-aba ([indicatorAtBottom]) — que DESLIZA até o
+ * item novo em 480ms. A cor do item transiciona em 300ms, o
+ * ícone selecionado sobe 1.5dp com escala 1.08 em 380ms e
+ * encolhe para 0.9 ao pressionar, tudo no mesmo easing. Com
+ * [cascade], os itens entram subindo 12dp com fade, 40ms de
+ * atraso entre um e outro (a abertura da sub-aba); na saída não
+ * há cascata.
+ */
+@Composable
+private fun SolarizeRail(
+    entries: List<RailEntry>,
+    background: Color,
+    testTag: String,
+    indicatorTestTag: String,
+    modifier: Modifier = Modifier,
+    cascade: Boolean = false,
+    indicatorAtBottom: Boolean = false,
+    rowModifier: Modifier = Modifier
 ) {
-    val tools = listOf(
-        Triple(EditorTool.CROP, stringResource(R.string.editor_tool_crop), SolarizeIcons.Crop),
-        Triple(EditorTool.FILTER, stringResource(R.string.editor_tool_filter), SolarizeIcons.Filter),
-        Triple(EditorTool.ADJUST, stringResource(R.string.editor_tool_adjust), SolarizeIcons.Adjust),
-        Triple(EditorTool.TEXT, stringResource(R.string.editor_tool_text), SolarizeIcons.Text),
-        Triple(EditorTool.BLEND, stringResource(R.string.editor_tool_blend), SolarizeIcons.Blend),
-        Triple(EditorTool.HISTORY, stringResource(R.string.editor_tool_history), SolarizeIcons.History)
-    )
-    val latestOnDragSelect by rememberUpdatedState(onDragSelect)
+    val density = LocalDensity.current
+    // Posição/tamanho medidos de cada item (px, relativos à
+    // fileira): a barrinha desliza entre os centros deles.
+    val itemBounds = remember {
+        mutableStateMapOf<Int, Pair<Float, Float>>()
+    }
+    val selectedIndex = entries.indexOfFirst { it.selected }
+    val indicatorX = remember { Animatable(0f) }
+    val indicatorAlpha = remember { Animatable(0f) }
+    var indicatorPlaced by remember { mutableStateOf(false) }
+    val targetBounds = itemBounds[selectedIndex]
+    val indicatorTargetX = targetBounds?.let { bounds ->
+        bounds.first + bounds.second / 2f -
+            with(density) { 13.dp.toPx() }
+    }
+    LaunchedEffect(selectedIndex, indicatorTargetX) {
+        if (selectedIndex < 0 || indicatorTargetX == null) {
+            indicatorAlpha.animateTo(
+                0f,
+                tween(SOLARIZE_MOTION_MS, easing = SolarizeEasing)
+            )
+        } else if (!indicatorPlaced) {
+            // Primeira medição: a barrinha nasce no item, sem
+            // deslizar desde a esquerda.
+            indicatorX.snapTo(indicatorTargetX)
+            indicatorAlpha.snapTo(1f)
+            indicatorPlaced = true
+        } else {
+            launch {
+                indicatorX.animateTo(
+                    indicatorTargetX,
+                    tween(SOLARIZE_MOTION_MS, easing = SolarizeEasing)
+                )
+            }
+            indicatorAlpha.animateTo(
+                1f,
+                tween(SOLARIZE_MOTION_MS, easing = SolarizeEasing)
+            )
+        }
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
             .height(64.dp)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .testTag("editor_tool_rail")
+            .background(background)
+            .testTag(testTag)
     ) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(horizontal = LumeSpacing.xs)
-                .pointerInput(Unit) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        val slopChange = awaitTouchSlopOrCancellation(down.id) { _, _ -> }
-                        if (slopChange == null) return@awaitEachGesture
-                        val dx = slopChange.position.x - down.position.x
-                        val dy = slopChange.position.y - down.position.y
-                        if (abs(dx) <= abs(dy)) return@awaitEachGesture
-                        var lastIndex = ((down.position.x / size.width) * tools.size)
-                            .toInt().coerceIn(0, tools.size - 1)
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull() ?: break
-                            if (!change.pressed) break
-                            val index = ((change.position.x / size.width) * tools.size)
-                                .toInt().coerceIn(0, tools.size - 1)
-                            if (index != lastIndex) {
-                                lastIndex = index
-                                latestOnDragSelect?.invoke(tools[index].first)
-                            }
-                            change.consume()
-                        }
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Row(
+                modifier = rowModifier.fillMaxSize(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                entries.forEachIndexed { index, entry ->
+                    val color by animateColorAsState(
+                        targetValue = if (entry.selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            SolarizeColors.railInactive
+                        },
+                        animationSpec = tween(300, easing = SolarizeEasing),
+                        label = "railItemColor"
+                    )
+                    val emphasis by animateFloatAsState(
+                        targetValue = if (entry.selected) 1f else 0f,
+                        animationSpec = tween(380, easing = SolarizeEasing),
+                        label = "railItemEmphasis"
+                    )
+                    val interactionSource = remember {
+                        MutableInteractionSource()
                     }
-                },
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            tools.forEach { (tool, label, icon) ->
-                val isSelected = tool == selected
-                val tint = if (isSelected) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(
-                            if (isSelected) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                Color.Transparent
+                    val pressed by interactionSource
+                        .collectIsPressedAsState()
+                    val pressScale by animateFloatAsState(
+                        targetValue = if (pressed) 0.9f else 1f,
+                        animationSpec = tween(120, easing = SolarizeEasing),
+                        label = "railItemPress"
+                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .onGloballyPositioned { coordinates ->
+                                itemBounds[index] =
+                                    coordinates.positionInParent().x to
+                                        coordinates.size.width.toFloat()
                             }
-                        )
-                        .clickable { onSelect(tool) }
-                        .padding(horizontal = LumeSpacing.xs, vertical = LumeSpacing.xxs)
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = label,
-                            tint = tint
-                        )
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = tint,
-                            textAlign = TextAlign.Center
-                        )
+                            .then(
+                                if (cascade) {
+                                    Modifier.cascadeIn(
+                                        delayMs = 40 + index * 40
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = null
+                            ) { entry.onClick() }
+                            .testTag(entry.testTag)
+                            .padding(vertical = LumeSpacing.xxs)
+                    ) {
+                        Column(
+                            horizontalAlignment =
+                                Alignment.CenterHorizontally,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(
+                                imageVector = entry.icon(color, background),
+                                contentDescription = entry.label,
+                                tint = Color.Unspecified,
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .graphicsLayer {
+                                        translationY = with(density) {
+                                            (-1.5f * emphasis).dp.toPx()
+                                        }
+                                        val scale =
+                                            (1f + 0.08f * emphasis) *
+                                                pressScale
+                                        scaleX = scale
+                                        scaleY = scale
+                                    }
+                            )
+                            RailLabel(text = entry.label, color = color)
+                        }
                     }
                 }
             }
+            // Barrinha fixa de 26×2.5dp do selecionado, centrada
+            // no item e deslizando entre eles. Sem seleção, ela
+            // some com fade.
+            Box(
+                modifier = Modifier
+                    .align(
+                        if (indicatorAtBottom) {
+                            Alignment.BottomStart
+                        } else {
+                            Alignment.TopStart
+                        }
+                    )
+                    .offset {
+                        IntOffset(indicatorX.value.roundToInt(), 0)
+                    }
+                    .width(26.dp)
+                    .height(2.5.dp)
+                    .alpha(indicatorAlpha.value)
+                    .background(MaterialTheme.colorScheme.primary)
+                    .testTag(indicatorTestTag)
+            )
         }
     }
 }
 
 /**
- * Painel Ajustar (0.15.9, layout elegante): sem título, sem
- * histograma e sem paleta — o trilho de baixo já mostra onde você
- * está. Os 4 grupos (Luz/Cor/Tom/Efeito) são abas de texto
- * sublinhadas; cada aba empilha TODAS as ferramentas do grupo
- * (sliders em linha, seções inline) — não há mais tira só-ícone de
- * sub-ferramentas. "Redefinir" no topo do painel zera só o grupo
- * atual, só quando há mudança, num só passo do desfazer. A Curva
- * vira uma linha ("Curva de tons ›") que abre a seção. Ferramenta
- * Pro travada vira linha com selo ★ e o toque abre o paywall. O
- * painel aplica ao vivo (sem X/✓): cada gesto confirmado é um
- * passo do desfazer ([onCommit]).
+ * Trilho principal do editor (redesenho passo 1, 11/12): barra de
+ * 64dp na ordem aprovada no preview — Predefinições, Cortar,
+ * Editar, Texto, Mistura, Histórico — com os ícones desenhados do
+ * redesenho e o destaque de barrinha laranja (ver [SolarizeRail]).
+ * [selected] nulo = nenhum destaque (editor recém-aberto, só foto
+ * e trilho). Deslizar o dedo sobre o trilho troca de ferramenta
+ * sem soltar, com o destaque seguindo o dedo ([onDragSelect]); o
+ * toque simples continua selecionando ([onSelect]).
+ */
+@Composable
+internal fun EditorToolRail(
+    selected: EditorTool?,
+    onSelect: (EditorTool) -> Unit,
+    onDragSelect: ((EditorTool) -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val tools = listOf(
+        EditorTool.FILTER to stringResource(R.string.editor_tool_filter),
+        EditorTool.CROP to stringResource(R.string.editor_tool_crop),
+        EditorTool.ADJUST to stringResource(R.string.editor_tool_adjust),
+        EditorTool.TEXT to stringResource(R.string.editor_tool_text),
+        EditorTool.BLEND to stringResource(R.string.editor_tool_blend),
+        EditorTool.REMOVE_BG to stringResource(R.string.editor_tool_remove_bg),
+        EditorTool.HISTORY to stringResource(R.string.editor_tool_history)
+    )
+    val icons: List<(Color, Color) -> ImageVector> = listOf(
+        SolarizeIcons::presets,
+        SolarizeIcons::crop,
+        SolarizeIcons::edit,
+        SolarizeIcons::text,
+        SolarizeIcons::blend,
+        SolarizeIcons::removeBackground,
+        SolarizeIcons::history
+    )
+    val latestOnDragSelect by rememberUpdatedState(onDragSelect)
+    SolarizeRail(
+        entries = tools.mapIndexed { index, (tool, label) ->
+            RailEntry(
+                testTag = "editor_tool_${tool.name}",
+                label = label,
+                icon = icons[index],
+                selected = tool == selected,
+                onClick = { onSelect(tool) }
+            )
+        },
+        background = MaterialTheme.colorScheme.surfaceContainerLow,
+        testTag = "editor_tool_rail",
+        indicatorTestTag = "editor_rail_indicator",
+        modifier = modifier,
+        rowModifier = Modifier.pointerInput(Unit) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                val slopChange = awaitTouchSlopOrCancellation(down.id) { _, _ -> }
+                if (slopChange == null) return@awaitEachGesture
+                val dx = slopChange.position.x - down.position.x
+                val dy = slopChange.position.y - down.position.y
+                if (abs(dx) <= abs(dy)) return@awaitEachGesture
+                var lastIndex = ((down.position.x / size.width) * tools.size)
+                    .toInt().coerceIn(0, tools.size - 1)
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull() ?: break
+                    if (!change.pressed) break
+                    val index = ((change.position.x / size.width) * tools.size)
+                        .toInt().coerceIn(0, tools.size - 1)
+                    if (index != lastIndex) {
+                        lastIndex = index
+                        latestOnDragSelect?.invoke(tools[index].first)
+                    }
+                    change.consume()
+                }
+            }
+        }
+    )
+}
+
+/**
+ * Sub-aba do Editar (redesenho passo 1, 11/12): fileira colada
+ * acima do trilho principal, um degrau mais clara que ele, na
+ * ordem do vídeo — Automático, Luz, Cor, Efeitos, Detalhe — com
+ * os ícones desenhados do redesenho e a entrada em cascata. Tocar
+ * num grupo abre as configurações dele num painel acima da
+ * sub-aba (um grupo por vez); tocar de novo no grupo aberto
+ * fecha. Sem texto explicativo: só ícone e rótulo. O Automático
+ * (11/12) ajusta Luz/Cor de um toque e mostra o selo com
+ * Desfazer sobre a foto; tocar de novo desfaz.
+ */
+@Composable
+internal fun EditSubTab(
+    selectedGroup: String?,
+    onGroupSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    autoApplied: Boolean = false,
+    onAutoTap: () -> Unit = {}
+) {
+    val groupIcons: Map<String, (Color, Color) -> ImageVector> = mapOf(
+        "Luz" to SolarizeIcons::light,
+        "Cor" to SolarizeIcons::colorWheel,
+        "Efeitos" to SolarizeIcons::effects,
+        "Detalhe" to SolarizeIcons::detail
+    )
+    val entries = buildList {
+        add(
+            RailEntry(
+                testTag = "editor_subtab_auto",
+                label = stringResource(R.string.editor_group_auto),
+                icon = SolarizeIcons::auto,
+                selected = autoApplied,
+                onClick = onAutoTap
+            )
+        )
+        ADJUST_GROUP_ORDER.forEach { group ->
+            add(
+                RailEntry(
+                    testTag = "editor_subtab_$group",
+                    label = adjustGroupLabel(group),
+                    icon = groupIcons.getValue(group),
+                    selected = group == selectedGroup,
+                    onClick = { onGroupSelect(group) }
+                )
+            )
+        }
+    }
+    SolarizeRail(
+        entries = entries,
+        background = MaterialTheme.colorScheme.surfaceContainer,
+        testTag = "editor_edit_subtab",
+        indicatorTestTag = "editor_subtab_indicator",
+        modifier = modifier,
+        cascade = true,
+        indicatorAtBottom = true
+    )
+}
+
+/**
+ * Painel do grupo do Editar (redesenho passo 1, 11/12): mostra SÓ
+ * o grupo aberto na sub-aba (Luz/Cor/Efeitos/Detalhe), com todas
+ * as ferramentas dele empilhadas (sliders em linha, seções
+ * inline). As antigas abas de texto dentro do painel saíram — quem
+ * troca de grupo é a sub-aba acima do trilho. "Redefinir" no topo
+ * zera só o grupo atual, só quando há mudança, num só passo do
+ * desfazer. A Curva vira uma linha ("Curva de tons ›") que abre a
+ * seção. Ferramenta Pro travada vira linha com selo e o toque abre
+ * o paywall. O painel aplica ao vivo (sem X/✓): cada gesto
+ * confirmado é um passo do desfazer ([onCommit]).
  */
 @Composable
 internal fun AdjustPanel(
@@ -313,28 +624,12 @@ internal fun AdjustPanel(
             .padding(horizontal = LumeSpacing.md),
         verticalArrangement = Arrangement.spacedBy(LumeSpacing.xs)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        if (groupChanged) {
             Row(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(LumeSpacing.md)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                ADJUST_GROUP_ORDER.forEach { group ->
-                    TextTab(
-                        label = adjustGroupLabel(group),
-                        selected = group == currentGroup,
-                        onClick = {
-                            val firstId = ADJUST_TOOL_ORDER.first {
-                                adjustGroupOf(it) == group
-                            }
-                            onSubSelect(firstId)
-                        }
-                    )
-                }
-            }
-            if (groupChanged) {
                 TextButton(
                     onClick = {
                         onDraft(recipe.withGroupReset(currentGroup))
@@ -392,71 +687,6 @@ internal fun AdjustPanel(
                     onDraft = onDraft, onCommit = onCommit,
                     update = { r, v -> r.copy(blacks = v) }
                 )
-            }
-            "Cor" -> {
-                AdjustSliderRow(
-                    id = "temperature", label = stringResource(R.string.editor_temperature),
-                    value = recipe.temperature,
-                    valueRange = -100f..100f, formatValue = ::formatSigned,
-                    recipe = recipe, onSubSelect = onSubSelect,
-                    onDraft = onDraft, onCommit = onCommit,
-                    update = { r, v -> r.copy(temperature = v) }
-                )
-                AdjustSliderRow(
-                    id = "tint", label = stringResource(R.string.editor_hue), value = recipe.tint,
-                    valueRange = -100f..100f, formatValue = ::formatSigned,
-                    recipe = recipe, onSubSelect = onSubSelect,
-                    onDraft = onDraft, onCommit = onCommit,
-                    update = { r, v -> r.copy(tint = v) }
-                )
-                AdjustSliderRow(
-                    id = "vibrance", label = stringResource(R.string.editor_vibrance), value = recipe.vibrance,
-                    valueRange = -100f..100f, formatValue = ::formatSigned,
-                    recipe = recipe, onSubSelect = onSubSelect,
-                    onDraft = onDraft, onCommit = onCommit,
-                    update = { r, v -> r.copy(vibrance = v) }
-                )
-                AdjustSliderRow(
-                    id = "saturation", label = stringResource(R.string.editor_saturation),
-                    value = recipe.saturation,
-                    valueRange = -100f..100f, formatValue = ::formatSigned,
-                    recipe = recipe, onSubSelect = onSubSelect,
-                    onDraft = onDraft, onCommit = onCommit,
-                    update = { r, v -> r.copy(saturation = v) }
-                )
-                HslSection(
-                    recipe = recipe,
-                    isPro = isPro,
-                    selectedChannel = hslChannel,
-                    onChannelSelect = onHslChannelSelect,
-                    selectedAttr = hslAttr,
-                    onAttrSelect = onHslAttrSelect,
-                    onDraft = onDraft,
-                    onCommit = onCommit,
-                    onRequestPaywall = onRequestPaywall,
-                    onSelect = { onSubSelect("hsl") }
-                )
-                RgbSection(
-                    recipe = recipe,
-                    onDraft = onDraft,
-                    onCommit = onCommit,
-                    onSelect = { onSubSelect("rgb") }
-                )
-                if (adjustProLocked) {
-                    LockedAdjustRow(
-                        label = stringResource(R.string.editor_balance),
-                        onRequestPaywall = onRequestPaywall
-                    )
-                } else {
-                    BalanceSection(
-                        recipe = recipe,
-                        onDraft = onDraft,
-                        onCommit = onCommit,
-                        onSelect = { onSubSelect("balance") }
-                    )
-                }
-            }
-            "Tom" -> {
                 val curveName =
                     ToneCurve.presetNameFor(recipe.curve.master) ?: stringResource(R.string.editor_curve_custom)
                 Row(
@@ -512,6 +742,89 @@ internal fun AdjustPanel(
                         onSelect = { onSubSelect("levels") }
                     )
                 }
+            }
+            "Cor" -> {
+                AdjustSliderRow(
+                    id = "temperature", label = stringResource(R.string.editor_temperature),
+                    value = recipe.temperature,
+                    valueRange = -100f..100f, formatValue = ::formatSigned,
+                    recipe = recipe, onSubSelect = onSubSelect,
+                    onDraft = onDraft, onCommit = onCommit,
+                    update = { r, v -> r.copy(temperature = v) },
+                    gradient = SolarizeColors.temperatureGradient
+                )
+                AdjustSliderRow(
+                    id = "tint", label = stringResource(R.string.editor_hue), value = recipe.tint,
+                    valueRange = -100f..100f, formatValue = ::formatSigned,
+                    recipe = recipe, onSubSelect = onSubSelect,
+                    onDraft = onDraft, onCommit = onCommit,
+                    update = { r, v -> r.copy(tint = v) },
+                    gradient = SolarizeColors.tintGradient
+                )
+                AdjustSliderRow(
+                    id = "vibrance", label = stringResource(R.string.editor_vibrance), value = recipe.vibrance,
+                    valueRange = -100f..100f, formatValue = ::formatSigned,
+                    recipe = recipe, onSubSelect = onSubSelect,
+                    onDraft = onDraft, onCommit = onCommit,
+                    update = { r, v -> r.copy(vibrance = v) }
+                )
+                AdjustSliderRow(
+                    id = "saturation", label = stringResource(R.string.editor_saturation),
+                    value = recipe.saturation,
+                    valueRange = -100f..100f, formatValue = ::formatSigned,
+                    recipe = recipe, onSubSelect = onSubSelect,
+                    onDraft = onDraft, onCommit = onCommit,
+                    update = { r, v -> r.copy(saturation = v) },
+                    gradient = SolarizeColors.saturationGradient
+                )
+                HslSection(
+                    recipe = recipe,
+                    isPro = isPro,
+                    selectedChannel = hslChannel,
+                    onChannelSelect = onHslChannelSelect,
+                    selectedAttr = hslAttr,
+                    onAttrSelect = onHslAttrSelect,
+                    onDraft = onDraft,
+                    onCommit = onCommit,
+                    onRequestPaywall = onRequestPaywall,
+                    onSelect = { onSubSelect("hsl") }
+                )
+                RgbSection(
+                    recipe = recipe,
+                    onDraft = onDraft,
+                    onCommit = onCommit,
+                    onSelect = { onSubSelect("rgb") }
+                )
+                if (adjustProLocked) {
+                    LockedAdjustRow(
+                        label = stringResource(R.string.editor_balance),
+                        onRequestPaywall = onRequestPaywall
+                    )
+                } else {
+                    BalanceSection(
+                        recipe = recipe,
+                        onDraft = onDraft,
+                        onCommit = onCommit,
+                        onSelect = { onSubSelect("balance") }
+                    )
+                }
+                if (adjustProLocked) {
+                    LockedAdjustRow(
+                        label = stringResource(R.string.editor_hue_shift),
+                        onRequestPaywall = onRequestPaywall
+                    )
+                } else {
+                    AdjustSliderRow(
+                        id = "hueShift", label = stringResource(R.string.editor_hue_shift),
+                        value = recipe.hueShift,
+                        valueRange = -100f..100f, formatValue = ::formatSigned,
+                        recipe = recipe, onSubSelect = onSubSelect,
+                        onDraft = onDraft, onCommit = onCommit,
+                        update = { r, v -> r.copy(hueShift = v) }
+                    )
+                }
+            }
+            "Efeitos" -> {
                 if (adjustProLocked) {
                     LockedAdjustRow(
                         label = stringResource(R.string.editor_haze),
@@ -519,10 +832,6 @@ internal fun AdjustPanel(
                     )
                     LockedAdjustRow(
                         label = stringResource(R.string.editor_gamma),
-                        onRequestPaywall = onRequestPaywall
-                    )
-                    LockedAdjustRow(
-                        label = stringResource(R.string.editor_hue_shift),
                         onRequestPaywall = onRequestPaywall
                     )
                 } else {
@@ -540,24 +849,7 @@ internal fun AdjustPanel(
                         onDraft = onDraft, onCommit = onCommit,
                         update = { r, v -> r.copy(gamma = v) }
                     )
-                    AdjustSliderRow(
-                        id = "hueShift", label = stringResource(R.string.editor_hue_shift),
-                        value = recipe.hueShift,
-                        valueRange = -100f..100f, formatValue = ::formatSigned,
-                        recipe = recipe, onSubSelect = onSubSelect,
-                        onDraft = onDraft, onCommit = onCommit,
-                        update = { r, v -> r.copy(hueShift = v) }
-                    )
                 }
-            }
-            else -> {
-                AdjustSliderRow(
-                    id = "clarity", label = stringResource(R.string.editor_clarity), value = recipe.clarity,
-                    valueRange = -100f..100f, formatValue = ::formatSigned,
-                    recipe = recipe, onSubSelect = onSubSelect,
-                    onDraft = onDraft, onCommit = onCommit,
-                    update = { r, v -> r.copy(clarity = v) }
-                )
                 AdjustSliderRow(
                     id = "vignette", label = stringResource(R.string.editor_vignette),
                     value = recipe.vignette.coerceAtLeast(0f),
@@ -572,6 +864,42 @@ internal fun AdjustPanel(
                     recipe = recipe, onSubSelect = onSubSelect,
                     onDraft = onDraft, onCommit = onCommit,
                     update = { r, v -> r.copy(fade = v) }
+                )
+            }
+            else -> {
+                AdjustSliderRow(
+                    id = "sharpness", label = stringResource(R.string.editor_sharpness),
+                    value = recipe.sharpness,
+                    valueRange = 0f..100f,
+                    formatValue = { "${it.roundToInt()}%" },
+                    recipe = recipe, onSubSelect = onSubSelect,
+                    onDraft = onDraft, onCommit = onCommit,
+                    update = { r, v -> r.copy(sharpness = v) }
+                )
+                AdjustSliderRow(
+                    id = "noise", label = stringResource(R.string.editor_noise_reduction),
+                    value = recipe.noiseReduction,
+                    valueRange = 0f..100f,
+                    formatValue = { "${it.roundToInt()}%" },
+                    recipe = recipe, onSubSelect = onSubSelect,
+                    onDraft = onDraft, onCommit = onCommit,
+                    update = { r, v -> r.copy(noiseReduction = v) }
+                )
+                AdjustSliderRow(
+                    id = "grain", label = stringResource(R.string.editor_grain),
+                    value = recipe.grain,
+                    valueRange = 0f..100f,
+                    formatValue = { "${it.roundToInt()}%" },
+                    recipe = recipe, onSubSelect = onSubSelect,
+                    onDraft = onDraft, onCommit = onCommit,
+                    update = { r, v -> r.copy(grain = v) }
+                )
+                AdjustSliderRow(
+                    id = "clarity", label = stringResource(R.string.editor_clarity), value = recipe.clarity,
+                    valueRange = -100f..100f, formatValue = ::formatSigned,
+                    recipe = recipe, onSubSelect = onSubSelect,
+                    onDraft = onDraft, onCommit = onCommit,
+                    update = { r, v -> r.copy(clarity = v) }
                 )
                 if (blurSkinLocked) {
                     LockedAdjustRow(
@@ -605,7 +933,10 @@ internal fun AdjustPanel(
     }
 }
 
-/** Um slider do Ajustar empilhado: rótulo + valor + trilho. */
+/** Um slider do Ajustar empilhado: rótulo + valor + trilho.
+ * Entra em cascata (redesenho 11/12): sobe 10dp com fade, atraso
+ * pela posição no grupo — 50/90/130/170/210ms nas cinco primeiras
+ * linhas. */
 @Composable
 private fun AdjustSliderRow(
     id: String,
@@ -619,8 +950,14 @@ private fun AdjustSliderRow(
     onCommit: () -> Unit,
     update: (Recipe, Float) -> Recipe,
     modifier: Modifier = Modifier,
+    gradient: List<Color>? = null,
     fillColor: Color = MaterialTheme.colorScheme.primary
 ) {
+    val group = adjustGroupOf(id)
+    val indexInGroup = ADJUST_TOOL_ORDER
+        .filter { adjustGroupOf(it) == group }
+        .indexOf(id)
+        .coerceIn(0, 4)
     SlimSliderRow(
         caption = label,
         value = value,
@@ -629,8 +966,15 @@ private fun AdjustSliderRow(
         onValueChangeFinished = onCommit,
         formatValue = formatValue,
         onSelect = { onSubSelect(id) },
+        gradient = gradient,
         fillColor = fillColor,
-        modifier = modifier
+        modifier = modifier.cascadeIn(
+            delayMs = 50 + indexInGroup * 40,
+            riseDp = 10f,
+            fadeMs = 320,
+            moveMs = 380,
+            key = group
+        )
     )
 }
 
@@ -664,21 +1008,23 @@ private fun LockedAdjustRow(
 private fun Recipe.withGroupReset(group: String): Recipe = when (group) {
     "Luz" -> copy(
         exposure = 0f, contrast = 0f, highlights = 0f,
-        shadows = 0f, whites = 0f, blacks = 0f
+        shadows = 0f, whites = 0f, blacks = 0f,
+        curve = ToneCurve(),
+        levelsBlack = 0f, levelsMid = 0f, levelsWhite = 0f
     )
     "Cor" -> copy(
         temperature = 0f, tint = 0f, vibrance = 0f, saturation = 0f,
         hsl = List(HslChannels.COUNT) { HslChannel() },
         rgbR = 0f, rgbG = 0f, rgbB = 0f,
-        cbShadows = 0f, cbMidtones = 0f, cbHighlights = 0f
+        cbShadows = 0f, cbMidtones = 0f, cbHighlights = 0f,
+        hueShift = 0f
     )
-    "Tom" -> copy(
-        curve = ToneCurve(),
-        levelsBlack = 0f, levelsMid = 0f, levelsWhite = 0f,
-        haze = 0f, gamma = 0f, hueShift = 0f
+    "Efeitos" -> copy(
+        haze = 0f, gamma = 0f, vignette = 0f, fade = 0f
     )
     else -> copy(
-        clarity = 0f, vignette = 0f, fade = 0f, blur = 0f, smoothSkin = 0f
+        sharpness = 0f, noiseReduction = 0f, grain = 0f,
+        clarity = 0f, blur = 0f, smoothSkin = 0f
     )
 }
 
@@ -1320,6 +1666,343 @@ private fun rememberBlendThumb(
     return thumb
 }
 
+/** Rótulo do tipo de fundo (painel e histórico). */
+@Composable
+private fun backgroundKindLabel(kind: BackgroundKind): String =
+    stringResource(
+        when (kind) {
+            BackgroundKind.TRANSPARENT ->
+                R.string.editor_background_transparent
+            BackgroundKind.WHITE -> R.string.editor_background_white
+            BackgroundKind.BLACK -> R.string.editor_background_black
+            BackgroundKind.COLOR -> R.string.editor_background_color
+            BackgroundKind.BLUR -> R.string.editor_background_blur
+        }
+    )
+
+/**
+ * Painel do Remover fundo (preview aprovado): fundos trocando ao
+ * tocar (transparente xadrez, branco, preto, cor com amostras,
+ * desfocado), slider Suavizar borda e selo Pro com os usos de
+ * prova restantes. Sem texto explicativo: só rótulos e estados
+ * (recortando, baixando o modelo, nenhum assunto, falhou) com
+ * tentar de novo. Trancado (sem Pro e sem prova) o toque abre o
+ * paywall, no padrão das outras ferramentas Pro.
+ */
+@Composable
+internal fun BackgroundPanel(
+    settings: BackgroundRemoval,
+    status: BackgroundToolStatus,
+    isPro: Boolean,
+    trialRemaining: Int,
+    onSettingsChange: (BackgroundRemoval, Boolean) -> Unit,
+    onFeatherFinished: () -> Unit,
+    onRetry: () -> Unit,
+    onRequestPaywall: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val locked = !isPro && trialRemaining <= 0 && !settings.applied
+    val options = listOf(
+        BackgroundKind.TRANSPARENT to stringResource(
+            R.string.editor_background_transparent
+        ),
+        BackgroundKind.WHITE to stringResource(R.string.editor_background_white),
+        BackgroundKind.BLACK to stringResource(R.string.editor_background_black),
+        BackgroundKind.COLOR to stringResource(R.string.editor_background_color),
+        BackgroundKind.BLUR to stringResource(R.string.editor_background_blur)
+    )
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = LumeSpacing.md)
+            .testTag("background_panel"),
+        verticalArrangement = Arrangement.spacedBy(LumeSpacing.sm)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LumeSpacing.xs)
+        ) {
+            Icon(
+                imageVector = SolarizeIcons.ProSparkle,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = if (isPro) {
+                    stringResource(R.string.paywall_table_header_pro)
+                } else if (trialRemaining == 1) {
+                    stringResource(R.string.editor_background_trial_one)
+                } else {
+                    stringResource(
+                        R.string.editor_background_trial,
+                        trialRemaining
+                    )
+                },
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.testTag("background_trial_seal")
+            )
+            if (settings.applied) {
+                Spacer(modifier = Modifier.weight(1f))
+                TextButton(
+                    onClick = {
+                        onSettingsChange(
+                            settings.copy(applied = false),
+                            true
+                        )
+                    },
+                    modifier = Modifier.testTag("background_remove_effect")
+                ) {
+                    Text(stringResource(R.string.editor_background_remove_effect))
+                }
+            }
+        }
+        when (status) {
+            BackgroundToolStatus.WORKING -> Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LumeSpacing.xs),
+                modifier = Modifier.testTag("background_working")
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp))
+                Text(
+                    text = stringResource(R.string.editor_background_working),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            BackgroundToolStatus.DOWNLOADING_MODEL,
+            BackgroundToolStatus.NO_SUBJECT,
+            BackgroundToolStatus.FAILED -> Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.testTag("background_status_message")
+            ) {
+                Text(
+                    text = stringResource(
+                        when (status) {
+                            BackgroundToolStatus.DOWNLOADING_MODEL ->
+                                R.string.editor_background_downloading
+                            BackgroundToolStatus.NO_SUBJECT ->
+                                R.string.editor_background_no_subject
+                            else -> R.string.editor_background_failed
+                        }
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    onClick = onRetry,
+                    modifier = Modifier.testTag("background_retry")
+                ) {
+                    Text(stringResource(R.string.editor_background_retry))
+                }
+            }
+            else -> Unit
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(LumeSpacing.xs)
+        ) {
+            options.forEach { (kind, label) ->
+                val selected = settings.applied && settings.kind == kind
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable {
+                            if (locked) {
+                                onRequestPaywall()
+                            } else {
+                                onSettingsChange(
+                                    settings.copy(applied = true, kind = kind),
+                                    true
+                                )
+                            }
+                        }
+                        .semantics { this.selected = selected }
+                        .testTag("background_option_${kind.name}")
+                        .padding(vertical = LumeSpacing.xxs)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .then(
+                                if (selected) {
+                                    Modifier.border(
+                                        2.dp,
+                                        MaterialTheme.colorScheme.primary,
+                                        RoundedCornerShape(12.dp)
+                                    )
+                                } else {
+                                    Modifier.border(
+                                        1.dp,
+                                        MaterialTheme.colorScheme.outlineVariant,
+                                        RoundedCornerShape(12.dp)
+                                    )
+                                }
+                            )
+                    ) {
+                        BackgroundOptionThumb(kind, settings.colorArgb)
+                        if (locked) {
+                            ProSealBadge(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(4.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+        if (settings.applied && settings.kind == BackgroundKind.COLOR) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(LumeSpacing.sm)
+            ) {
+                BACKGROUND_COLOR_SAMPLES.forEach { argb ->
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(Color(argb))
+                            .then(
+                                if (settings.colorArgb == argb) {
+                                    Modifier.border(
+                                        2.dp,
+                                        MaterialTheme.colorScheme.primary,
+                                        CircleShape
+                                    )
+                                } else {
+                                    Modifier.border(
+                                        1.dp,
+                                        MaterialTheme.colorScheme.outlineVariant,
+                                        CircleShape
+                                    )
+                                }
+                            )
+                            .clickable {
+                                onSettingsChange(
+                                    settings.copy(colorArgb = argb),
+                                    true
+                                )
+                            }
+                            .semantics {
+                                selected = settings.colorArgb == argb
+                            }
+                            .testTag(
+                                "background_color_" +
+                                    argb.toUInt().toString(16)
+                            )
+                    )
+                }
+            }
+        }
+        SlimSliderRow(
+            caption = stringResource(R.string.editor_background_feather),
+            value = settings.feather,
+            valueRange = 0f..100f,
+            onValueChange = { value ->
+                onSettingsChange(settings.copy(feather = value), false)
+            },
+            onValueChangeFinished = onFeatherFinished,
+            formatValue = { "${it.roundToInt()}" },
+            enabled = settings.applied && !locked,
+            defaultValue = BackgroundRemoval.DEFAULT_FEATHER,
+            onDoubleTap = {
+                onSettingsChange(
+                    settings.copy(
+                        feather = BackgroundRemoval.DEFAULT_FEATHER
+                    ),
+                    true
+                )
+            }
+        )
+    }
+}
+
+/** Amostras de cor do fundo (sem âmbar/amarelo, regra do Renner). */
+private val BACKGROUND_COLOR_SAMPLES: List<Int> = listOf(
+    0xFFFF6A1A.toInt(),
+    0xFFE5484D.toInt(),
+    0xFFE04FD0.toInt(),
+    0xFF7C5CFF.toInt(),
+    0xFF3F7DFF.toInt(),
+    0xFF2FBF71.toInt(),
+    0xFF8B8B94.toInt()
+)
+
+/** Miniatura de cada fundo: xadrez, sólidos, cor escolhida, degradê desfocado. */
+@Composable
+private fun BackgroundOptionThumb(kind: BackgroundKind, colorArgb: Int) {
+    when (kind) {
+        BackgroundKind.TRANSPARENT -> Canvas(modifier = Modifier.fillMaxSize()) {
+            val cell = size.minDimension / 6f
+            val dark = Color(0xFF3A3A40)
+            val light = Color(0xFFC9C9CF)
+            var row = 0
+            var y = 0f
+            while (y < size.height) {
+                var col = 0
+                var x = 0f
+                while (x < size.width) {
+                    drawRect(
+                        color = if ((row + col) % 2 == 0) dark else light,
+                        topLeft = Offset(x, y),
+                        size = Size(cell, cell)
+                    )
+                    x += cell
+                    col++
+                }
+                y += cell
+                row++
+            }
+        }
+        BackgroundKind.WHITE -> Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.White)
+        )
+        BackgroundKind.BLACK -> Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+        )
+        BackgroundKind.COLOR -> Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(colorArgb))
+        )
+        BackgroundKind.BLUR -> Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color(0xFF5B7FA6),
+                            Color(0xFF9DB4C8),
+                            Color(0xFF4A5A48)
+                        )
+                    )
+                )
+        )
+    }
+}
+
 @Composable
 internal fun BlendPanel(
     recipe: Recipe,
@@ -1478,6 +2161,7 @@ internal fun BlendPanel(
             onValueChangeFinished = onBlendOpacityFinished,
             formatValue = { "${it.roundToInt()}%" },
             enabled = recipe.blendMode != null,
+            defaultValue = 100f,
             onDoubleTap = {
                 onBlendOpacityChange(1f)
                 onBlendOpacityFinished()
@@ -1689,6 +2373,24 @@ internal fun HistoryPanel(
         if (recipe.rgbB != 0f) {
             add(Triple(stringResource(R.string.editor_history_rgb_blue), formatSigned(recipe.rgbB), recipe.copy(rgbB = 0f)))
         }
+        if (recipe.sharpness != 0f) {
+            add(
+                Triple(
+                    stringResource(R.string.editor_sharpness),
+                    "${recipe.sharpness.roundToInt()}%",
+                    recipe.copy(sharpness = 0f)
+                )
+            )
+        }
+        if (recipe.noiseReduction != 0f) {
+            add(
+                Triple(
+                    stringResource(R.string.editor_noise_reduction),
+                    "${recipe.noiseReduction.roundToInt()}%",
+                    recipe.copy(noiseReduction = 0f)
+                )
+            )
+        }
         if (recipe.blur != 0f) {
             add(
                 Triple(
@@ -1724,6 +2426,18 @@ internal fun HistoryPanel(
                     stringResource(R.string.editor_history_blend, mode?.label ?: stringResource(R.string.editor_tool_blend)),
                     "${(recipe.blendOpacity * 100f).roundToInt()}%",
                     recipe.copy(blendMode = null, blendOpacity = 1f)
+                )
+            )
+        }
+        if (recipe.background.applied) {
+            add(
+                Triple(
+                    stringResource(
+                        R.string.editor_background_history,
+                        backgroundKindLabel(recipe.background.kind)
+                    ),
+                    "${recipe.background.feather.roundToInt()}",
+                    recipe.copy(background = BackgroundRemoval.IDENTITY)
                 )
             )
         }
@@ -1863,10 +2577,16 @@ internal fun HistoryPanel(
     }
 }
 
-/** Abas do painel Filtro: presets (Todos + coleções), LUTs e efeitos artísticos. */
+/**
+ * Chips do painel Predefinições (11/12): Todas, Favoritos, Recentes,
+ * uma chip por coleção (as categorias reais dos presets, incluindo a
+ * dos presets do usuário), LUTs, Meus LUTs e Efeitos. Nada do painel
+ * antigo some — só muda a organização: grade em vez de lista.
+ */
 sealed interface FilterTab {
     data object All : FilterTab
-    data object Categories : FilterTab
+    data object Favorites : FilterTab
+    data object Recents : FilterTab
     data object Luts : FilterTab
     data object MyLuts : FilterTab
     data object Effects : FilterTab
@@ -1903,6 +2623,8 @@ internal fun FilterPanel(
     onRequestPaywall: () -> Unit = {},
     initialTab: FilterTab = FilterTab.All,
     recentPresets: List<Preset> = emptyList(),
+    favoritePresetIds: List<String> = emptyList(),
+    onToggleFavorite: (String) -> Unit = {},
     onPeekPreset: (Preset, Boolean) -> Unit = { _, _ -> },
     onPeekLut: (String?, Boolean) -> Unit = { _, _ -> },
     scrollToPresetName: String? = null,
@@ -1911,95 +2633,76 @@ internal fun FilterPanel(
 ) {
     val appliedPreset = presets.firstOrNull { it.name == appliedPresetName }
     var selectedTab by remember(presets) { mutableStateOf(initialTab) }
-    val collections = remember(presets) {
-        presets.map { it.collection }.distinct()
-    }
+    val collections = remember(presets) { PresetCatalog.categories(presets) }
+    val favoriteIds = remember(favoritePresetIds) { favoritePresetIds.toSet() }
     val visiblePresets = when (val tab = selectedTab) {
-        is FilterTab.Collection -> presets.filter { it.collection == tab.name }
+        is FilterTab.Collection -> PresetCatalog.inCategory(presets, tab.name)
+        is FilterTab.Favorites -> PresetCatalog.favorites(presets, favoriteIds)
+        is FilterTab.Recents -> recentPresets
         else -> presets
     }
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(LumeSpacing.xs)
     ) {
-        // Categorias: texto puro com traço azul na selecionada, sem
-        // pílulas — a fileira nunca muda de altura nem pula.
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = LumeSpacing.md),
-            horizontalArrangement = Arrangement.spacedBy(LumeSpacing.md)
+        // Chips de categoria roláveis, fixos no topo: selecionada
+        // laranja com texto escuro (secondaryContainer do tema).
+        // Row (não LazyRow): são ~12 chips leves e todos compõem
+        // sempre — chip fora da dobra existe na árvore.
+        Row(
+            modifier = Modifier
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = LumeSpacing.md),
+            horizontalArrangement = Arrangement.spacedBy(LumeSpacing.xs)
         ) {
-            item {
-                TextTab(
-                    label = stringResource(R.string.editor_filter_all),
-                    selected = selectedTab == FilterTab.All,
-                    onClick = { selectedTab = FilterTab.All }
-                )
-            }
-            item {
-                TextTab(
-                    label = stringResource(R.string.editor_filter_luts),
-                    selected = selectedTab == FilterTab.Luts,
-                    onClick = { selectedTab = FilterTab.Luts }
-                )
-            }
-            item {
-                TextTab(
-                    label = stringResource(R.string.editor_filter_my_luts),
-                    selected = selectedTab == FilterTab.MyLuts,
-                    onClick = { selectedTab = FilterTab.MyLuts }
-                )
-            }
-            item {
-                TextTab(
-                    label = stringResource(R.string.editor_filter_categories),
-                    selected = selectedTab == FilterTab.Categories ||
-                        selectedTab is FilterTab.Collection,
-                    onClick = { selectedTab = FilterTab.Categories }
-                )
-            }
-            item {
-                TextTab(
-                    label = stringResource(R.string.editor_filter_effects),
-                    selected = selectedTab == FilterTab.Effects,
-                    onClick = { selectedTab = FilterTab.Effects }
-                )
-            }
-        }
-        // Recentes (parte 2): os últimos presets usados, só nas abas
-        // de presets — mais rápido que rolar a tira toda vez.
-        if ((selectedTab is FilterTab.All || selectedTab is FilterTab.Collection) &&
-            recentPresets.isNotEmpty()
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(LumeSpacing.xxs)) {
-                Text(
-                    text = stringResource(R.string.common_recents),
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.padding(horizontal = LumeSpacing.md)
-                )
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = LumeSpacing.md),
-                    horizontalArrangement = Arrangement.spacedBy(LumeSpacing.sm)
-                ) {
-                    items(items = recentPresets, key = { it.id }) { preset ->
-                        PresetThumbItem(
-                            preset = preset,
-                            preview = preview,
-                            appliedPresetName = appliedPresetName,
-                            onApplyPreset = onApplyPreset,
-                            onClearPreset = onClearPreset,
-                            onPeekPreset = onPeekPreset
-                        )
-                    }
-                }
-            }
-        }
-        when (val tab = selectedTab) {
-            is FilterTab.Categories -> CollectionRows(
-                collections = collections,
-                presets = presets,
-                preview = preview,
-                onCollectionSelect = { selectedTab = FilterTab.Collection(it) }
+            FilterChip(
+                selected = selectedTab == FilterTab.All,
+                onClick = { selectedTab = FilterTab.All },
+                label = { Text(stringResource(R.string.editor_filter_all)) },
+                modifier = Modifier.testTag("preset_chip_all")
             )
+            FilterChip(
+                selected = selectedTab == FilterTab.Favorites,
+                onClick = { selectedTab = FilterTab.Favorites },
+                label = { Text(stringResource(R.string.editor_filter_favorites)) },
+                modifier = Modifier.testTag("preset_chip_favorites")
+            )
+            if (recentPresets.isNotEmpty()) {
+                FilterChip(
+                    selected = selectedTab == FilterTab.Recents,
+                    onClick = { selectedTab = FilterTab.Recents },
+                    label = { Text(stringResource(R.string.common_recents)) },
+                    modifier = Modifier.testTag("preset_chip_recents")
+                )
+            }
+            collections.forEach { collection ->
+                FilterChip(
+                    selected = selectedTab == FilterTab.Collection(collection),
+                    onClick = { selectedTab = FilterTab.Collection(collection) },
+                    label = { Text(collection) },
+                    modifier = Modifier.testTag("preset_chip_collection_$collection")
+                )
+            }
+            FilterChip(
+                selected = selectedTab == FilterTab.Luts,
+                onClick = { selectedTab = FilterTab.Luts },
+                label = { Text(stringResource(R.string.editor_filter_luts)) },
+                modifier = Modifier.testTag("preset_chip_luts")
+            )
+            FilterChip(
+                selected = selectedTab == FilterTab.MyLuts,
+                onClick = { selectedTab = FilterTab.MyLuts },
+                label = { Text(stringResource(R.string.editor_filter_my_luts)) },
+                modifier = Modifier.testTag("preset_chip_my_luts")
+            )
+            FilterChip(
+                selected = selectedTab == FilterTab.Effects,
+                onClick = { selectedTab = FilterTab.Effects },
+                label = { Text(stringResource(R.string.editor_filter_effects)) },
+                modifier = Modifier.testTag("preset_chip_effects")
+            )
+        }
+        when (selectedTab) {
             is FilterTab.Luts -> LutFilmstrip(
                 preview = preview,
                 selectedLutId = selectedLutId,
@@ -2024,39 +2727,31 @@ internal fun FilterPanel(
                 onRequestPaywall = onRequestPaywall
             )
             else -> {
-                if (tab is FilterTab.Collection) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { selectedTab = FilterTab.Categories }
-                            .padding(
-                                horizontal = LumeSpacing.md,
-                                vertical = LumeSpacing.xs
-                            )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.ChevronLeft,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                if (selectedTab == FilterTab.Favorites && visiblePresets.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.editor_no_favorites_yet),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(
+                            horizontal = LumeSpacing.md,
+                            vertical = LumeSpacing.md
                         )
-                        Text(
-                            text = stringResource(R.string.editor_all_categories),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
+                    )
+                } else {
+                    PresetGrid(
+                        presets = visiblePresets,
+                        preview = preview,
+                        appliedPresetName = appliedPresetName,
+                        favoriteIds = favoriteIds,
+                        onApplyPreset = onApplyPreset,
+                        onClearPreset = onClearPreset,
+                        onToggleFavorite = onToggleFavorite,
+                        onPeekPreset = onPeekPreset,
+                        scrollToPresetName = scrollToPresetName,
+                        shuffleNonce = shuffleNonce,
+                        onShuffleOutsideTab = { selectedTab = FilterTab.All }
+                    )
                 }
-                PresetRows(
-                    presets = visiblePresets,
-                    preview = preview,
-                    appliedPresetName = appliedPresetName,
-                    onApplyPreset = onApplyPreset,
-                    onClearPreset = onClearPreset,
-                    onPeekPreset = onPeekPreset,
-                    scrollToPresetName = scrollToPresetName,
-                    shuffleNonce = shuffleNonce
-                )
             }
         }
         // Ações na própria linha, sempre no mesmo lugar: o QR fica
@@ -2120,49 +2815,54 @@ internal fun FilterPanel(
                 )
             }
         }
-        // Intensidade sempre visível; desativada sem preset aplicado.
+        // Intensidade só aparece com o preset aplicado, fixa embaixo
+        // da grade (preview aprovado): Original limpa e ela some;
+        // ajuste manual aposenta o vínculo e ela some também.
         // Duplo toque volta a 100%.
-        SlimSliderRow(
-            caption = stringResource(R.string.common_intensity),
-            value = if (appliedPreset != null) presetIntensity * 100f else 100f,
-            valueRange = 0f..100f,
-            onValueChange = { onIntensityChange(it / 100f) },
-            onValueChangeFinished = onIntensityFinished,
-            formatValue = { "${it.roundToInt()}%" },
-            enabled = appliedPreset != null,
-            onDoubleTap = {
-                onIntensityChange(1f)
-                onIntensityFinished()
-            },
-            modifier = Modifier.padding(horizontal = LumeSpacing.md)
-        )
-        SlimSliderRow(
-            caption = stringResource(R.string.editor_lut_intensity),
-            value = if (selectedLutId != null) lutIntensity * 100f else 100f,
-            valueRange = 0f..100f,
-            onValueChange = { onLutIntensityChange(it / 100f) },
-            onValueChangeFinished = onLutIntensityFinished,
-            formatValue = { "${it.roundToInt()}%" },
-            enabled = selectedLutId != null,
-            onDoubleTap = {
-                onLutIntensityChange(1f)
-                onLutIntensityFinished()
-            },
-            modifier = Modifier.padding(horizontal = LumeSpacing.md)
-        )
+        if (appliedPreset != null) {
+            SlimSliderRow(
+                caption = stringResource(R.string.common_intensity),
+                value = presetIntensity * 100f,
+                valueRange = 0f..100f,
+                onValueChange = { onIntensityChange(it / 100f) },
+                onValueChangeFinished = onIntensityFinished,
+                formatValue = { "${it.roundToInt()}%" },
+                defaultValue = 100f,
+                onDoubleTap = {
+                    onIntensityChange(1f)
+                    onIntensityFinished()
+                },
+                modifier = Modifier.padding(horizontal = LumeSpacing.md)
+            )
+        }
+        if (selectedLutId != null) {
+            SlimSliderRow(
+                caption = stringResource(R.string.editor_lut_intensity),
+                value = lutIntensity * 100f,
+                valueRange = 0f..100f,
+                onValueChange = { onLutIntensityChange(it / 100f) },
+                onValueChangeFinished = onLutIntensityFinished,
+                formatValue = { "${it.roundToInt()}%" },
+                defaultValue = 100f,
+                onDoubleTap = {
+                    onLutIntensityChange(1f)
+                    onLutIntensityFinished()
+                },
+                modifier = Modifier.padding(horizontal = LumeSpacing.md)
+            )
+        }
         // Intensidade do efeito artístico (o Esboço não tem
-        // intensidade — liga/desliga, sem slider): sempre visível,
-        // desativada sem efeito aplicado.
+        // intensidade — liga/desliga, sem slider).
         val selectedEffect = ArtisticEffect.fromId(selectedArtisticId)
-        if (selectedEffect == null || selectedEffect.hasIntensity) {
+        if (selectedEffect != null && selectedEffect.hasIntensity) {
             SlimSliderRow(
                 caption = stringResource(R.string.editor_effect_intensity),
-                value = if (selectedEffect != null) artisticIntensity * 100f else 100f,
+                value = artisticIntensity * 100f,
                 valueRange = 0f..100f,
                 onValueChange = { onArtisticIntensityChange(it / 100f) },
                 onValueChangeFinished = onArtisticIntensityFinished,
                 formatValue = { "${it.roundToInt()}%" },
-                enabled = selectedEffect != null,
+                defaultValue = 100f,
                 onDoubleTap = {
                     onArtisticIntensityChange(1f)
                     onArtisticIntensityFinished()
@@ -2173,37 +2873,60 @@ internal fun FilterPanel(
     }
 }
 
-/** Linhas de presets (0.15.9, aba Todos ou uma coleção): miniatura 48dp + nome inteiro. */
+/**
+ * Grade de miniaturas vivas (11/12): 3 colunas, cada célula é a foto
+ * aberta com a receita do preset aplicada pelo motor, nome embaixo.
+ * A primeira célula é o Original. A grade rola dentro do painel;
+ * chips e intensidade ficam fixos fora dela.
+ */
 @Composable
-private fun PresetRows(
+private fun PresetGrid(
     presets: List<Preset>,
     preview: ImageBitmap?,
     appliedPresetName: String?,
+    favoriteIds: Set<String>,
     onApplyPreset: (Preset) -> Unit,
     onClearPreset: () -> Unit,
+    onToggleFavorite: (String) -> Unit,
     onPeekPreset: (Preset, Boolean) -> Unit,
     scrollToPresetName: String? = null,
     shuffleNonce: Int = 0,
+    onShuffleOutsideTab: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
     LaunchedEffect(scrollToPresetName, shuffleNonce) {
         val name = scrollToPresetName ?: return@LaunchedEffect
         val index = presets.indexOfFirst { it.name == name }
-        if (index >= 0) listState.animateScrollToItem(index + 1)
+        if (index >= 0) {
+            // +1: a célula Original ocupa a primeira posição.
+            gridState.animateScrollToItem(index + 1)
+        } else if (shuffleNonce > 0) {
+            // O embaralhar sorteou um preset fora da categoria aberta:
+            // volta pra Todas pra ele aparecer selecionado na grade.
+            onShuffleOutsideTab()
+        }
     }
-    LazyColumn(
-        state = listState,
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(3),
+        state = gridState,
+        contentPadding = PaddingValues(horizontal = LumeSpacing.md),
+        horizontalArrangement = Arrangement.spacedBy(LumeSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(LumeSpacing.sm),
         modifier = modifier
             .fillMaxWidth()
-            .height(240.dp)
+            .height(232.dp)
+            .testTag("preset_grid")
     ) {
-        item {
-            PresetRow(
+        item(key = "original") {
+            PresetCell(
                 label = stringResource(R.string.editor_original),
                 selected = appliedPresetName == null,
+                favorite = null,
                 onClick = onClearPreset,
-                onPeek = null
+                onPeek = null,
+                onToggleFavorite = null,
+                testTag = "preset_cell_original"
             ) {
                 if (preview != null) {
                     Image(
@@ -2217,75 +2940,142 @@ private fun PresetRows(
         }
         items(items = presets, key = { it.id }) { preset ->
             val selected = preset.name == appliedPresetName
-            PresetRow(
+            PresetCell(
                 label = preset.name,
                 selected = selected,
+                favorite = preset.id in favoriteIds,
                 onClick = {
                     if (selected) onClearPreset() else onApplyPreset(preset)
                 },
-                onPeek = { peeking -> onPeekPreset(preset, peeking) }
+                onPeek = { peeking -> onPeekPreset(preset, peeking) },
+                onToggleFavorite = { onToggleFavorite(preset.id) },
+                favoriteTestTag = "preset_favorite_${preset.id}",
+                testTag = "preset_cell_${preset.id}"
             ) {
-                PresetRowThumb(preset = preset, preview = preview)
+                PresetCellThumb(preset = preset, preview = preview)
             }
         }
     }
 }
 
 /**
- * Uma linha de preset: miniatura 48dp + nome inteiro + ✓ quando
- * aplicado. O toque aplica (ou tira, se já aplicado); segurar
- * espreita o preset na foto, como na tira antiga.
+ * Uma célula da grade: miniatura quadrada + nome embaixo (1 linha,
+ * encolhe com reticências sem quebrar a grade) + coração de favorito
+ * no canto. Toque aplica (ou tira, se já aplicado); segurar espreita
+ * o preset na foto grande; o coração favorita sem aplicar.
  */
 @Composable
-private fun PresetRow(
+private fun PresetCell(
     label: String,
     selected: Boolean,
+    favorite: Boolean?,
     onClick: () -> Unit,
     onPeek: ((Boolean) -> Unit)?,
+    onToggleFavorite: (() -> Unit)?,
+    testTag: String,
+    favoriteTestTag: String? = null,
     modifier: Modifier = Modifier,
     thumbnail: @Composable () -> Unit
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
-            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.small)
             .then(holdPeekModifier(onClick, onPeek))
-            .padding(horizontal = LumeSpacing.md, vertical = 6.dp)
+            .testTag(testTag)
     ) {
         Box(
             modifier = Modifier
-                .size(48.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(RoundedCornerShape(12.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .then(
+                    if (selected) {
+                        Modifier.border(
+                            2.dp,
+                            MaterialTheme.colorScheme.primary,
+                            RoundedCornerShape(12.dp)
+                        )
+                    } else {
+                        Modifier
+                    }
+                )
         ) {
             thumbnail()
+            if (favorite != null && onToggleFavorite != null) {
+                // Área de toque de 48dp no canto (o desenho é 20dp),
+                // longe o bastante do toque que aplica o preset.
+                Box(
+                    contentAlignment = Alignment.TopEnd,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(48.dp)
+                        .clickable(onClick = onToggleFavorite)
+                        .then(
+                            if (favoriteTestTag != null) {
+                                Modifier.testTag(favoriteTestTag)
+                            } else {
+                                Modifier
+                            }
+                        )
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .padding(4.dp)
+                            .size(26.dp)
+                            .background(Color.Black.copy(alpha = 0.45f), CircleShape)
+                            .clip(CircleShape)
+                    ) {
+                        Icon(
+                            imageVector = if (favorite) {
+                                Icons.Filled.Favorite
+                            } else {
+                                Icons.Filled.FavoriteBorder
+                            },
+                            contentDescription = stringResource(
+                                if (favorite) {
+                                    R.string.editor_favorite_remove
+                                } else {
+                                    R.string.editor_favorite_add
+                                },
+                                label
+                            ),
+                            tint = if (favorite) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                Color.White
+                            },
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
         }
         Text(
             text = label,
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.labelSmall,
+            // Nome do selecionado no laranja claro (texto pequeno
+            // sobre escuro); a borda fica no laranja vivo.
             color = if (selected) {
-                MaterialTheme.colorScheme.primary
+                SolarizeColors.accentInk
             } else {
-                MaterialTheme.colorScheme.onSurface
+                MaterialTheme.colorScheme.onSurfaceVariant
             },
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
             modifier = Modifier
-                .weight(1f)
-                .padding(start = LumeSpacing.sm)
+                .fillMaxWidth()
+                .padding(top = LumeSpacing.xxs)
         )
-        if (selected) {
-            Icon(
-                imageVector = Icons.Filled.Check,
-                contentDescription = stringResource(R.string.editor_applied),
-                tint = MaterialTheme.colorScheme.primary
-            )
-        }
     }
 }
 
-/** Miniatura de preset na linha: o motor, ou a prévia com a matriz como reserva. */
+/** Miniatura da célula: o motor, ou a prévia com a matriz como reserva. */
 @Composable
-private fun PresetRowThumb(preset: Preset, preview: ImageBitmap?) {
+private fun PresetCellThumb(preset: Preset, preview: ImageBitmap?) {
     val engineThumb = rememberPresetThumb(preview, preset)
     val filter = remember(preset.recipe) {
         ColorFilter.colorMatrix(
@@ -2307,109 +3097,45 @@ private fun PresetRowThumb(preset: Preset, preview: ImageBitmap?) {
             colorFilter = filter,
             modifier = Modifier.fillMaxSize()
         )
-    }
-}
-
-/** Linhas de coleção (aba Categorias): miniatura 48dp + nome inteiro + contador + seta. */
-@Composable
-private fun CollectionRows(
-    collections: List<String>,
-    presets: List<Preset>,
-    preview: ImageBitmap?,
-    onCollectionSelect: (String) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(modifier = modifier.fillMaxWidth()) {
-        collections.forEach { collection ->
-            val count = presets.count { it.collection == collection }
-            val first = presets.firstOrNull { it.collection == collection }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onCollectionSelect(collection) }
-                    .padding(horizontal = LumeSpacing.md, vertical = 6.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                ) {
-                    if (first != null) {
-                        PresetRowThumb(preset = first, preview = preview)
-                    }
-                }
-                Text(
-                    text = collection,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = LumeSpacing.sm)
-                )
-                Text(
-                    text = "$count",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Icon(
-                    imageVector = Icons.Filled.ChevronRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = LumeSpacing.xs)
-                )
-            }
-        }
-    }
-}
-
-/** Uma miniatura de preset (tira + Recentes): o mesmo gesto nos dois lugares. */
-@Composable
-private fun PresetThumbItem(
-    preset: Preset,
-    preview: ImageBitmap?,
-    appliedPresetName: String?,
-    onApplyPreset: (Preset) -> Unit,
-    onClearPreset: () -> Unit,
-    onPeekPreset: (Preset, Boolean) -> Unit
-) {
-    val selected = preset.name == appliedPresetName
-    val engineThumb = rememberPresetThumb(preview, preset)
-    // Reserva (só quando o motor não entregou): a aproximação por
-    // matriz de antes.
-    val filter = remember(preset.recipe) {
-        ColorFilter.colorMatrix(
-            ColorMatrix(RecipeColorMatrix.values(preset.recipe))
+    } else {
+        PresetSwatch(
+            preset = preset,
+            modifier = Modifier.fillMaxSize()
         )
     }
-    PresetThumbSquare(
-        label = preset.name,
-        selected = selected,
-        onClick = { if (selected) onClearPreset() else onApplyPreset(preset) },
-        onPeek = { peeking -> onPeekPreset(preset, peeking) }
-    ) {
-        if (engineThumb != null) {
-            Image(
-                bitmap = engineThumb,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        } else if (preview != null) {
-            Image(
-                bitmap = preview,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                colorFilter = filter,
-                modifier = Modifier.fillMaxSize()
-            )
+}
+
+/**
+ * Cache das miniaturas vivas: (foto, preset, receita) -> bitmap
+ * pequeno. Sem ele, cada célula que sai e volta na rolagem
+ * renderizaria de novo no motor (thread GL única, disputando com o
+ * render da foto grande). Limite de 64 miniaturas de ~160px — pouca
+ * memória, e trocar de foto despeja as antigas pelo LRU. Bitmap
+ * despejado NÃO é reciclado: pode estar desenhado numa célula em
+ * voo; quem libera é o GC.
+ */
+private object PresetThumbCache {
+    private val cache = android.util.LruCache<String, Bitmap>(64)
+    private var smallSourceKey: Int? = null
+    private var smallSource: Bitmap? = null
+
+    fun get(key: String): Bitmap? = synchronized(cache) { cache.get(key) }
+
+    fun put(key: String, bitmap: Bitmap) {
+        synchronized(cache) { cache.put(key, bitmap) }
+    }
+
+    /** Cópia reduzida da foto (~288px) da qual as miniaturas renderizam. */
+    fun smallSource(source: Bitmap): Bitmap = synchronized(cache) {
+        val key = System.identityHashCode(source)
+        val current = smallSource
+        if (smallSourceKey == key && current != null && !current.isRecycled) {
+            current
         } else {
-            PresetSwatch(
-                preset = preset,
-                modifier = Modifier.fillMaxSize()
-            )
+            downscaleThumb(source, 288).also {
+                smallSourceKey = key
+                smallSource = it
+            }
         }
     }
 }
@@ -2417,25 +3143,36 @@ private fun PresetThumbItem(
 /**
  * Miniatura de um preset sobre a foto aberta, renderizada pelo motor
  * (a matriz antiga mentia: HSL, curva e efeito do preset não
- * apareciam nela). Sem foto aberta não há o que renderizar (null) —
- * a tira cai para a matriz/PresetSwatch. Se o motor falhar, a tira
- * também cai para a matriz (nunca um cartão vazio).
+ * apareciam nela), a partir de uma cópia reduzida da foto e com
+ * cache por (foto, preset). Enquanto renderiza, a célula mostra a
+ * foto com a matriz de reserva — nunca um cartão vazio nem trava a
+ * rolagem. Sem foto aberta não há o que renderizar (null).
  */
 @Composable
 private fun rememberPresetThumb(source: ImageBitmap?, preset: Preset): ImageBitmap? {
     val context = LocalContext.current
-    var thumb by remember(source, preset) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(source, preset) {
-        thumb = null
+    val cacheKey = remember(source, preset) {
+        val src = source?.asAndroidBitmap() ?: return@remember null
+        "${System.identityHashCode(src)}|${preset.id}|${preset.recipe.hashCode()}"
+    }
+    var thumb by remember(cacheKey) {
+        mutableStateOf(cacheKey?.let { PresetThumbCache.get(it)?.asImageBitmap() })
+    }
+    LaunchedEffect(cacheKey) {
+        val key = cacheKey ?: return@LaunchedEffect
+        if (thumb != null) return@LaunchedEffect
         val src = source?.asAndroidBitmap() ?: return@LaunchedEffect
         val rendered = withContext(Dispatchers.Default) {
             val lutGrid = preset.recipe.lutId?.let { LutGrids.bitmapFor(context, it) }
-            GlEngine.render(src, preset.recipe, lutGrid)
+            GlEngine.render(PresetThumbCache.smallSource(src), preset.recipe, lutGrid)
         }
-        val base = rendered ?: src
-        val scaled = downscaleThumb(base, 144)
+        val base = rendered ?: PresetThumbCache.smallSource(src)
+        val scaled = downscaleThumb(base, 160)
         if (rendered != null && scaled !== rendered) {
             rendered.recycle()
+        }
+        if (scaled !== base || rendered != null) {
+            PresetThumbCache.put(key, scaled)
         }
         thumb = scaled.asImageBitmap()
     }
@@ -2800,8 +3537,10 @@ private fun LutThumbSquare(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
+            // Nome do selecionado no laranja claro (texto pequeno
+            // sobre escuro); a borda fica no laranja vivo.
             color = if (selected) {
-                MaterialTheme.colorScheme.primary
+                SolarizeColors.accentInk
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
@@ -2883,8 +3622,10 @@ private fun PresetThumbSquare(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
+            // Nome do selecionado no laranja claro (texto pequeno
+            // sobre escuro); a borda fica no laranja vivo.
             color = if (selected) {
-                MaterialTheme.colorScheme.primary
+                SolarizeColors.accentInk
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
@@ -2941,6 +3682,12 @@ internal fun PresetRecipeStack(preset: Preset, modifier: Modifier = Modifier) {
         if (recipe.rgbR != 0f) add(stringResource(R.string.editor_history_rgb_red) to formatSigned(recipe.rgbR))
         if (recipe.rgbG != 0f) add(stringResource(R.string.editor_history_rgb_green) to formatSigned(recipe.rgbG))
         if (recipe.rgbB != 0f) add(stringResource(R.string.editor_history_rgb_blue) to formatSigned(recipe.rgbB))
+        if (recipe.sharpness != 0f) {
+            add(stringResource(R.string.editor_sharpness) to "${recipe.sharpness.roundToInt()}%")
+        }
+        if (recipe.noiseReduction != 0f) {
+            add(stringResource(R.string.editor_noise_reduction) to "${recipe.noiseReduction.roundToInt()}%")
+        }
         if (recipe.blur != 0f) add(stringResource(R.string.editor_blur) to "${recipe.blur.roundToInt()}%")
         if (recipe.smoothSkin != 0f) {
             add(stringResource(R.string.editor_smooth_skin) to "${recipe.smoothSkin.roundToInt()}%")
@@ -2957,6 +3704,14 @@ internal fun PresetRecipeStack(preset: Preset, modifier: Modifier = Modifier) {
             add(
                 stringResource(R.string.editor_history_blend, mode?.label ?: stringResource(R.string.editor_tool_blend)) to
                     "${(recipe.blendOpacity * 100f).roundToInt()}%"
+            )
+        }
+        if (recipe.background.applied) {
+            add(
+                stringResource(
+                    R.string.editor_background_history,
+                    backgroundKindLabel(recipe.background.kind)
+                ) to "${recipe.background.feather.roundToInt()}"
             )
         }
         if (!recipe.curve.isEffectiveIdentity()) {
