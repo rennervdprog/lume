@@ -2287,37 +2287,35 @@ internal fun FilterPanel(
     ) {
         // Chips de categoria roláveis, fixos no topo: selecionada
         // laranja com texto escuro (secondaryContainer do tema).
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = LumeSpacing.md),
+        // Row (não LazyRow): são ~12 chips leves e todos compõem
+        // sempre — chip fora da dobra existe na árvore.
+        Row(
+            modifier = Modifier
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = LumeSpacing.md),
             horizontalArrangement = Arrangement.spacedBy(LumeSpacing.xs)
         ) {
-            item {
-                FilterChip(
-                    selected = selectedTab == FilterTab.All,
-                    onClick = { selectedTab = FilterTab.All },
-                    label = { Text(stringResource(R.string.editor_filter_all)) },
-                    modifier = Modifier.testTag("preset_chip_all")
-                )
-            }
-            item {
-                FilterChip(
-                    selected = selectedTab == FilterTab.Favorites,
-                    onClick = { selectedTab = FilterTab.Favorites },
-                    label = { Text(stringResource(R.string.editor_filter_favorites)) },
-                    modifier = Modifier.testTag("preset_chip_favorites")
-                )
-            }
+            FilterChip(
+                selected = selectedTab == FilterTab.All,
+                onClick = { selectedTab = FilterTab.All },
+                label = { Text(stringResource(R.string.editor_filter_all)) },
+                modifier = Modifier.testTag("preset_chip_all")
+            )
+            FilterChip(
+                selected = selectedTab == FilterTab.Favorites,
+                onClick = { selectedTab = FilterTab.Favorites },
+                label = { Text(stringResource(R.string.editor_filter_favorites)) },
+                modifier = Modifier.testTag("preset_chip_favorites")
+            )
             if (recentPresets.isNotEmpty()) {
-                item {
-                    FilterChip(
-                        selected = selectedTab == FilterTab.Recents,
-                        onClick = { selectedTab = FilterTab.Recents },
-                        label = { Text(stringResource(R.string.common_recents)) },
-                        modifier = Modifier.testTag("preset_chip_recents")
-                    )
-                }
+                FilterChip(
+                    selected = selectedTab == FilterTab.Recents,
+                    onClick = { selectedTab = FilterTab.Recents },
+                    label = { Text(stringResource(R.string.common_recents)) },
+                    modifier = Modifier.testTag("preset_chip_recents")
+                )
             }
-            items(items = collections, key = { it }) { collection ->
+            collections.forEach { collection ->
                 FilterChip(
                     selected = selectedTab == FilterTab.Collection(collection),
                     onClick = { selectedTab = FilterTab.Collection(collection) },
@@ -2325,30 +2323,24 @@ internal fun FilterPanel(
                     modifier = Modifier.testTag("preset_chip_collection_$collection")
                 )
             }
-            item {
-                FilterChip(
-                    selected = selectedTab == FilterTab.Luts,
-                    onClick = { selectedTab = FilterTab.Luts },
-                    label = { Text(stringResource(R.string.editor_filter_luts)) },
-                    modifier = Modifier.testTag("preset_chip_luts")
-                )
-            }
-            item {
-                FilterChip(
-                    selected = selectedTab == FilterTab.MyLuts,
-                    onClick = { selectedTab = FilterTab.MyLuts },
-                    label = { Text(stringResource(R.string.editor_filter_my_luts)) },
-                    modifier = Modifier.testTag("preset_chip_my_luts")
-                )
-            }
-            item {
-                FilterChip(
-                    selected = selectedTab == FilterTab.Effects,
-                    onClick = { selectedTab = FilterTab.Effects },
-                    label = { Text(stringResource(R.string.editor_filter_effects)) },
-                    modifier = Modifier.testTag("preset_chip_effects")
-                )
-            }
+            FilterChip(
+                selected = selectedTab == FilterTab.Luts,
+                onClick = { selectedTab = FilterTab.Luts },
+                label = { Text(stringResource(R.string.editor_filter_luts)) },
+                modifier = Modifier.testTag("preset_chip_luts")
+            )
+            FilterChip(
+                selected = selectedTab == FilterTab.MyLuts,
+                onClick = { selectedTab = FilterTab.MyLuts },
+                label = { Text(stringResource(R.string.editor_filter_my_luts)) },
+                modifier = Modifier.testTag("preset_chip_my_luts")
+            )
+            FilterChip(
+                selected = selectedTab == FilterTab.Effects,
+                onClick = { selectedTab = FilterTab.Effects },
+                label = { Text(stringResource(R.string.editor_filter_effects)) },
+                modifier = Modifier.testTag("preset_chip_effects")
+            )
         }
         when (selectedTab) {
             is FilterTab.Luts -> LutFilmstrip(
