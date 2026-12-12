@@ -735,6 +735,20 @@ object SolarizeIcons {
             traco("M8.8,12 a6.2,6.2 0 1,0 12.4,0 a6.2,6.2 0 1,0 -12.4,0 Z", color)
         }
 
+    /**
+     * Remover fundo: pessoa (cabeça + ombros) dentro dos cantos do
+     * recorte — o assunto fica, o resto sai.
+     */
+    fun removeBackground(color: Color, background: Color): ImageVector =
+        redesenhoIcon("RemoveBackground") {
+            traco("M3.2 8V5.4A2.2 2.2 0 0 1 5.4 3.2H8", color)
+            traco("M16 3.2h2.6a2.2 2.2 0 0 1 2.2 2.2V8", color)
+            traco("M20.8 16v2.6a2.2 2.2 0 0 1-2.2 2.2H16", color)
+            traco("M8 20.8H5.4a2.2 2.2 0 0 1-2.2-2.2V16", color)
+            traco("M9.4,9.2 a2.6,2.6 0 1,0 5.2,0 a2.6,2.6 0 1,0 -5.2,0 Z", color)
+            traco("M6.8 19.2c.7-2.9 2.7-4.4 5.2-4.4s4.5 1.5 5.2 4.4", color)
+        }
+
     /** Histórico: seta circular com relógio. */
     fun history(color: Color, background: Color): ImageVector =
         redesenhoIcon("HistoryTool") {

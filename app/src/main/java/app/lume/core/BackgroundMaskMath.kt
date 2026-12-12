@@ -1,0 +1,200 @@
+package app.lume.core
+
+import kotlin.math.roundToInt
+
+/**
+ * Matemática pura da máscara de assunto (sem Android, testável em
+ * JVM): a confiança 0..1 por pixel que o ML Kit devolve vira alfa
+ * utilizável aqui — limpeza de ilhas, aperto de borda (tira o halo
+ * da cor do fundo antigo) e feather (suavizar borda).
+ *
+ * A máscara crua do ML Kit já é suave (confiança, não binária);
+ * estas três passadas são o "melhorar ela" da V1: sem ilha
+ * solta piscando no fundo, sem franja clara em volta do cabelo e
+ * com a borda dosável pelo slider — igual no preview e na
+ * exportação, porque os dois chamam o mesmo caminho.
+ */
+object BackgroundMaskMath {
+
+    /** Fração de pixels com confiança acima de [threshold]. */
+    fun coverage(alpha: FloatArray, threshold: Float = 0.5f): Float {
+        if (alpha.isEmpty()) return 0f
+        var count = 0
+        for (value in alpha) {
+            if (value > threshold) count++
+        }
+        return count.toFloat() / alpha.size
+    }
+
+    /**
+     * Remove ilhas pequenas de "assunto" soltas no fundo (ruído da
+     * segmentação): componentes conexos (4 direções) acima de 0.5
+     * menores que [minAreaFraction] da imagem são zerados. O maior
+     * componente NUNCA é removido, mesmo pequeno — um produto
+     * distante continua sendo o assunto.
+     */
+    fun removeSmallIslands(
+        alpha: FloatArray,
+        width: Int,
+        height: Int,
+        minAreaFraction: Float = 0.0002f
+    ): FloatArray {
+        val total = width * height
+        if (total <= 0 || alpha.size < total) return alpha.copyOf()
+        val minArea = maxOf(24, (total * minAreaFraction).roundToInt())
+        val labels = IntArray(total) { -1 }
+        val areas = ArrayList<Int>()
+        val stack = IntArray(total)
+        for (start in 0 until total) {
+            if (alpha[start] <= 0.5f || labels[start] >= 0) continue
+            val label = areas.size
+            var area = 0
+            var top = 0
+            stack[top++] = start
+            labels[start] = label
+            while (top > 0) {
+                val index = stack[--top]
+                area++
+                val x = index % width
+                val y = index / width
+                if (x > 0) {
+                    val n = index - 1
+                    if (alpha[n] > 0.5f && labels[n] < 0) {
+                        labels[n] = label
+                        stack[top++] = n
+                    }
+                }
+                if (x < width - 1) {
+                    val n = index + 1
+                    if (alpha[n] > 0.5f && labels[n] < 0) {
+                        labels[n] = label
+                        stack[top++] = n
+                    }
+                }
+                if (y > 0) {
+                    val n = index - width
+                    if (alpha[n] > 0.5f && labels[n] < 0) {
+                        labels[n] = label
+                        stack[top++] = n
+                    }
+                }
+                if (y < height - 1) {
+                    val n = index + width
+                    if (alpha[n] > 0.5f && labels[n] < 0) {
+                        labels[n] = label
+                        stack[top++] = n
+                    }
+                }
+            }
+            areas.add(area)
+        }
+        if (areas.size <= 1) return alpha.copyOf()
+        val largest = areas.indices.maxByOrNull { areas[it] } ?: 0
+        val result = alpha.copyOf()
+        for (index in 0 until total) {
+            val label = labels[index]
+            if (label >= 0 && label != largest && areas[label] < minArea) {
+                result[index] = 0f
+            }
+        }
+        return result
+    }
+
+    /**
+     * Aperta a borda: alfa abaixo de [floor] vira 0 e o resto é
+     * reescalado — come a franja semitransparente que carrega a cor
+     * do fundo antigo (o halo claro em volta do cabelo).
+     */
+    fun tighten(alpha: FloatArray, floor: Float = 0.08f): FloatArray {
+        val span = (1f - floor).coerceAtLeast(0.01f)
+        return FloatArray(alpha.size) { index ->
+            ((alpha[index] - floor) / span).coerceIn(0f, 1f)
+        }
+    }
+
+    /**
+     * Feather: blur de caixa separável (horizontal + vertical) com
+     * raio em pixels da máscara. Raio 0 devolve cópia. Duas
+     * passadas de caixa aproximam um gaussiano o bastante para a
+     * borda não mostrar degrau.
+     */
+    fun feather(
+        alpha: FloatArray,
+        width: Int,
+        height: Int,
+        radiusPx: Float
+    ): FloatArray {
+        val radius = radiusPx.roundToInt()
+        val total = width * height
+        if (radius <= 0 || total <= 0 || alpha.size < total) {
+            return alpha.copyOf()
+        }
+        var current = boxBlur(alpha, width, height, radius, horizontal = true)
+        current = boxBlur(current, width, height, radius, horizontal = false)
+        current = boxBlur(current, width, height, radius, horizontal = true)
+        current = boxBlur(current, width, height, radius, horizontal = false)
+        return current
+    }
+
+    private fun boxBlur(
+        source: FloatArray,
+        width: Int,
+        height: Int,
+        radius: Int,
+        horizontal: Boolean
+    ): FloatArray {
+        val result = FloatArray(width * height)
+        val window = radius * 2 + 1
+        if (horizontal) {
+            for (y in 0 until height) {
+                val row = y * width
+                var sum = 0f
+                for (x in -radius..radius) {
+                    sum += source[row + x.coerceIn(0, width - 1)]
+                }
+                for (x in 0 until width) {
+                    result[row + x] = sum / window
+                    val outX = (x - radius).coerceIn(0, width - 1)
+                    val inX = (x + radius + 1).coerceIn(0, width - 1)
+                    sum += source[row + inX] - source[row + outX]
+                }
+            }
+        } else {
+            for (x in 0 until width) {
+                var sum = 0f
+                for (y in -radius..radius) {
+                    sum += source[y.coerceIn(0, height - 1) * width + x]
+                }
+                for (y in 0 until height) {
+                    result[y * width + x] = sum / window
+                    val outY = (y - radius).coerceIn(0, height - 1)
+                    val inY = (y + radius + 1).coerceIn(0, height - 1)
+                    sum += source[inY * width + x] - source[outY * width + x]
+                }
+            }
+        }
+        return result
+    }
+
+    /** Amostra bilinear da máscara em coordenadas normalizadas 0..1. */
+    fun sampleBilinear(
+        alpha: FloatArray,
+        width: Int,
+        height: Int,
+        u: Float,
+        v: Float
+    ): Float {
+        if (width <= 0 || height <= 0 || alpha.isEmpty()) return 0f
+        val x = (u.coerceIn(0f, 1f) * (width - 1)).coerceIn(0f, (width - 1).toFloat())
+        val y = (v.coerceIn(0f, 1f) * (height - 1)).coerceIn(0f, (height - 1).toFloat())
+        val x0 = x.toInt()
+        val y0 = y.toInt()
+        val x1 = minOf(x0 + 1, width - 1)
+        val y1 = minOf(y0 + 1, height - 1)
+        val fx = x - x0
+        val fy = y - y0
+        val top = alpha[y0 * width + x0] * (1f - fx) + alpha[y0 * width + x1] * fx
+        val bottom = alpha[y1 * width + x0] * (1f - fx) + alpha[y1 * width + x1] * fx
+        return top * (1f - fy) + bottom * fy
+    }
+}

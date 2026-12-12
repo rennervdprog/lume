@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.lume.core.BackgroundKind
 import app.lume.core.TextStylePreset
 import app.lume.core.TextStylePreset.Companion.matches
 import app.lume.ui.editor.EditorScreen
@@ -334,5 +335,46 @@ class EditorScreenUiTest {
         composeRule.onNodeWithText("ANTES").assertDoesNotExist()
         composeRule.onNodeWithText("DEPOIS").assertDoesNotExist()
         composeRule.onNodeWithTag("editor_split_handle").assertDoesNotExist()
+    }
+
+    /**
+     * Remover fundo: o item novo do trilho abre o painel com as 5
+     * opções e o selo de usos grátis; tocar num fundo seleciona e
+     * grava a escolha na receita (a segmentação em si depende do
+     * modelo no aparelho e não é provada aqui).
+     */
+    @Test
+    fun removerFundoAbrePainelETrocaFundo() {
+        setEditorContent(withPhoto = true)
+        tapRail("Remover")
+        composeRule.onNodeWithTag("background_panel").assertIsDisplayed()
+        composeRule.onNodeWithTag("background_trial_seal")
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("background_option_TRANSPARENT")
+            .performScrollTo()
+        composeRule.onNodeWithTag("background_option_TRANSPARENT")
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("background_option_WHITE")
+            .performScrollTo()
+        composeRule.onNodeWithTag("background_option_WHITE")
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("background_option_WHITE")
+            .assertIsSelected()
+        val background = viewModel.uiState.value.recipe.background
+        assertTrue(background.applied)
+        assertTrue(background.kind == BackgroundKind.WHITE)
+        // Cor abre as amostras.
+        composeRule.onNodeWithTag("background_option_COLOR")
+            .performScrollTo()
+        composeRule.onNodeWithTag("background_option_COLOR")
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("background_option_COLOR")
+            .assertIsSelected()
+        assertTrue(
+            viewModel.uiState.value.recipe.background.kind ==
+                BackgroundKind.COLOR
+        )
     }
 }

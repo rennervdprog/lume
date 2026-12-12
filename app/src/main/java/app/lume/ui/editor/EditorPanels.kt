@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -54,6 +55,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -76,6 +78,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -97,6 +101,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
@@ -109,6 +115,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.graphics.Bitmap
 import app.lume.R
+import app.lume.core.BackgroundKind
+import app.lume.core.BackgroundRemoval
+import app.lume.core.BackgroundToolStatus
 import app.lume.core.BuiltInLuts
 import app.lume.core.CurvePoint
 import app.lume.core.Feature
@@ -195,7 +204,7 @@ private fun adjustGroupLabel(group: String): String = when (group) {
 }
 
 enum class EditorTool {
-    CROP, FILTER, ADJUST, TEXT, BLEND, HISTORY
+    CROP, FILTER, ADJUST, TEXT, BLEND, REMOVE_BG, HISTORY
 }
 
 /** Um item do trilho/sub-aba do redesenho: ícone desenhado que
@@ -462,6 +471,7 @@ internal fun EditorToolRail(
         EditorTool.ADJUST to stringResource(R.string.editor_tool_adjust),
         EditorTool.TEXT to stringResource(R.string.editor_tool_text),
         EditorTool.BLEND to stringResource(R.string.editor_tool_blend),
+        EditorTool.REMOVE_BG to stringResource(R.string.editor_tool_remove_bg),
         EditorTool.HISTORY to stringResource(R.string.editor_tool_history)
     )
     val icons: List<(Color, Color) -> ImageVector> = listOf(
@@ -470,6 +480,7 @@ internal fun EditorToolRail(
         SolarizeIcons::edit,
         SolarizeIcons::text,
         SolarizeIcons::blend,
+        SolarizeIcons::removeBackground,
         SolarizeIcons::history
     )
     val latestOnDragSelect by rememberUpdatedState(onDragSelect)
@@ -1655,6 +1666,343 @@ private fun rememberBlendThumb(
     return thumb
 }
 
+/** Rótulo do tipo de fundo (painel e histórico). */
+@Composable
+private fun backgroundKindLabel(kind: BackgroundKind): String =
+    stringResource(
+        when (kind) {
+            BackgroundKind.TRANSPARENT ->
+                R.string.editor_background_transparent
+            BackgroundKind.WHITE -> R.string.editor_background_white
+            BackgroundKind.BLACK -> R.string.editor_background_black
+            BackgroundKind.COLOR -> R.string.editor_background_color
+            BackgroundKind.BLUR -> R.string.editor_background_blur
+        }
+    )
+
+/**
+ * Painel do Remover fundo (preview aprovado): fundos trocando ao
+ * tocar (transparente xadrez, branco, preto, cor com amostras,
+ * desfocado), slider Suavizar borda e selo Pro com os usos de
+ * prova restantes. Sem texto explicativo: só rótulos e estados
+ * (recortando, baixando o modelo, nenhum assunto, falhou) com
+ * tentar de novo. Trancado (sem Pro e sem prova) o toque abre o
+ * paywall, no padrão das outras ferramentas Pro.
+ */
+@Composable
+internal fun BackgroundPanel(
+    settings: BackgroundRemoval,
+    status: BackgroundToolStatus,
+    isPro: Boolean,
+    trialRemaining: Int,
+    onSettingsChange: (BackgroundRemoval, Boolean) -> Unit,
+    onFeatherFinished: () -> Unit,
+    onRetry: () -> Unit,
+    onRequestPaywall: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val locked = !isPro && trialRemaining <= 0 && !settings.applied
+    val options = listOf(
+        BackgroundKind.TRANSPARENT to stringResource(
+            R.string.editor_background_transparent
+        ),
+        BackgroundKind.WHITE to stringResource(R.string.editor_background_white),
+        BackgroundKind.BLACK to stringResource(R.string.editor_background_black),
+        BackgroundKind.COLOR to stringResource(R.string.editor_background_color),
+        BackgroundKind.BLUR to stringResource(R.string.editor_background_blur)
+    )
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = LumeSpacing.md)
+            .testTag("background_panel"),
+        verticalArrangement = Arrangement.spacedBy(LumeSpacing.sm)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LumeSpacing.xs)
+        ) {
+            Icon(
+                imageVector = SolarizeIcons.ProSparkle,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = if (isPro) {
+                    stringResource(R.string.paywall_table_header_pro)
+                } else if (trialRemaining == 1) {
+                    stringResource(R.string.editor_background_trial_one)
+                } else {
+                    stringResource(
+                        R.string.editor_background_trial,
+                        trialRemaining
+                    )
+                },
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.testTag("background_trial_seal")
+            )
+            if (settings.applied) {
+                Spacer(modifier = Modifier.weight(1f))
+                TextButton(
+                    onClick = {
+                        onSettingsChange(
+                            settings.copy(applied = false),
+                            true
+                        )
+                    },
+                    modifier = Modifier.testTag("background_remove_effect")
+                ) {
+                    Text(stringResource(R.string.editor_background_remove_effect))
+                }
+            }
+        }
+        when (status) {
+            BackgroundToolStatus.WORKING -> Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LumeSpacing.xs),
+                modifier = Modifier.testTag("background_working")
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp))
+                Text(
+                    text = stringResource(R.string.editor_background_working),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            BackgroundToolStatus.DOWNLOADING_MODEL,
+            BackgroundToolStatus.NO_SUBJECT,
+            BackgroundToolStatus.FAILED -> Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.testTag("background_status_message")
+            ) {
+                Text(
+                    text = stringResource(
+                        when (status) {
+                            BackgroundToolStatus.DOWNLOADING_MODEL ->
+                                R.string.editor_background_downloading
+                            BackgroundToolStatus.NO_SUBJECT ->
+                                R.string.editor_background_no_subject
+                            else -> R.string.editor_background_failed
+                        }
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    onClick = onRetry,
+                    modifier = Modifier.testTag("background_retry")
+                ) {
+                    Text(stringResource(R.string.editor_background_retry))
+                }
+            }
+            else -> Unit
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(LumeSpacing.xs)
+        ) {
+            options.forEach { (kind, label) ->
+                val selected = settings.applied && settings.kind == kind
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable {
+                            if (locked) {
+                                onRequestPaywall()
+                            } else {
+                                onSettingsChange(
+                                    settings.copy(applied = true, kind = kind),
+                                    true
+                                )
+                            }
+                        }
+                        .semantics { this.selected = selected }
+                        .testTag("background_option_${kind.name}")
+                        .padding(vertical = LumeSpacing.xxs)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .then(
+                                if (selected) {
+                                    Modifier.border(
+                                        2.dp,
+                                        MaterialTheme.colorScheme.primary,
+                                        RoundedCornerShape(12.dp)
+                                    )
+                                } else {
+                                    Modifier.border(
+                                        1.dp,
+                                        MaterialTheme.colorScheme.outlineVariant,
+                                        RoundedCornerShape(12.dp)
+                                    )
+                                }
+                            )
+                    ) {
+                        BackgroundOptionThumb(kind, settings.colorArgb)
+                        if (locked) {
+                            ProSealBadge(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(4.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+        if (settings.applied && settings.kind == BackgroundKind.COLOR) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(LumeSpacing.sm)
+            ) {
+                BACKGROUND_COLOR_SAMPLES.forEach { argb ->
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(Color(argb))
+                            .then(
+                                if (settings.colorArgb == argb) {
+                                    Modifier.border(
+                                        2.dp,
+                                        MaterialTheme.colorScheme.primary,
+                                        CircleShape
+                                    )
+                                } else {
+                                    Modifier.border(
+                                        1.dp,
+                                        MaterialTheme.colorScheme.outlineVariant,
+                                        CircleShape
+                                    )
+                                }
+                            )
+                            .clickable {
+                                onSettingsChange(
+                                    settings.copy(colorArgb = argb),
+                                    true
+                                )
+                            }
+                            .semantics {
+                                selected = settings.colorArgb == argb
+                            }
+                            .testTag(
+                                "background_color_" +
+                                    argb.toUInt().toString(16)
+                            )
+                    )
+                }
+            }
+        }
+        SlimSliderRow(
+            caption = stringResource(R.string.editor_background_feather),
+            value = settings.feather,
+            valueRange = 0f..100f,
+            onValueChange = { value ->
+                onSettingsChange(settings.copy(feather = value), false)
+            },
+            onValueChangeFinished = onFeatherFinished,
+            formatValue = { "${it.roundToInt()}" },
+            enabled = settings.applied && !locked,
+            defaultValue = BackgroundRemoval.DEFAULT_FEATHER,
+            onDoubleTap = {
+                onSettingsChange(
+                    settings.copy(
+                        feather = BackgroundRemoval.DEFAULT_FEATHER
+                    ),
+                    true
+                )
+            }
+        )
+    }
+}
+
+/** Amostras de cor do fundo (sem âmbar/amarelo, regra do Renner). */
+private val BACKGROUND_COLOR_SAMPLES: List<Int> = listOf(
+    0xFFFF6A1A.toInt(),
+    0xFFE5484D.toInt(),
+    0xFFE04FD0.toInt(),
+    0xFF7C5CFF.toInt(),
+    0xFF3F7DFF.toInt(),
+    0xFF2FBF71.toInt(),
+    0xFF8B8B94.toInt()
+)
+
+/** Miniatura de cada fundo: xadrez, sólidos, cor escolhida, degradê desfocado. */
+@Composable
+private fun BackgroundOptionThumb(kind: BackgroundKind, colorArgb: Int) {
+    when (kind) {
+        BackgroundKind.TRANSPARENT -> Canvas(modifier = Modifier.fillMaxSize()) {
+            val cell = size.minDimension / 6f
+            val dark = Color(0xFF3A3A40)
+            val light = Color(0xFFC9C9CF)
+            var row = 0
+            var y = 0f
+            while (y < size.height) {
+                var col = 0
+                var x = 0f
+                while (x < size.width) {
+                    drawRect(
+                        color = if ((row + col) % 2 == 0) dark else light,
+                        topLeft = Offset(x, y),
+                        size = Size(cell, cell)
+                    )
+                    x += cell
+                    col++
+                }
+                y += cell
+                row++
+            }
+        }
+        BackgroundKind.WHITE -> Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.White)
+        )
+        BackgroundKind.BLACK -> Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+        )
+        BackgroundKind.COLOR -> Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(colorArgb))
+        )
+        BackgroundKind.BLUR -> Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color(0xFF5B7FA6),
+                            Color(0xFF9DB4C8),
+                            Color(0xFF4A5A48)
+                        )
+                    )
+                )
+        )
+    }
+}
+
 @Composable
 internal fun BlendPanel(
     recipe: Recipe,
@@ -2078,6 +2426,18 @@ internal fun HistoryPanel(
                     stringResource(R.string.editor_history_blend, mode?.label ?: stringResource(R.string.editor_tool_blend)),
                     "${(recipe.blendOpacity * 100f).roundToInt()}%",
                     recipe.copy(blendMode = null, blendOpacity = 1f)
+                )
+            )
+        }
+        if (recipe.background.applied) {
+            add(
+                Triple(
+                    stringResource(
+                        R.string.editor_background_history,
+                        backgroundKindLabel(recipe.background.kind)
+                    ),
+                    "${recipe.background.feather.roundToInt()}",
+                    recipe.copy(background = BackgroundRemoval.IDENTITY)
                 )
             )
         }
@@ -3344,6 +3704,14 @@ internal fun PresetRecipeStack(preset: Preset, modifier: Modifier = Modifier) {
             add(
                 stringResource(R.string.editor_history_blend, mode?.label ?: stringResource(R.string.editor_tool_blend)) to
                     "${(recipe.blendOpacity * 100f).roundToInt()}%"
+            )
+        }
+        if (recipe.background.applied) {
+            add(
+                stringResource(
+                    R.string.editor_background_history,
+                    backgroundKindLabel(recipe.background.kind)
+                ) to "${recipe.background.feather.roundToInt()}"
             )
         }
         if (!recipe.curve.isEffectiveIdentity()) {

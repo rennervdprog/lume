@@ -89,6 +89,25 @@
     <!-- TODO(i18n): ブレンド vs 合成; confirmar. -->
     <string name="editor_tool_blend">ブレンド</string>
     <string name="editor_tool_history">履歴</string>
+    <!-- TODO(i18n): strings do Remover fundo aguardando revisão de nativo. -->
+    <string name="editor_tool_remove_bg">背景</string>
+    <string name="editor_background_title">背景を削除</string>
+    <string name="editor_background_transparent">透明</string>
+    <string name="editor_background_white">白</string>
+    <string name="editor_background_black">黒</string>
+    <string name="editor_background_color">色</string>
+    <string name="editor_background_blur">ぼかし</string>
+    <string name="editor_background_feather">境界を柔らかく</string>
+    <string name="editor_background_working">切り抜き中…</string>
+    <string name="editor_background_downloading">モデルをダウンロード中…インターネットに接続して再試行してください。</string>
+    <string name="editor_background_no_subject">この写真では被写体が見つかりませんでした。</string>
+    <string name="editor_background_failed">今は切り抜けませんでした。</string>
+    <string name="editor_background_retry">再試行</string>
+    <string name="editor_background_trial">無料利用あと%1$d回</string>
+    <string name="editor_background_trial_one">無料利用あと1回</string>
+    <string name="editor_background_remove_effect">削除を取り消す</string>
+    <string name="editor_background_history">背景を削除・%1$s</string>
+    <string name="editor_export_format_info_png">透明PNG・ギャラリーのSolarizeフォルダ</string>
     <!-- TODO(i18n): ライト (termo do Lightroom JA) vs 光; confirmar. -->
     <string name="editor_group_light">ライト</string>
     <string name="editor_group_color">色</string>
@@ -417,6 +436,7 @@
     <string name="share_photo_chooser_title">写真を共有する</string>
     <string name="export_open_original_failed">元の写真を開くことができませんでした。</string>
     <string name="export_save_failed">ファイルを保存できませんでした。</string>
+    <string name="export_background_failed">書き出し用に背景を切り抜けませんでした。背景を削除を開いて再試行してください。</string>
     <plurals name="library_photo_count">
         <item quantity="one">写真1枚</item>
         <item quantity="other">%1$d枚の写真</item>

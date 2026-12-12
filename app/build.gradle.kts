@@ -16,7 +16,7 @@ android {
         applicationId = "app.solarize"
         minSdk = 24
         targetSdk = 36
-        versionCode = 40
+        versionCode = 41
         versionName = "0.15.16"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -67,6 +67,9 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.zxing.core)
     implementation(libs.gpuimage)
+    // Remover fundo no aparelho (ML Kit): modelo baixado pelo Play
+    // services, ~200 KB no APK, grátis e sem chave.
+    implementation(libs.mlkit.subject.segmentation)
     testImplementation(libs.junit)
     // O BOM declarado só em `implementation` não alcança o classpath
     // do androidTest: sem esta linha o Gradle não resolve a versão do

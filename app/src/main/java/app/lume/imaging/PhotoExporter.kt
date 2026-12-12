@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import app.lume.R
+import app.lume.core.BackgroundKind
 import app.lume.core.Geometry
 import app.lume.core.Recipe
 import app.lume.core.RecipeColorMatrix
@@ -64,18 +65,65 @@ object PhotoExporter {
                 ?: return@withContext Result.failure(
                     IllegalStateException(context.getString(R.string.export_open_original_failed))
                 )
+            // Remover fundo: segmenta a foto ORIGINAL (reduzida por
+            // dentro do motor) antes de qualquer render — a máscara
+            // nasce no espaço da foto cheia e a geometria a
+            // transforma junto, igual ao preview. Se o recorte não
+            // sair (modelo baixando, nenhum assunto), a exportação
+            // falha com mensagem acionável em vez de entregar a
+            // foto com fundo fingindo que removeu.
+            val backgroundMask = if (recipe.background.applied) {
+                when (val outcome = SubjectSegmentationEngine.segment(context, source)) {
+                    is SubjectSegmentationOutcome.Ready -> outcome.mask
+                    else -> {
+                        source.recycle()
+                        return@withContext Result.failure(
+                            IllegalStateException(
+                                context.getString(R.string.export_background_failed)
+                            )
+                        )
+                    }
+                }
+            } else {
+                null
+            }
             val rendered = renderWithEngine(source, recipe, lutGrid, blendBitmap)
             if (rendered !== source) {
                 source.recycle()
             }
-            val final = GeometryTransform.apply(rendered, geometry)
-            if (final !== rendered) {
+            val geometryApplied = GeometryTransform.apply(rendered, geometry)
+            if (geometryApplied !== rendered) {
                 rendered.recycle()
+            }
+            // Fundo removido/trocado: mesma composição do preview
+            // (sem o xadrez — aqui o transparente é alfa de verdade).
+            val final = if (backgroundMask != null) {
+                val maskBitmap = BackgroundComposer.maskBitmap(backgroundMask)
+                val transformedMaskBitmap =
+                    GeometryTransform.apply(maskBitmap, geometry)
+                val transformedMask =
+                    BackgroundComposer.alphaMaskFrom(transformedMaskBitmap)
+                if (transformedMaskBitmap !== maskBitmap) {
+                    transformedMaskBitmap.recycle()
+                }
+                maskBitmap.recycle()
+                val composed = BackgroundComposer.compose(
+                    geometryApplied, transformedMask, recipe.background,
+                    checkerboard = false
+                )
+                if (composed !== geometryApplied) {
+                    geometryApplied.recycle()
+                }
+                composed
+            } else {
+                geometryApplied
             }
             // O texto é a última camada: fica por cima de tudo, nas
             // frações da foto final — as mesmas da tela.
             TextOverlayDraw.drawAll(context, final, textOverlays)
-            val savedUri = saveToGallery(context, final)
+            val png = recipe.background.applied &&
+                recipe.background.kind == BackgroundKind.TRANSPARENT
+            val savedUri = saveToGallery(context, final, png)
             final.recycle()
             if (savedUri == null) {
                 Result.failure(IllegalStateException(context.getString(R.string.export_save_failed)))
@@ -122,11 +170,14 @@ object PhotoExporter {
         return output
     }
 
-    private fun saveToGallery(context: Context, bitmap: Bitmap): Uri? {
-        val fileName = buildFileName()
+    private fun saveToGallery(context: Context, bitmap: Bitmap, png: Boolean): Uri? {
+        val fileName = buildFileName(png)
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
-            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(
+                    MediaStore.Images.Media.MIME_TYPE,
+                    if (png) "image/png" else "image/jpeg"
+                )
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 put(
                     MediaStore.Images.Media.RELATIVE_PATH,
@@ -140,7 +191,11 @@ object PhotoExporter {
         return try {
             var written = false
             resolver.openOutputStream(uri)?.use { stream ->
-                written = bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, stream)
+                written = if (png) {
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+                } else {
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, stream)
+                }
             }
             if (!written) {
                 resolver.delete(uri, null, null)
@@ -157,7 +212,7 @@ object PhotoExporter {
         }
     }
 
-    private fun buildFileName(): String {
+    private fun buildFileName(png: Boolean): String {
         // Nunca java.time (minSdk 24). SimpleDateFormat + catch (Throwable),
         // conforme a regra do projeto (java.time apagou tela em API 24/25).
         val stamp = try {
@@ -165,6 +220,6 @@ object PhotoExporter {
         } catch (t: Throwable) {
             System.currentTimeMillis().toString()
         }
-        return "Solarize_$stamp.jpg"
+        return if (png) "Solarize_$stamp.png" else "Solarize_$stamp.jpg"
     }
 }

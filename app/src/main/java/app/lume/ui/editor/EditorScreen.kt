@@ -125,6 +125,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.lume.R
+import app.lume.core.BackgroundKind
 import app.lume.core.BuiltInLuts
 import app.lume.core.CropRatio
 import app.lume.core.Feature
@@ -632,7 +633,16 @@ fun EditorScreen(
 
     // Abrir uma ferramenta marca a base do X/✓.
     LaunchedEffect(selectedTool) {
-        viewModel.beginPanelSession()
+        viewModel.beginPanelSession(selectedTool)
+    }
+    // Remover fundo: abrir o painel segmenta e já mostra o recorte
+    // (o desconto da prova é no ✓/sair da ferramenta, não aqui).
+    LaunchedEffect(selectedTool, panelVisible) {
+        if (selectedTool == EditorTool.REMOVE_BG && panelVisible) {
+            viewModel.onBackgroundPanelOpened()
+        } else {
+            viewModel.onBackgroundPanelClosed()
+        }
     }
 
     // A dica do segurar-pra-ver-original some para sempre depois do
@@ -718,6 +728,7 @@ fun EditorScreen(
         EditorTool.BLEND -> BlendMode.fromId(state.recipe.blendMode)?.let {
             stringResource(R.string.editor_tool_blend_mode, it.label)
         } ?: stringResource(R.string.editor_tool_blend)
+        EditorTool.REMOVE_BG -> stringResource(R.string.editor_background_title)
         EditorTool.HISTORY -> stringResource(R.string.editor_tool_history)
     }
 
@@ -949,7 +960,8 @@ fun EditorScreen(
                         title = editorTitle,
                         panelOpen = panelVisible,
                         panelLive = selectedTool != EditorTool.CROP &&
-                            selectedTool != EditorTool.TEXT,
+                            selectedTool != EditorTool.TEXT &&
+                            selectedTool != EditorTool.REMOVE_BG,
                         onDiscard = onDiscardPanel,
                         discardRequireHold = viewModel.hasPanelChanges(),
                         onConfirm = onConfirmPanel,
@@ -2429,6 +2441,20 @@ fun EditorScreen(
                             preview = state.preview,
                             blendPreview = state.blendPreview
                         )
+                        EditorTool.REMOVE_BG -> BackgroundPanel(
+                            settings = state.recipe.background,
+                            status = state.backgroundStatus,
+                            isPro = state.isPro,
+                            trialRemaining = state.backgroundTrialRemaining,
+                            onSettingsChange = { settings, commit ->
+                                viewModel.updateBackground(settings, commit)
+                            },
+                            onFeatherFinished = {
+                                viewModel.commitBackground()
+                            },
+                            onRetry = { viewModel.retryBackgroundRemoval() },
+                            onRequestPaywall = { viewModel.requestPaywall() }
+                        )
                         EditorTool.HISTORY -> HistoryPanel(
                             recipe = state.recipe,
                             geometry = state.geometry,
@@ -2643,6 +2669,24 @@ fun EditorScreen(
                         null
                     },
                     onSelect = { tool ->
+                        if (selectedTool == EditorTool.REMOVE_BG &&
+                            panelVisible
+                        ) {
+                            // Sair pelo trilho (ou tocar de novo p/
+                            // fechar) também é aplicar: desconta a
+                            // prova se foi a 1ª aplicação.
+                            if (tool == EditorTool.REMOVE_BG) {
+                                viewModel.confirmPanelSession()
+                            } else {
+                                viewModel.settleBackgroundTrial()
+                            }
+                        }
+                        if (tool == EditorTool.REMOVE_BG &&
+                            selectedTool != EditorTool.REMOVE_BG
+                        ) {
+                            // Base capturada ANTES do auto-aplicar.
+                            viewModel.beginPanelSession(tool)
+                        }
                         if (tool == EditorTool.ADJUST) {
                             if (editSubTabVisible) {
                                 // Tocar de novo em Editar volta pra
@@ -2671,6 +2715,16 @@ fun EditorScreen(
                         }
                     },
                     onDragSelect = { tool ->
+                        if (selectedTool == EditorTool.REMOVE_BG &&
+                            tool != EditorTool.REMOVE_BG
+                        ) {
+                            viewModel.settleBackgroundTrial()
+                        }
+                        if (tool == EditorTool.REMOVE_BG &&
+                            selectedTool != EditorTool.REMOVE_BG
+                        ) {
+                            viewModel.beginPanelSession(tool)
+                        }
                         // Arrastar no trilho só troca (nunca fecha):
                         // no Editar, abre a sub-aba sem painel.
                         selectedTool = tool
@@ -2701,6 +2755,8 @@ fun EditorScreen(
 
     if (showExportSheet) {
         ExportSheet(
+            pngExport = state.recipe.background.applied &&
+                state.recipe.background.kind == BackgroundKind.TRANSPARENT,
             onDismiss = { showExportSheet = false },
             onSave = {
                 showExportSheet = false
@@ -3010,6 +3066,7 @@ private fun SavePresetDialog(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ExportSheet(
+    pngExport: Boolean = false,
     onDismiss: () -> Unit,
     onSave: () -> Unit
 ) {
@@ -3029,7 +3086,13 @@ private fun ExportSheet(
                 style = MaterialTheme.typography.titleLarge
             )
             Text(
-                text = stringResource(R.string.editor_export_format_info),
+                text = stringResource(
+                    if (pngExport) {
+                        R.string.editor_export_format_info_png
+                    } else {
+                        R.string.editor_export_format_info
+                    }
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

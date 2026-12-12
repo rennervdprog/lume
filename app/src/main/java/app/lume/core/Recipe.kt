@@ -26,7 +26,9 @@ import kotlinx.serialization.Serializable
  * RGB, desfoque, suavizar pele — e as camadas de efeito artístico e
  * mistura (dupla exposição), todas com default identidade. A v5
  * adiciona nitidez e redução de ruído (Detalhe completo), também
- * com default identidade. Ao adicionar
+ * com default identidade. A v6 adiciona o Remover fundo
+ * ([background], só a escolha — a máscara é recalculada no
+ * aparelho, ver [BackgroundRemoval]). Ao adicionar
  * um campo, incremente [CURRENT_VERSION], dê default identidade e estenda
  * [interpolatedTo] e [clamped]. Nunca quebre receitas/presets antigos sem migração.
  */
@@ -108,7 +110,13 @@ data class Recipe(
      */
     val blendMode: String? = null,
     /** Opacidade da mistura, 0..1. Só vale com [blendMode]. */
-    val blendOpacity: Float = 1f
+    val blendOpacity: Float = 1f,
+    /**
+     * Remover fundo (v6): a escolha (aplicado/tipo/cor/borda).
+     * A máscara vive só na sessão e é recalculada ao reabrir —
+     * ver [BackgroundRemoval].
+     */
+    val background: BackgroundRemoval = BackgroundRemoval.IDENTITY
 ) {
     fun isIdentity(): Boolean = this == Recipe(version = version)
 
@@ -173,7 +181,9 @@ data class Recipe(
             artisticEffect = if (f <= 0f || other.artisticEffect == null) artisticEffect else other.artisticEffect,
             artisticIntensity = if (other.artisticEffect == null) artisticIntensity else lerp(artisticIntensity, other.artisticIntensity),
             blendMode = if (f <= 0f || other.blendMode == null) blendMode else other.blendMode,
-            blendOpacity = if (other.blendMode == null) blendOpacity else lerp(blendOpacity, other.blendOpacity)
+            blendOpacity = if (other.blendMode == null) blendOpacity else lerp(blendOpacity, other.blendOpacity),
+            // Remover fundo não é look de preset: a escolha atual fica.
+            background = background
         )
     }
 
@@ -218,11 +228,12 @@ data class Recipe(
         artisticEffect = artisticEffect?.ifBlank { null },
         artisticIntensity = artisticIntensity.coerceIn(0f, 1f),
         blendMode = blendMode?.ifBlank { null },
-        blendOpacity = blendOpacity.coerceIn(0f, 1f)
+        blendOpacity = blendOpacity.coerceIn(0f, 1f),
+        background = background.clamped()
     )
 
     companion object {
-        const val CURRENT_VERSION: Int = 5
+        const val CURRENT_VERSION: Int = 6
         val IDENTITY: Recipe = Recipe()
     }
 }

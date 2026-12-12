@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 
@@ -38,4 +39,11 @@ object PreferenceKeys {
      */
     val APP_LANGUAGE: Preferences.Key<String> =
         stringPreferencesKey("app_language")
+    /**
+     * Usos de prova do Remover fundo já consumidos (tabela
+     * grátis×Pro: 3 usos; desconta ao confirmar a aplicação,
+     * nunca ao abrir o painel).
+     */
+    val BACKGROUND_TRIAL_USED: Preferences.Key<Int> =
+        intPreferencesKey("background_trial_used")
 }
