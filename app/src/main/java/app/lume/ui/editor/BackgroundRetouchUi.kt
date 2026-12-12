@@ -53,6 +53,7 @@ import app.lume.core.RetouchMode
 import app.lume.core.RetouchPoint
 import app.lume.core.RetouchStroke
 import app.lume.core.RetouchZoom
+import app.lume.ui.theme.LumeSpacing
 import kotlin.math.roundToInt
 
 /**

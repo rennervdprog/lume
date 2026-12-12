@@ -14,7 +14,6 @@ import app.lume.R
 import app.lume.core.AutoAdjust
 import app.lume.core.BackgroundRemoval
 import app.lume.core.BackgroundToolStatus
-import app.lume.core.RetouchStroke
 import app.lume.core.ProPolicy
 import app.lume.core.CopiedEditStore
 import app.lume.core.CropRatio
@@ -26,6 +25,7 @@ import app.lume.core.Preset
 import app.lume.core.PresetCatalog
 import app.lume.data.PresetLimitReached
 import app.lume.core.Recipe
+import app.lume.core.RetouchStroke
 import app.lume.core.argbToHex
 import app.lume.core.TextOverlay
 import app.lume.data.DraftPhotoStore
@@ -1108,7 +1108,7 @@ class EditorViewModel(
 
     /** X do retoque: cancela só os traços desta entrada. */
     fun cancelRetouchSession() {
-        val base = retouchBaseline ?: return
+        if (retouchBaseline == null) return
         retouchBaseline = null
         history.cancelPreview()
         _uiState.update { it.copy(recipe = history.current) }
