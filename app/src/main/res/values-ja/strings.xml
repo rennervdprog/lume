@@ -107,6 +107,20 @@
     <string name="editor_background_trial_one">無料利用あと1回</string>
     <string name="editor_background_remove_effect">削除を取り消す</string>
     <string name="editor_background_history">背景を削除・%1$s</string>
+    <!-- TODO(i18n): revisão de nativo pendente -->
+    <string name="editor_retouch_title">切り抜きを修正</string>
+    <string name="editor_retouch_open">切り抜きを修正</string>
+    <string name="editor_retouch_erase">消す</string>
+    <string name="editor_retouch_restore">戻す</string>
+    <string name="editor_retouch_similar">似た色</string>
+    <string name="editor_retouch_brush_size">ブラシサイズ</string>
+    <string name="editor_retouch_cursor_offset">カーソルのずれ</string>
+    <string name="editor_retouch_tolerance">許容範囲</string>
+    <string name="editor_retouch_undo">ストロークを取り消す</string>
+    <string name="editor_retouch_redo">ストロークをやり直す</string>
+    <string name="editor_retouch_zoom_in">拡大</string>
+    <string name="editor_retouch_zoom_fit">合わせる</string>
+    <string name="editor_retouch_history">切り抜き修正・%1$dストローク</string>
     <string name="editor_export_format_info_png">透明PNG・ギャラリーのSolarizeフォルダ</string>
     <!-- TODO(i18n): ライト (termo do Lightroom JA) vs 光; confirmar. -->
     <string name="editor_group_light">ライト</string>

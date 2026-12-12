@@ -74,7 +74,13 @@ object PhotoExporter {
             // foto com fundo fingindo que removeu.
             val backgroundMask = if (recipe.background.applied) {
                 when (val outcome = SubjectSegmentationEngine.segment(context, source)) {
-                    is SubjectSegmentationOutcome.Ready -> outcome.mask
+                    // Retoque do recorte: traços aplicados na
+                    // máscara crua (espaço da foto original),
+                    // antes da geometria — igual ao preview.
+                    is SubjectSegmentationOutcome.Ready ->
+                        BackgroundComposer.retouchedMask(
+                            outcome.mask, recipe.background, source
+                        )
                     else -> {
                         source.recycle()
                         return@withContext Result.failure(

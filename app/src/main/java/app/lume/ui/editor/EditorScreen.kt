@@ -135,6 +135,9 @@ import app.lume.core.Preset
 import app.lume.core.ProPolicy
 import app.lume.core.Recipe
 import app.lume.core.RecipeJson
+import app.lume.core.RetouchMode
+import app.lume.core.RetouchStroke
+import app.lume.core.RetouchZoom
 import app.lume.core.TextFont
 import app.lume.core.TextOverlay
 import app.lume.imaging.TextOverlayDraw
@@ -471,6 +474,26 @@ fun EditorScreen(
     // durante o arrastar, alvo do embaralhador (rolar até o sorteado).
     var zoomScale by remember { mutableFloatStateOf(1f) }
     var zoomOffset by remember { mutableStateOf(Offset.Zero) }
+    // Retoque do recorte (borracha): aberto a partir do painel
+    // Remover fundo; os traços da sessão vivem aqui e só entram
+    // na receita no ✓ (o X cancela os desta entrada).
+    var retouchOpen by rememberSaveable { mutableStateOf(false) }
+    var retouchModeName by rememberSaveable {
+        mutableStateOf(RetouchMode.ERASE.name)
+    }
+    var retouchBrushSize by rememberSaveable { mutableFloatStateOf(30f) }
+    var retouchCursorOffset by rememberSaveable {
+        mutableFloatStateOf(40f)
+    }
+    var retouchTolerance by rememberSaveable {
+        mutableFloatStateOf(RetouchStroke.DEFAULT_TOLERANCE)
+    }
+    var retouchStrokes by remember {
+        mutableStateOf<List<RetouchStroke>>(emptyList())
+    }
+    var retouchRedoStrokes by remember {
+        mutableStateOf<List<RetouchStroke>>(emptyList())
+    }
     var gestureValue by remember { mutableStateOf<Pair<String, String>?>(null) }
     var shuffleTargetName by remember { mutableStateOf<String?>(null) }
     var shuffleNonce by remember { mutableIntStateOf(0) }
@@ -728,7 +751,11 @@ fun EditorScreen(
         EditorTool.BLEND -> BlendMode.fromId(state.recipe.blendMode)?.let {
             stringResource(R.string.editor_tool_blend_mode, it.label)
         } ?: stringResource(R.string.editor_tool_blend)
-        EditorTool.REMOVE_BG -> stringResource(R.string.editor_background_title)
+        EditorTool.REMOVE_BG -> if (retouchOpen) {
+            stringResource(R.string.editor_retouch_title)
+        } else {
+            stringResource(R.string.editor_background_title)
+        }
         EditorTool.HISTORY -> stringResource(R.string.editor_tool_history)
     }
 
@@ -858,27 +885,47 @@ fun EditorScreen(
     // sub-aba (o grupo fecha, a sub-aba fica).
     val onConfirmPanel: () -> Unit = {
         textEditing = false
-        viewModel.confirmPanelSession()
-        panelVisible = false
-        editGroup = null
+        if (retouchOpen) {
+            // ✓ do retoque: confirma os traços e volta ao painel
+            // de fundos (a prova do Pro não desconta aqui).
+            viewModel.confirmRetouchSession(retouchStrokes)
+            retouchOpen = false
+        } else {
+            viewModel.confirmPanelSession()
+            panelVisible = false
+            editGroup = null
+        }
     }
     val onDiscardPanel: () -> Unit = {
         textEditing = false
-        if (selectedTool == EditorTool.FILTER) {
+        if (retouchOpen) {
+            // X do retoque: cancela só os traços desta entrada.
+            viewModel.cancelRetouchSession()
+            retouchOpen = false
+        } else if (selectedTool == EditorTool.FILTER) {
             // Nas Predefinições, o X volta à receita de antes do preset.
             viewModel.clearPreset()
         } else {
             viewModel.discardPanelSession()
+            panelVisible = false
+            editGroup = null
         }
-        panelVisible = false
-        editGroup = null
+        if (selectedTool == EditorTool.FILTER && !retouchOpen) {
+            panelVisible = false
+            editGroup = null
+        }
     }
 
     // Voltar do sistema fecha em camadas antes de sair (0.15.13 +
     // redesenho passo 1): painel aberto confirma e volta pra
     // sub-aba; só sub-aba aberta fecha a sub-aba; senão sai.
-    BackHandler(enabled = panelVisible || editSubTabVisible || textEditing) {
-        if (textEditing) {
+    BackHandler(
+        enabled = panelVisible || editSubTabVisible || textEditing ||
+            retouchOpen
+    ) {
+        if (retouchOpen) {
+            onDiscardPanel()
+        } else if (textEditing) {
             textEditing = false
         } else if (panelVisible) {
             onConfirmPanel()
@@ -1005,8 +1052,14 @@ fun EditorScreen(
                         .background(MaterialTheme.colorScheme.surfaceContainerLowest)
                         .onSizeChanged { photoAreaSize = it }
                         .pointerInput(
-                            splitMode, cropOverlayVisible, textToolActive, fullscreen
+                            splitMode, cropOverlayVisible, textToolActive,
+                            fullscreen, retouchOpen
                         ) {
+                            if (retouchOpen) {
+                                // O overlay do retoque é dono dos
+                                // gestos na foto (pincel × pinça).
+                                return@pointerInput
+                            }
                             if (cropOverlayVisible) {
                                 // A moldura é dona dos gestos na foto.
                                 return@pointerInput
@@ -2199,6 +2252,72 @@ fun EditorScreen(
                         }
                     }
                     }
+                    if (retouchOpen && preview != null) {
+                        // Retângulo da foto exibida (Fit) pelo
+                        // tamanho do render final — com corte, é
+                        // ele que está na tela, não a foto cheia.
+                        val finalBitmap = edited ?: preview
+                        val fitScale = if (photoAreaSize.width > 0 &&
+                            photoAreaSize.height > 0 &&
+                            finalBitmap.width > 0 &&
+                            finalBitmap.height > 0
+                        ) {
+                            minOf(
+                                photoAreaSize.width /
+                                    finalBitmap.width.toFloat(),
+                                photoAreaSize.height /
+                                    finalBitmap.height.toFloat()
+                            )
+                        } else {
+                            0f
+                        }
+                        val retouchDisplayedSize = IntSize(
+                            (finalBitmap.width * fitScale)
+                                .roundToInt(),
+                            (finalBitmap.height * fitScale)
+                                .roundToInt()
+                        )
+                        val retouchDisplayedOffset = IntOffset(
+                            (photoAreaSize.width -
+                                retouchDisplayedSize.width) / 2,
+                            (photoAreaSize.height -
+                                retouchDisplayedSize.height) / 2
+                        )
+                        BackgroundRetouchOverlay(
+                            mode = RetouchMode.valueOf(retouchModeName),
+                            brushSize = retouchBrushSize,
+                            cursorOffset = retouchCursorOffset,
+                            tolerance = retouchTolerance,
+                            strokes = retouchStrokes,
+                            onPreviewStrokes = { strokes ->
+                                viewModel.previewRetouchStrokes(strokes)
+                            },
+                            onStrokeFinished = { stroke ->
+                                retouchStrokes = retouchStrokes + stroke
+                                retouchRedoStrokes = emptyList()
+                                viewModel.previewRetouchStrokes(
+                                    retouchStrokes
+                                )
+                            },
+                            zoom = RetouchZoom(
+                                scale = zoomScale,
+                                offsetX = zoomOffset.x,
+                                offsetY = zoomOffset.y
+                            ),
+                            onZoomChange = { zoom ->
+                                zoomScale = zoom.scale
+                                zoomOffset = Offset(
+                                    zoom.offsetX, zoom.offsetY
+                                )
+                            },
+                            displayedOffset = retouchDisplayedOffset,
+                            displayedSize = retouchDisplayedSize,
+                            geometry = state.geometry,
+                            originalWidth = preview.width,
+                            originalHeight = preview.height,
+                            finalWidth = finalBitmap.width
+                        )
+                    }
                     if (state.isExporting) {
                         CircularProgressIndicator()
                     }
@@ -2441,20 +2560,107 @@ fun EditorScreen(
                             preview = state.preview,
                             blendPreview = state.blendPreview
                         )
-                        EditorTool.REMOVE_BG -> BackgroundPanel(
-                            settings = state.recipe.background,
-                            status = state.backgroundStatus,
-                            isPro = state.isPro,
-                            trialRemaining = state.backgroundTrialRemaining,
-                            onSettingsChange = { settings, commit ->
-                                viewModel.updateBackground(settings, commit)
-                            },
-                            onFeatherFinished = {
-                                viewModel.commitBackground()
-                            },
-                            onRetry = { viewModel.retryBackgroundRemoval() },
-                            onRequestPaywall = { viewModel.requestPaywall() }
-                        )
+                        EditorTool.REMOVE_BG -> if (retouchOpen) {
+                            BackgroundRetouchPanel(
+                                mode = RetouchMode.valueOf(
+                                    retouchModeName
+                                ),
+                                onModeChange = { mode ->
+                                    retouchModeName = mode.name
+                                },
+                                brushSize = retouchBrushSize,
+                                onBrushSizeChange = {
+                                    retouchBrushSize = it
+                                },
+                                cursorOffset = retouchCursorOffset,
+                                onCursorOffsetChange = {
+                                    retouchCursorOffset = it
+                                },
+                                tolerance = retouchTolerance,
+                                onToleranceChange = {
+                                    retouchTolerance = it
+                                },
+                                strokeCount = retouchStrokes.size,
+                                redoCount = retouchRedoStrokes.size,
+                                onUndoStroke = {
+                                    val last =
+                                        retouchStrokes.lastOrNull()
+                                    if (last != null) {
+                                        retouchStrokes =
+                                            retouchStrokes.dropLast(1)
+                                        retouchRedoStrokes =
+                                            retouchRedoStrokes + last
+                                        viewModel.previewRetouchStrokes(
+                                            retouchStrokes
+                                        )
+                                    }
+                                },
+                                onRedoStroke = {
+                                    val next =
+                                        retouchRedoStrokes.lastOrNull()
+                                    if (next != null) {
+                                        retouchRedoStrokes =
+                                            retouchRedoStrokes.dropLast(1)
+                                        retouchStrokes =
+                                            retouchStrokes + next
+                                        viewModel.previewRetouchStrokes(
+                                            retouchStrokes
+                                        )
+                                    }
+                                },
+                                zoomScale = zoomScale,
+                                onZoomBy = { factor ->
+                                    val zoom = RetouchZoom(
+                                        scale = zoomScale,
+                                        offsetX = zoomOffset.x,
+                                        offsetY = zoomOffset.y
+                                    ).zoomBy(
+                                        factor,
+                                        photoAreaSize.width.toFloat(),
+                                        photoAreaSize.height.toFloat()
+                                    )
+                                    zoomScale = zoom.scale
+                                    zoomOffset = Offset(
+                                        zoom.offsetX, zoom.offsetY
+                                    )
+                                },
+                                onZoomReset = {
+                                    zoomScale = 1f
+                                    zoomOffset = Offset.Zero
+                                }
+                            )
+                        } else {
+                            BackgroundPanel(
+                                settings = state.recipe.background,
+                                status = state.backgroundStatus,
+                                isPro = state.isPro,
+                                trialRemaining =
+                                    state.backgroundTrialRemaining,
+                                onSettingsChange = { settings, commit ->
+                                    viewModel.updateBackground(
+                                        settings, commit
+                                    )
+                                },
+                                onFeatherFinished = {
+                                    viewModel.commitBackground()
+                                },
+                                onRetry = {
+                                    viewModel.retryBackgroundRemoval()
+                                },
+                                onRequestPaywall = {
+                                    viewModel.requestPaywall()
+                                },
+                                onOpenRetouch = {
+                                    viewModel.beginRetouchSession()
+                                    retouchStrokes =
+                                        state.recipe.background.retouch
+                                    retouchRedoStrokes = emptyList()
+                                    splitMode = false
+                                    showOriginal = false
+                                    retouchOpen = true
+                                }
+                            )
+                        }
                         EditorTool.HISTORY -> HistoryPanel(
                             recipe = state.recipe,
                             geometry = state.geometry,
@@ -2660,7 +2866,7 @@ fun EditorScreen(
             // do ✔️ o usuário continua editando tocando numa
             // ferramenta. Antes o trilho sumia junto com o painel e
             // o editor ficava sem saída (só o voltar, que saía).
-            if (!fullscreen && !textEditing) {
+            if (!fullscreen && !textEditing && !retouchOpen) {
                 HorizontalDivider()
                 EditorToolRail(
                     selected = if (panelVisible || editSubTabVisible) {

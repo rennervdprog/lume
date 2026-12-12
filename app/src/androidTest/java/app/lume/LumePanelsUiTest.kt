@@ -39,9 +39,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.lume.core.BuiltInPresets
 import app.lume.core.Geometry
 import app.lume.core.Recipe
+import app.lume.core.RetouchMode
 import app.lume.core.TextFont
 import app.lume.core.TextOverlay
 import app.lume.ui.editor.AdjustPanel
+import app.lume.ui.editor.BackgroundRetouchPanel
 import app.lume.ui.editor.BlendPanel
 import app.lume.ui.editor.CropPanel
 import app.lume.ui.editor.CropTab
@@ -1287,4 +1289,54 @@ class LumePanelsUiTest {
         uitestShot("27_filtro_favoritos")
     }
 
+    @Test
+    fun painelRetoque_mostraModosETrocaParaCorParecida() {
+        // Retoque do recorte (12/12): os três modos aparecem,
+        // trocar de modo troca o slider (pincel ↔ tolerância) e
+        // desfazer/refazer mostram o contador de traços.
+        var mode by mutableStateOf(RetouchMode.ERASE)
+        var brush by mutableStateOf(30f)
+        var cursor by mutableStateOf(40f)
+        var tolerance by mutableStateOf(25f)
+        composeRule.setContent {
+            LumeTheme {
+                BackgroundRetouchPanel(
+                    mode = mode,
+                    onModeChange = { mode = it },
+                    brushSize = brush,
+                    onBrushSizeChange = { brush = it },
+                    cursorOffset = cursor,
+                    onCursorOffsetChange = { cursor = it },
+                    tolerance = tolerance,
+                    onToleranceChange = { tolerance = it },
+                    strokeCount = 2,
+                    redoCount = 1,
+                    onUndoStroke = {},
+                    onRedoStroke = {},
+                    zoomScale = 1f,
+                    onZoomBy = {},
+                    onZoomReset = {}
+                )
+            }
+        }
+        composeRule.onNodeWithTag("retouch_panel").assertIsDisplayed()
+        composeRule.onNodeWithText("Apagar").assertIsDisplayed()
+        composeRule.onNodeWithText("Restaurar").assertIsDisplayed()
+        composeRule.onNodeWithText("Cor parecida").assertIsDisplayed()
+        composeRule.onNodeWithText("Tamanho do pincel")
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("retouch_stroke_count")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("2").assertIsDisplayed()
+        composeRule.onNodeWithTag("retouch_mode_RESTORE")
+            .performClick()
+        Assert.assertEquals(RetouchMode.RESTORE, mode)
+        composeRule.onNodeWithTag("retouch_mode_SIMILAR_COLOR")
+            .performClick()
+        Assert.assertEquals(RetouchMode.SIMILAR_COLOR, mode)
+        composeRule.onNodeWithText("Tolerância").assertIsDisplayed()
+        composeRule.onNodeWithText("Deslocar cursor")
+            .assertIsDisplayed()
+        uitestShot("28_retoque_recorte")
+    }
 }

@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import app.lume.core.BackgroundKind
 import app.lume.core.BackgroundMaskMath
 import app.lume.core.BackgroundRemoval
+import app.lume.core.BackgroundRetouchMath
 import kotlin.math.roundToInt
 
 /**
@@ -151,6 +152,43 @@ object BackgroundComposer {
         )
         if (mid !== full && mid !== source) mid.recycle()
         return full
+    }
+
+    /**
+     * Máscara com os traços do retoque aplicados, ainda no espaço
+     * da foto original (antes da geometria e do feather, que roda
+     * no [compose] — ordem única no preview e na exportação).
+     * [source] é a foto original (preview ou resolução total): o
+     * Cor parecida lê a cor dela reduzida ao tamanho da máscara,
+     * nunca a da receita de cor, para o resultado ser o mesmo
+     * reabrindo o rascunho ou exportando. Sem traços, devolve a
+     * própria [mask] sem copiar.
+     */
+    fun retouchedMask(
+        mask: AlphaMask,
+        settings: BackgroundRemoval,
+        source: Bitmap
+    ): AlphaMask {
+        if (settings.retouch.isEmpty()) return mask
+        val scaled = if (source.width == mask.width &&
+            source.height == mask.height
+        ) {
+            source
+        } else {
+            Bitmap.createScaledBitmap(
+                source, mask.width, mask.height, true
+            )
+        }
+        val pixels = IntArray(mask.width * mask.height)
+        scaled.getPixels(
+            pixels, 0, mask.width, 0, 0, mask.width, mask.height
+        )
+        if (scaled !== source) scaled.recycle()
+        val alpha = BackgroundRetouchMath.applyStrokes(
+            mask.alpha, mask.width, mask.height,
+            settings.retouch, pixels
+        )
+        return AlphaMask(mask.width, mask.height, alpha)
     }
 
     /**

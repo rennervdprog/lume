@@ -233,7 +233,7 @@ data class Recipe(
     )
 
     companion object {
-        const val CURRENT_VERSION: Int = 6
+        const val CURRENT_VERSION: Int = 7
         val IDENTITY: Recipe = Recipe()
     }
 }

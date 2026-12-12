@@ -14,6 +14,7 @@ import app.lume.R
 import app.lume.core.AutoAdjust
 import app.lume.core.BackgroundRemoval
 import app.lume.core.BackgroundToolStatus
+import app.lume.core.RetouchStroke
 import app.lume.core.ProPolicy
 import app.lume.core.CopiedEditStore
 import app.lume.core.CropRatio
@@ -185,9 +186,17 @@ class EditorViewModel(
      */
     private var subjectMask: AlphaMask? = null
     private var subjectMaskUri: String? = null
-    private var transformedMaskCache: Pair<Geometry, AlphaMask>? = null
+    private var transformedMaskCache: Triple<Geometry, List<RetouchStroke>, AlphaMask>? = null
     private var maskJob: Job? = null
     private var backgroundPanelOpen: Boolean = false
+
+    /**
+     * Escolha do fundo ao entrar no retoque do recorte: o X volta
+     * para ela (cancela só os traços desta entrada) e o ✓ confirma
+     * os traços sobre ela. A prova do Pro NÃO desconta aqui — só
+     * na confirmação final do Remover fundo.
+     */
+    private var retouchBaseline: BackgroundRemoval? = null
 
     /**
      * Receita de prévia (hold-peek de preset/LUT e comparar com escopo
@@ -1053,6 +1062,59 @@ class EditorViewModel(
         refreshRender()
     }
 
+    // ---- Retoque do recorte (borracha) ----
+
+    /** Entrou no retoque: guarda a escolha atual para o X. */
+    fun beginRetouchSession() {
+        retouchBaseline = history.current.background
+    }
+
+    /**
+     * Traços em andamento viram prévia da receita (sem histórico
+     * nem rascunho): a tela manda a lista inteira a cada traço,
+     * com throttle no gesto. O render reaplica os traços na
+     * máscara — o que se vê pintando é o que o ✓ confirma.
+     */
+    fun previewRetouchStrokes(strokes: List<RetouchStroke>) {
+        val base = retouchBaseline ?: history.current.background
+        val recipe = history.current.copy(
+            background = base.copy(applied = true, retouch = strokes)
+        )
+        history.preview(recipe)
+        _uiState.update { it.copy(recipe = history.current) }
+        refreshRender()
+    }
+
+    /**
+     * ✓ do retoque: os traços entram na receita (um passo do
+     * desfazer/Histórico por entrada no retoque) e no rascunho.
+     * Volta ao painel de fundos; a prova do Pro segue descontando
+     * só na confirmação final do Remover fundo.
+     */
+    fun confirmRetouchSession(strokes: List<RetouchStroke>) {
+        previewRetouchStrokes(strokes)
+        history.commit(history.current)
+        retouchBaseline = null
+        persistDraft()
+        _uiState.update {
+            it.copy(
+                recipe = history.current,
+                canUndo = history.canUndo,
+                canRedo = history.canRedo
+            )
+        }
+        refreshRender()
+    }
+
+    /** X do retoque: cancela só os traços desta entrada. */
+    fun cancelRetouchSession() {
+        val base = retouchBaseline ?: return
+        retouchBaseline = null
+        history.cancelPreview()
+        _uiState.update { it.copy(recipe = history.current) }
+        refreshRender()
+    }
+
     /**
      * Desconta um uso de prova se esta sessão da ferramenta aplicou
      * o fundo pela primeira vez (base sem fundo → atual com fundo),
@@ -1144,19 +1206,42 @@ class EditorViewModel(
         }
     }
 
-    /** Máscara com a geometria aplicada (cache por geometria). */
-    private fun transformedMask(geometry: Geometry): AlphaMask? {
-        val mask = subjectMask ?: return null
+    /**
+     * Máscara com retoque + geometria aplicados (cache por
+     * geometria e traços): os traços entram na máscara crua, no
+     * espaço da foto original, e a geometria transforma o
+     * resultado junto — o traço acompanha corte/giro igual à
+     * máscara, e a exportação faz o mesmo caminho.
+     */
+    private fun transformedMask(
+        geometry: Geometry,
+        strokes: List<RetouchStroke>
+    ): AlphaMask? {
+        val rawMask = subjectMask ?: return null
+        val bitmap = previewBitmap
+        val mask = if (strokes.isEmpty() || bitmap == null ||
+            bitmap.isRecycled
+        ) {
+            rawMask
+        } else {
+            BackgroundComposer.retouchedMask(
+                rawMask,
+                history.current.background.copy(retouch = strokes),
+                bitmap
+            )
+        }
         if (geometry.isIdentity()) return mask
-        transformedMaskCache?.let { (cachedGeometry, cachedMask) ->
-            if (cachedGeometry == geometry) return cachedMask
+        transformedMaskCache?.let { (cachedGeometry, cachedStrokes, cachedMask) ->
+            if (cachedGeometry == geometry && cachedStrokes == strokes) {
+                return cachedMask
+            }
         }
         val maskBitmap = BackgroundComposer.maskBitmap(mask)
         val transformed = GeometryTransform.apply(maskBitmap, geometry)
         val result = BackgroundComposer.alphaMaskFrom(transformed)
         if (transformed !== maskBitmap) transformed.recycle()
         maskBitmap.recycle()
-        transformedMaskCache = geometry to result
+        transformedMaskCache = Triple(geometry, strokes, result)
         return result
     }
 
@@ -1591,7 +1676,7 @@ class EditorViewModel(
                 // (segmentando/falhou), mostra a foto como está e o
                 // painel explica o estado.
                 val mask = if (recipe.background.applied) {
-                    transformedMask(effectiveGeometry)
+                    transformedMask(effectiveGeometry, recipe.background.retouch)
                 } else {
                     null
                 }

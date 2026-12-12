@@ -1699,6 +1699,7 @@ internal fun BackgroundPanel(
     onFeatherFinished: () -> Unit,
     onRetry: () -> Unit,
     onRequestPaywall: () -> Unit,
+    onOpenRetouch: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val locked = !isPro && trialRemaining <= 0 && !settings.applied
@@ -1932,6 +1933,26 @@ internal fun BackgroundPanel(
                 )
             }
         )
+        // Retoque do recorte (borracha): só com o fundo aplicado
+        // e a máscara pronta — sem recorte não há o que retocar.
+        if (settings.applied && !locked &&
+            status == BackgroundToolStatus.READY
+        ) {
+            TextButton(
+                onClick = onOpenRetouch,
+                modifier = Modifier
+                    .align(Alignment.End)
+                    .testTag("background_open_retouch")
+            ) {
+                Text(
+                    text = stringResource(
+                        R.string.editor_retouch_open
+                    ),
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
     }
 }
 
@@ -2438,6 +2459,22 @@ internal fun HistoryPanel(
                     ),
                     "${recipe.background.feather.roundToInt()}",
                     recipe.copy(background = BackgroundRemoval.IDENTITY)
+                )
+            )
+        }
+        if (recipe.background.retouch.isNotEmpty()) {
+            add(
+                Triple(
+                    stringResource(
+                        R.string.editor_retouch_history,
+                        recipe.background.retouch.size
+                    ),
+                    "${recipe.background.retouch.size}",
+                    recipe.copy(
+                        background = recipe.background.copy(
+                            retouch = emptyList()
+                        )
+                    )
                 )
             )
         }

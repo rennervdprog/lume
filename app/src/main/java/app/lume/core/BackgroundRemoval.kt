@@ -33,10 +33,20 @@ data class BackgroundRemoval(
     /** Cor do fundo quando [kind] é COLOR (ARGB). Padrão: laranja da marca. */
     val colorArgb: Int = DEFAULT_COLOR_ARGB,
     /** Suavizar borda, 0..100 (feather da máscara). */
-    val feather: Float = DEFAULT_FEATHER
+    val feather: Float = DEFAULT_FEATHER,
+    /**
+     * Traços do retoque do recorte (v7, borracha/restaurar/cor
+     * parecida), em coordenadas da foto original — ver
+     * [BackgroundRetouch.kt]. Vazia = recorte como o ML Kit deu.
+     */
+    val retouch: List<RetouchStroke> = emptyList()
 ) {
     fun clamped(): BackgroundRemoval = copy(
-        feather = feather.coerceIn(0f, 100f)
+        feather = feather.coerceIn(0f, 100f),
+        retouch = retouch
+            .takeLast(RetouchStroke.MAX_STROKES)
+            .map { it.clamped() }
+            .filter { it.points.isNotEmpty() }
     )
 
     companion object {
