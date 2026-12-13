@@ -1193,6 +1193,8 @@ class EditorViewModel(
                 val generation = current.generation
                 val published = try {
                     renderRetouchLive(current)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     // Foto trocada no meio (bitmap reciclado): o
                     // próximo pedido reconstrói a sessão. Nunca
@@ -1220,7 +1222,7 @@ class EditorViewModel(
      * publicar — intermediário ou final, sempre o estado do
      * pedido processado.
      */
-    private fun renderRetouchLive(
+    private suspend fun renderRetouchLive(
         request: RetouchPreviewRequest
     ): Bitmap? {
         val bitmap = previewBitmap ?: return null
@@ -1304,7 +1306,7 @@ class EditorViewModel(
      * compositor com fundo/saída em cache e máscara com os
      * traços do pedido já aplicados.
      */
-    private fun buildRetouchLiveSession(
+    private suspend fun buildRetouchLiveSession(
         bitmap: Bitmap,
         mask: AlphaMask,
         recipe: Recipe,
