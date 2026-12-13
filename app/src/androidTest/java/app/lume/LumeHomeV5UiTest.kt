@@ -94,7 +94,7 @@ class LumeHomeV5UiTest {
         // seta) — nada cortado na borda. A Câmera é a 4ª linha e o
         // LUT saiu daqui (continua no Filtro, aba LUTs).
         composeRule.onNodeWithText("Cortar").assertIsDisplayed()
-        composeRule.onNodeWithText("Ajustar").assertIsDisplayed()
+        composeRule.onNodeWithText("Editar").assertIsDisplayed()
         composeRule.onNodeWithTag("photos_grid")
             .performScrollToNode(hasText("Câmera"))
         composeRule.onNodeWithText("Câmera").assertIsDisplayed()

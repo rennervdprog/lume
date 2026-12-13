@@ -6,7 +6,6 @@ import android.opengl.GLES20
 import app.lume.core.Recipe
 import jp.co.cyberagent.android.gpuimage.GPUImageRenderer
 import jp.co.cyberagent.android.gpuimage.PixelBuffer
-import jp.co.cyberagent.android.gpuimage.filter.GPUImageBilateralBlurFilter
 import jp.co.cyberagent.android.gpuimage.filter.GPUImageColorBalanceFilter
 import jp.co.cyberagent.android.gpuimage.filter.GPUImageContrastFilter
 import jp.co.cyberagent.android.gpuimage.filter.GPUImageExposureFilter
@@ -48,15 +47,19 @@ import jp.co.cyberagent.android.gpuimage.filter.GPUImageWhiteBalanceFilter
  * → balanço de branco → contraste → saturação → vibração → níveis →
  * balanço de cor → gama → giro de cor → RGB → HSL → curva composta
  * (master + faixas tonais + desbotado) → LUT de acabamento → efeito
- * artístico → suavizar pele → desfoque → claridade → mistura (2ª
- * foto) → névoa → vinheta. O grão NÃO está na cadeia: a GPUImage não
- * tem filtro de grão e o campo [Recipe.grain] fica preservado nos
- * dados para um filtro próprio futuro — sem slider falso na UI.
+ * artístico → redução de ruído → suavizar pele → desfoque →
+ * claridade → nitidez → mistura (2ª foto) → névoa → grão →
+ * vinheta. O grão é filtro próprio ([GrainFilter], 11/12) e fica
+ * no fim: nenhum estágio depois dele borra ou afia o grão, e a
+ * vinheta escurece o grão das bordas junto com a foto. Nitidez e
+ * redução de ruído têm instâncias PRÓPRIAS (segundo sharpen,
+ * segundo bilateral) para coexistir com Claridade e Pele sem um
+ * controle brigar com o outro.
  *
- * O efeito artístico é o único filtro que TROCA de instância, e o
- * suavizar-pele (bilateral) é o único que ENTRA e SAI da cadeia
- * (não tem estado "desligado" — ver [rebuildGroup]): o grupo é
- * reconstruído quando o efeito muda ou o suavizar-pele liga/desliga,
+ * O efeito artístico é o único filtro que TROCA de instância, e os
+ * bilaterais (ruído e pele) são os únicos que ENTRAM e SAEM da
+ * cadeia (não têm estado "desligado" — ver [rebuildGroup]): o grupo
+ * é reconstruído quando o efeito muda ou um bilateral liga/desliga,
  * e o renderer recebe o grupo novo ([GPUImageRenderer.setFilter] —
  * o mesmo gesto da câmera ao vivo ao trocar de filtro). As texturas
  * de LUT e mistura são reenviadas depois da reconstrução (os
@@ -115,9 +118,14 @@ internal class GpuImagePipeline {
     private val hslFilter = HslMixerFilter()
     private val toneCurveFilter = GPUImageToneCurveFilter()
     private val lutFilter = LutFilter()
-    private val bilateralFilter = GPUImageBilateralBlurFilter()
+    // Bilaterais PRÓPRIOS 5×5: o da biblioteca amostra só na
+    // diagonal e não suaviza de verdade (ver BilateralFilter).
+    private val noiseFilter = BilateralFilter()
+    private val bilateralFilter = BilateralFilter()
     private val gaussianFilter = LumeGaussianBlurFilter()
     private val sharpenFilter = GPUImageSharpenFilter()
+    private val sharpnessFilter = GPUImageSharpenFilter()
+    private val grainFilter = GrainFilter()
     private val blendFilter = BlendFilter()
     private val hazeFilter = GPUImageHazeFilter()
     private val vignetteFilter = GPUImageVignetteFilter()
@@ -126,6 +134,7 @@ internal class GpuImagePipeline {
     private val artisticFilters = mutableMapOf<String, GPUImageFilter>()
     private var currentArtisticId: String? = null
     private var currentBilateralIncluded: Boolean = true
+    private var currentNoiseIncluded: Boolean = true
 
     private var group: GPUImageFilterGroup = buildGroup(null)
 
@@ -283,7 +292,8 @@ internal class GpuImagePipeline {
      */
     private fun buildGroup(
         artistic: GPUImageFilter?,
-        includeBilateral: Boolean = true
+        includeBilateral: Boolean = true,
+        includeNoise: Boolean = true
     ): GPUImageFilterGroup {
         val filters = mutableListOf<GPUImageFilter>(
             exposureFilter,
@@ -303,13 +313,18 @@ internal class GpuImagePipeline {
         if (artistic != null) {
             filters.add(artistic)
         }
+        if (includeNoise) {
+            filters.add(noiseFilter)
+        }
         if (includeBilateral) {
             filters.add(bilateralFilter)
         }
         filters.add(gaussianFilter)
         filters.add(sharpenFilter)
+        filters.add(sharpnessFilter)
         filters.add(blendFilter)
         filters.add(hazeFilter)
+        filters.add(grainFilter)
         filters.add(vignetteFilter)
         return GPUImageFilterGroup(filters)
     }
@@ -320,7 +335,11 @@ internal class GpuImagePipeline {
      * texturas de LUT e mistura são zeradas aqui: o filtro próprio
      * perdeu o `pendingBitmap` no onDestroy e precisa do reenvio.
      */
-    private fun rebuildGroup(artisticId: String?, includeBilateral: Boolean = true) {
+    private fun rebuildGroup(
+        artisticId: String?,
+        includeBilateral: Boolean = true,
+        includeNoise: Boolean = true
+    ) {
         val artistic = artisticId?.let { id ->
             val effect = ArtisticEffect.fromId(id) ?: return@let null
             artisticFilters.getOrPut(id) { createArtisticFilter(effect) }
@@ -330,12 +349,13 @@ internal class GpuImagePipeline {
         } catch (ignored: Exception) {
             // Melhor esforço: o contexto pode já estar morto.
         }
-        group = buildGroup(artistic, includeBilateral)
+        group = buildGroup(artistic, includeBilateral, includeNoise)
         renderer?.setFilter(group)
         lastLutGrid = null
         lastBlendBitmap = null
         currentArtisticId = artisticId
         currentBilateralIncluded = includeBilateral
+        currentNoiseIncluded = includeNoise
     }
 
     /**
@@ -427,10 +447,13 @@ internal class GpuImagePipeline {
         // 255). Por isso ele SAI da cadeia quando o slider é 0, no
         // mesmo gesto de reconstrução do efeito artístico.
         val effectiveBilateral = recipe.smoothSkin > 0.001f
+        val effectiveNoise = recipe.noiseReduction > 0.001f
         val compositionChanged =
-            effectiveArtisticId != currentArtisticId || effectiveBilateral != currentBilateralIncluded
+            effectiveArtisticId != currentArtisticId ||
+                effectiveBilateral != currentBilateralIncluded ||
+                effectiveNoise != currentNoiseIncluded
         if (compositionChanged) {
-            rebuildGroup(effectiveArtisticId, effectiveBilateral)
+            rebuildGroup(effectiveArtisticId, effectiveBilateral, effectiveNoise)
         }
         effectiveArtisticId?.let { id ->
             val filter = artisticFilters[id]
@@ -452,12 +475,20 @@ internal class GpuImagePipeline {
         if (effectiveBilateral) {
             bilateralFilter.setDistanceNormalizationFactor(8f - recipe.smoothSkin / 100f * 7f)
         }
+        // Redução de ruído: mesmo bilateral, instância própria e
+        // mesma faixa invertida da Pele — os dois coexistem.
+        if (effectiveNoise) {
+            noiseFilter.setDistanceNormalizationFactor(8f - recipe.noiseReduction / 100f * 7f)
+        }
         // Desfoque gaussiano: tamanho 0..4 (0 = identidade, o
         // kernel de 9 amostras lê o mesmo texel).
         gaussianFilter.setBlurSize(recipe.blur / 100f * 4f)
         // Claridade via nitidez: -4..4 no filtro, usamos ±2. É uma
         // aproximação honesta (o motor anterior também aproximava).
         sharpenFilter.setSharpness(recipe.clarity / 100f * 2f)
+        // Nitidez: segundo sharpen, depois da Claridade — 0 é
+        // identidade no filtro, então ele mora na cadeia sempre.
+        sharpnessFilter.setSharpness(recipe.sharpness / 100f * 1.5f)
         // Mistura (dupla exposição): sem segunda foto, sem modo ou
         // opacidade 0, o filtro vira passagem direta. A textura só
         // sobe quando a foto muda de instância.
@@ -478,6 +509,9 @@ internal class GpuImagePipeline {
         // +100 = desembaçar total, -100 = névoa total.
         hazeFilter.setDistance(recipe.haze / 100f * 0.25f)
         hazeFilter.setSlope(0f)
+        // Grão próprio: slider/campo 0..100 direto (presets já
+        // guardavam 10..30 nesse campo — agora aparecem).
+        grainFilter.setIntensity(recipe.grain / 100f)
         // Vinheta: o filtro só escurece. Zero desliga (início=fim
         // além do canto mais distante); negativo vira zero.
         val vignette = recipe.vignette.coerceAtLeast(0f)

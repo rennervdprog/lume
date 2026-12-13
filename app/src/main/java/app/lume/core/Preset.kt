@@ -600,3 +600,33 @@ object BuiltInPresets {
 
     fun byId(id: String): Preset? = all.firstOrNull { it.id == id }
 }
+
+/**
+ * Catálogo das Predefinições (11/12): categorias e favoritos como
+ * lógica pura, testável sem Android. As categorias são as coleções
+ * que os presets já carregam (Essenciais, Pele e Retrato, Praia e
+ * Verão, Cidade e Rua, Comida e Produto, Preto e Branco, Filme e
+ * Vintage — e a coleção que o usuário der aos presets dele, ex.:
+ * "Meus presets"): nenhum preset fica fora de "Todas" nem da sua
+ * categoria.
+ */
+object PresetCatalog {
+
+    /** Coleções presentes, na ordem em que aparecem na lista. */
+    fun categories(presets: List<Preset>): List<String> =
+        presets.map { it.collection }.distinct()
+
+    /** Presets de uma categoria (null = Todas). */
+    fun inCategory(presets: List<Preset>, category: String?): List<Preset> =
+        if (category == null) presets
+        else presets.filter { it.collection == category }
+
+    /** Só os favoritados, na ordem da lista (não na ordem do toque). */
+    fun favorites(presets: List<Preset>, favoriteIds: Set<String>): List<Preset> =
+        presets.filter { it.id in favoriteIds }
+
+    /** Liga/desliga o favorito; a ordem guardada é a de favoritar. */
+    fun toggleFavorite(favoriteIds: List<String>, presetId: String): List<String> =
+        if (presetId in favoriteIds) favoriteIds - presetId
+        else favoriteIds + presetId
+}

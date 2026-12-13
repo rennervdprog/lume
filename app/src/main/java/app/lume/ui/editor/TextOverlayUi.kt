@@ -8,6 +8,7 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
@@ -68,11 +69,12 @@ internal fun measureTextLayer(
         return TextLayerLayout(0f, 0f, 1f, baseFontSize, baseSizePx)
     }
     val measured = measurer.measure(
-        text = AnnotatedString(layer.text),
+        text = AnnotatedString(layer.displayText),
         style = TextStyle(
             fontFamily = layer.font.fontFamily(),
             fontSize = baseFontSize,
             fontWeight = if (layer.bold) FontWeight.Bold else FontWeight.Normal,
+            fontStyle = if (layer.italic) FontStyle.Italic else FontStyle.Normal,
             letterSpacing = layer.letterSpacingEm.em
         )
     )

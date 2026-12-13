@@ -3,7 +3,6 @@ package app.lume.imaging
 import android.graphics.Bitmap
 import android.graphics.PointF
 import app.lume.core.Recipe
-import jp.co.cyberagent.android.gpuimage.filter.GPUImageBilateralBlurFilter
 import jp.co.cyberagent.android.gpuimage.filter.GPUImageColorBalanceFilter
 import jp.co.cyberagent.android.gpuimage.filter.GPUImageContrastFilter
 import jp.co.cyberagent.android.gpuimage.filter.GPUImageExposureFilter
@@ -117,11 +116,12 @@ fun buildCameraFilterGroup(recipe: Recipe, lutGrid: Bitmap?): GPUImageFilterGrou
         applyArtisticIntensity(artistic, effect, r.artisticIntensity, 0, 0)
         filters.add(artistic)
     }
-    // Bilateral sem estado "desligado": fora da cadeia quando o
-    // slider é 0 (mesma regra do pipeline — fator 8 ainda mistura
-    // bordas duras).
+    // Bilateral próprio 5×5 (o da biblioteca só amostra na
+    // diagonal — ver BilateralFilter), sem estado "desligado":
+    // fora da cadeia quando o slider é 0 (mesma regra do
+    // pipeline — fator 8 ainda mistura bordas duras).
     val bilateral = if (r.smoothSkin > 0.001f) {
-        GPUImageBilateralBlurFilter().apply {
+        BilateralFilter().apply {
             setDistanceNormalizationFactor(8f - r.smoothSkin / 100f * 7f)
         }
     } else {

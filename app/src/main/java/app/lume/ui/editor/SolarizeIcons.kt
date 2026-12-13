@@ -14,9 +14,10 @@ import androidx.compose.ui.unit.dp
  * dock — linha 2, cantos redondos, uma cor só.
  *
  * A cor embutida é preta de propósito: o [androidx.compose.material3.Icon]
- * aplica o tint por cima (azul selecionado / cinza fora), igual ao
+ * aplica o tint por cima (laranja selecionado / cinza fora), igual ao
  * mecanismo que já existia no trilho. O sol dividido em cores fica
- * só nos 3 ícones do dock (vetores XML com cores fixas).
+ * só nos 3 ícones do dock (vetores XML com cores fixas). Os ícones
+ * do redesenho (fim do arquivo) recebem a cor pronta, sem tint.
  *
  * Gerado por ~/workspace/solarize-icon/gerar_solarize_icons.py a
  * partir dos SVGs do preview — não editar à mão, regerar.
@@ -639,4 +640,161 @@ object SolarizeIcons {
             )
             .build()
     }
+
+    // ---------------------------------------------------------------
+    // Ícones padronizados do trilho (preview aprovado em 11/12,
+    // rodada do slider de anel): trilho principal (6) + sub-aba
+    // do Editar (5), todos no mesmo invólucro e peso visual —
+    // viewBox 24, exibição fixa em 24dp, traço 1.8, pontas e
+    // junções redondas, detalhe cheio na mesma cor. Paths
+    // verbatim do preview.
+    //
+    // Diferente dos vetores acima (preto + tint do Icon), estes
+    // recebem a cor pronta: o tint do Material achataria o
+    // recorte dos botões do Editar (fill da cor do fundo onde o
+    // ícone está, apagando a linha atrás do círculo). Quem usa
+    // passa a cor animada do item e a cor real da superfície em
+    // [background] — nenhum hex mora aqui, as cores vêm do tema.
+    // ---------------------------------------------------------------
+
+    private fun redesenhoIcon(
+        name: String,
+        block: ImageVector.Builder.() -> Unit
+    ): ImageVector =
+        ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
+            .apply(block)
+            .build()
+
+    private fun ImageVector.Builder.traco(d: String, color: Color) {
+        addPath(
+            pathData = PathParser().parsePathString(d).toNodes(),
+            stroke = SolidColor(color),
+            strokeLineWidth = 1.8f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        )
+    }
+
+    private fun ImageVector.Builder.cheio(d: String, color: Color) {
+        addPath(
+            pathData = PathParser().parsePathString(d).toNodes(),
+            fill = SolidColor(color)
+        )
+    }
+
+    /** Botão do Editar: círculo com fill do fundo e traço na cor. */
+    private fun ImageVector.Builder.botao(
+        d: String,
+        color: Color,
+        background: Color
+    ) {
+        addPath(
+            pathData = PathParser().parsePathString(d).toNodes(),
+            fill = SolidColor(background),
+            stroke = SolidColor(color),
+            strokeLineWidth = 1.8f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        )
+    }
+
+    /** Predefinições: camadas empilhadas. */
+    fun presets(color: Color, background: Color): ImageVector =
+        redesenhoIcon("Presets") {
+            traco("M12 3.2 20.4 7.6 12 12 3.6 7.6Z", color)
+            traco("m4.4 12.2 7.6 4 7.6-4", color)
+            traco("m4.4 16.6 7.6 4 7.6-4", color)
+        }
+
+    /** Cortar: os dois esquadros do corte. */
+    fun crop(color: Color, background: Color): ImageVector =
+        redesenhoIcon("CropTool") {
+            traco("M6.5 2.8v13.7a1.5 1.5 0 0 0 1.5 1.5h13.2", color)
+            traco("M2.8 6.5h13.7a1.5 1.5 0 0 1 1.5 1.5v13.2", color)
+        }
+
+    /** Editar: três sliders verticais com botões vazados. */
+    fun edit(color: Color, background: Color): ImageVector =
+        redesenhoIcon("Edit") {
+            traco("M5 4v16M12 4v16M19 4v16", color)
+            botao("M2.7,9 a2.3,2.3 0 1,0 4.6,0 a2.3,2.3 0 1,0 -4.6,0 Z", color, background)
+            botao("M9.7,15 a2.3,2.3 0 1,0 4.6,0 a2.3,2.3 0 1,0 -4.6,0 Z", color, background)
+            botao("M16.7,7 a2.3,2.3 0 1,0 4.6,0 a2.3,2.3 0 1,0 -4.6,0 Z", color, background)
+        }
+
+    /** Texto: o T com linha de base. */
+    fun text(color: Color, background: Color): ImageVector =
+        redesenhoIcon("TextTool") {
+            traco("M4.5 5.5h15M12 5.5V19M9 19h6", color)
+        }
+
+    /** Mistura: dois anéis sobrepostos, sem preenchimento. */
+    fun blend(color: Color, background: Color): ImageVector =
+        redesenhoIcon("BlendTool") {
+            traco("M2.8,12 a6.2,6.2 0 1,0 12.4,0 a6.2,6.2 0 1,0 -12.4,0 Z", color)
+            traco("M8.8,12 a6.2,6.2 0 1,0 12.4,0 a6.2,6.2 0 1,0 -12.4,0 Z", color)
+        }
+
+    /**
+     * Remover fundo: pessoa (cabeça + ombros) dentro dos cantos do
+     * recorte — o assunto fica, o resto sai.
+     */
+    fun removeBackground(color: Color, background: Color): ImageVector =
+        redesenhoIcon("RemoveBackground") {
+            traco("M3.2 8V5.4A2.2 2.2 0 0 1 5.4 3.2H8", color)
+            traco("M16 3.2h2.6a2.2 2.2 0 0 1 2.2 2.2V8", color)
+            traco("M20.8 16v2.6a2.2 2.2 0 0 1-2.2 2.2H16", color)
+            traco("M8 20.8H5.4a2.2 2.2 0 0 1-2.2-2.2V16", color)
+            traco("M9.4,9.2 a2.6,2.6 0 1,0 5.2,0 a2.6,2.6 0 1,0 -5.2,0 Z", color)
+            traco("M6.8 19.2c.7-2.9 2.7-4.4 5.2-4.4s4.5 1.5 5.2 4.4", color)
+        }
+
+    /** Histórico: seta circular com relógio. */
+    fun history(color: Color, background: Color): ImageVector =
+        redesenhoIcon("HistoryTool") {
+            traco("M4.2 5.2v4.6h4.6", color)
+            traco("M4.6 9.8a8.2 8.2 0 1 1-.4 4.4", color)
+            traco("M12 8v4.4l3 1.8", color)
+        }
+
+    /** Automático: varinha com estrela e faíscas. */
+    fun auto(color: Color, background: Color): ImageVector =
+        redesenhoIcon("Auto") {
+            traco("M5 19l8.2-8.2", color)
+            traco("M15.5 3.4l.9 2.3 2.3.9-2.3.9-.9 2.3-.9-2.3-2.3-.9 2.3-.9Z", color)
+            traco("M19.6 12.6l.5 1.3 1.3.5-1.3.5-.5 1.3-.5-1.3-1.3-.5 1.3-.5Z", color)
+            traco("M8.6 4.6l.5 1.3 1.3.5-1.3.5-.5 1.3-.5-1.3-1.3-.5 1.3-.5Z", color)
+        }
+
+    /** Luz: sol nascendo no horizonte. */
+    fun light(color: Color, background: Color): ImageVector =
+        redesenhoIcon("Light") {
+            traco("M6.8 16.5a5.4 5.4 0 0 1 10.4 0", color)
+            traco("M12 5.2v2.4M5.4 8.4l1.7 1.7M18.6 8.4l-1.7 1.7", color)
+            traco("M3 16.5h18M5.5 20.3h13", color)
+        }
+
+    /** Cor: roda com três pontos cheios. */
+    fun colorWheel(color: Color, background: Color): ImageVector =
+        redesenhoIcon("ColorWheel") {
+            traco("M3.4,12 a8.6,8.6 0 1,0 17.2,0 a8.6,8.6 0 1,0 -17.2,0 Z", color)
+            cheio("M10.85,7.4 a1.15,1.15 0 1,0 2.3,0 a1.15,1.15 0 1,0 -2.3,0 Z", color)
+            cheio("M14.85,14.6 a1.15,1.15 0 1,0 2.3,0 a1.15,1.15 0 1,0 -2.3,0 Z", color)
+            cheio("M6.85,14.6 a1.15,1.15 0 1,0 2.3,0 a1.15,1.15 0 1,0 -2.3,0 Z", color)
+        }
+
+    /** Efeitos: prisma com as facetas. */
+    fun effects(color: Color, background: Color): ImageVector =
+        redesenhoIcon("Effects") {
+            traco("M12 3.6 19.4 18H4.6Z", color)
+            traco("M12 3.6V18M12 10.5 19.4 18M12 10.5 4.6 18", color)
+        }
+
+    /** Detalhe: lupa com aresta viva dentro. */
+    fun detail(color: Color, background: Color): ImageVector =
+        redesenhoIcon("Detail") {
+            traco("M3.8,10.6 a6.8,6.8 0 1,0 13.6,0 a6.8,6.8 0 1,0 -13.6,0 Z", color)
+            traco("m15.6 15.6 5 5", color)
+            traco("m6.8 13.4 2.4-3.4 1.9 2.2 2.1-2.8", color)
+        }
 }

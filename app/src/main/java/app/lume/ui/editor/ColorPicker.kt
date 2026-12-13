@@ -64,7 +64,11 @@ fun ColorPickerSection(
     onColorChange: (Int) -> Unit,
     onColorCommit: (Int) -> Unit,
     recentHexes: List<String>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // Prefixo dos testTags: vários seletores coexistem na seção
+    // Estilo (texto/contorno/sombra/fundo), então cada um leva o
+    // seu ("<prefixo>_hex", "<prefixo>_recent_colors").
+    testTagPrefix: String = "text_color"
 ) {
     val latestOnChange by rememberUpdatedState(onColorChange)
     val latestOnCommit by rememberUpdatedState(onColorCommit)
@@ -212,12 +216,12 @@ fun ColorPickerSection(
                 },
                 singleLine = true,
                 label = { Text("Hex") },
-                placeholder = { Text("#FF9A3D") },
+                placeholder = { Text("#FF6A1A") },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { applyHex() }),
                 modifier = Modifier
                     .weight(1f)
-                    .testTag("text_color_hex")
+                    .testTag("${testTagPrefix}_hex")
             )
         }
         // Recentes (só do seletor: pontinho da foto não entra aqui).
@@ -230,7 +234,7 @@ fun ColorPickerSection(
             )
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(LumeSpacing.xs),
-                modifier = Modifier.testTag("text_recent_colors")
+                modifier = Modifier.testTag("${testTagPrefix}_recent_colors")
             ) {
                 items(validRecents.size) { index ->
                     val argb = validRecents[index]

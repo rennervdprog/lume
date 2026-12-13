@@ -26,6 +26,52 @@ class TextOverlayTest {
     }
 
     @Test
+    fun newLayerFields_defaultsAndClamp() {
+        val overlay = TextOverlay(text = "Olá")
+        assertFalse(overlay.italic)
+        assertFalse(overlay.uppercase)
+        assertTrue(overlay.visible)
+        assertEquals(1f, overlay.opacity, 0.0001f)
+        assertEquals(
+            0f,
+            TextOverlay(opacity = -1f).clamped().opacity,
+            0.0001f
+        )
+        assertEquals(
+            1f,
+            TextOverlay(opacity = 2f).clamped().opacity,
+            0.0001f
+        )
+    }
+
+    @Test
+    fun uppercase_displayOnlyAndResetStyleKeepsLayer() {
+        val layer = TextOverlay(
+            text = "Olá",
+            italic = true,
+            uppercase = true,
+            visible = false,
+            opacity = 0.4f,
+            centerX = 0.3f,
+            centerY = 0.7f,
+            rotationDegrees = 12f,
+            curveArcDegrees = 40f
+        )
+        assertEquals("OLÁ", layer.displayText)
+        assertEquals("Olá", layer.text)
+        val reset = layer.resetStyle()
+        assertEquals("Olá", reset.text)
+        assertEquals(0.3f, reset.centerX, 0.0001f)
+        assertEquals(0.7f, reset.centerY, 0.0001f)
+        assertEquals(12f, reset.rotationDegrees, 0.0001f)
+        assertFalse(reset.visible)
+        assertFalse(reset.italic)
+        assertFalse(reset.uppercase)
+        assertEquals(1f, reset.opacity, 0.0001f)
+        assertEquals(0f, reset.curveArcDegrees, 0.0001f)
+    }
+
+    @Test
     fun fitScale_fits_returnsOne() {
         assertEquals(1f, fitScale(100f, 200f), 0.0001f)
         assertEquals(1f, fitScale(200f, 200f), 0.0001f)

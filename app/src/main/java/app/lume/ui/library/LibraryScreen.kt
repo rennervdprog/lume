@@ -510,7 +510,7 @@ fun PhotosTab(
                                         enabled = true,
                                         selected = filter == entry,
                                         borderColor = MaterialTheme.colorScheme
-                                            .surfaceContainerHighest,
+                                            .outlineVariant,
                                         selectedBorderColor = Color.Transparent
                                     ),
                                     modifier = Modifier.testTag(
@@ -1915,7 +1915,7 @@ private fun HomeWipeBanner(
             Surface(
                 onClick = onUsePreset,
                 shape = RoundedCornerShape(20.dp),
-                color = Color.White,
+                color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = 16.dp, bottom = 16.dp)
@@ -1923,7 +1923,7 @@ private fun HomeWipeBanner(
                 Text(
                     text = stringResource(R.string.library_use_preset),
                     style = MaterialTheme.typography.labelLarge,
-                    color = Color(0xFF111111),
+                    color = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                 )
             }

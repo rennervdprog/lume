@@ -42,6 +42,16 @@ class EditHistory(initial: Recipe = Recipe.IDENTITY) {
         current = recipe.clamped()
     }
 
+    /**
+     * Cancela o gesto em prévia (X do retoque do recorte): volta à
+     * receita de antes do primeiro [preview] sem empilhar nada no
+     * desfazer — como se o gesto não tivesse acontecido.
+     */
+    fun cancelPreview() {
+        gestureBase?.let { current = it }
+        gestureBase = null
+    }
+
     /** Confirma uma edição: empilha a receita anterior e limpa o redo. */
     fun commit(recipe: Recipe) {
         val next = recipe.clamped()
