@@ -136,28 +136,6 @@ object SolarizeIcons {
             )
             .build()
     }
-    val Blend: ImageVector by lazy {
-        ImageVector.Builder("Blend", 24.dp, 24.dp, 24f, 24f)
-            .addPath(
-                pathData = PathParser().parsePathString("M4,12 a5.5,5.5 0 1,0 11,0 a5.5,5.5 0 1,0 -11,0 Z").toNodes(),
-                stroke = SolidColor(Color.Black),
-                strokeLineWidth = 2f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
-            )
-            .addPath(
-                pathData = PathParser().parsePathString("M9,12 a5.5,5.5 0 1,0 11,0 a5.5,5.5 0 1,0 -11,0 Z").toNodes(),
-                stroke = SolidColor(Color.Black),
-                strokeLineWidth = 2f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
-            )
-            .addPath(
-                pathData = PathParser().parsePathString("M10.4,12 a1.6,1.6 0 1,0 3.2,0 a1.6,1.6 0 1,0 -3.2,0 Z").toNodes(),
-                fill = SolidColor(Color.Black)
-            )
-            .build()
-    }
     val History: ImageVector by lazy {
         ImageVector.Builder("History", 24.dp, 24.dp, 24f, 24f)
             .addPath(
@@ -726,13 +704,6 @@ object SolarizeIcons {
     fun text(color: Color, background: Color): ImageVector =
         redesenhoIcon("TextTool") {
             traco("M4.5 5.5h15M12 5.5V19M9 19h6", color)
-        }
-
-    /** Mistura: dois anéis sobrepostos, sem preenchimento. */
-    fun blend(color: Color, background: Color): ImageVector =
-        redesenhoIcon("BlendTool") {
-            traco("M2.8,12 a6.2,6.2 0 1,0 12.4,0 a6.2,6.2 0 1,0 -12.4,0 Z", color)
-            traco("M8.8,12 a6.2,6.2 0 1,0 12.4,0 a6.2,6.2 0 1,0 -12.4,0 Z", color)
         }
 
     /**

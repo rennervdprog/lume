@@ -7,7 +7,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -44,7 +43,6 @@ import app.lume.core.TextFont
 import app.lume.core.TextOverlay
 import app.lume.ui.editor.AdjustPanel
 import app.lume.ui.editor.BackgroundRetouchPanel
-import app.lume.ui.editor.BlendPanel
 import app.lume.ui.editor.CropPanel
 import app.lume.ui.editor.CropTab
 import app.lume.ui.editor.EditorTool
@@ -580,64 +578,6 @@ class LumePanelsUiTest {
     }
 
     @Test
-    fun painelMistura_mostraModosEOpacidade() {
-        // A prévia da segunda foto é o que faz o cartão mostrar
-        // "Trocar segunda foto": sem ela o cartão mostra "Escolher
-        // segunda foto" (é o que o teste do painel travado prova).
-        // O erro do CI era na linha do "Trocar segunda foto", não
-        // na da "Opacidade" — o rótulo nem estava composto, então
-        // rolar não resolveria: faltava a prévia, não a rolagem.
-        val blendPreview = ImageBitmap(100, 100)
-        composeRule.setContent {
-            LumeTheme {
-                BlendPanel(
-                    recipe = Recipe(blendMode = "multiply", blendOpacity = 0.8f),
-                    isPro = true,
-                    hasBlendPhoto = true,
-                    onPickBlendPhoto = {},
-                    onClearBlendPhoto = {},
-                    onApplyBlendMode = {},
-                    onBlendOpacityChange = {},
-                    onBlendOpacityFinished = {},
-                    onRequestPaywall = {},
-                    blendPreview = blendPreview
-                )
-            }
-        }
-        // 0.15.6: sem PanelHeader, então não há título "Mistura"
-        // neste painel isolado.
-        composeRule.onNodeWithText("Trocar segunda foto").assertIsDisplayed()
-        composeRule.onNodeWithText("Multiplicar").assertIsDisplayed()
-        composeRule.onNodeWithText("Opacidade").assertIsDisplayed()
-        uitestShot("20_mistura")
-    }
-
-    @Test
-    fun painelMistura_travadoAbrePaywall() {
-        var paywallRequested = false
-        composeRule.setContent {
-            LumeTheme {
-                BlendPanel(
-                    recipe = Recipe(),
-                    isPro = false,
-                    hasBlendPhoto = false,
-                    onPickBlendPhoto = {},
-                    onClearBlendPhoto = {},
-                    onApplyBlendMode = {},
-                    onBlendOpacityChange = {},
-                    onBlendOpacityFinished = {},
-                    onRequestPaywall = { paywallRequested = true },
-                )
-            }
-        }
-        composeRule.onNodeWithText("Escolher segunda foto").performClick()
-        Assert.assertTrue(paywallRequested)
-        // 0.15.6: a opacidade é sempre visível (desativada sem modo
-        // aplicado) — continua lá mesmo com a mistura travada.
-        composeRule.onNodeWithText("Opacidade").assertIsDisplayed()
-    }
-
-    @Test
     fun painelCortar_mostraAbasEGirar() {
         var cropTab by mutableStateOf(CropTab.CROP)
         composeRule.setContent {
@@ -1034,12 +974,12 @@ class LumePanelsUiTest {
     }
 
     @Test
-    fun editorTrilho_mostraSeisFerramentasComSelecionado() {
-        // Redesenho passo 1 (11/12): trilho principal na ordem
-        // aprovada — Predefinições, Cortar, Editar, Texto, Mistura,
-        // Histórico. O destaque é a barrinha laranja deslizante
-        // (sem pílula, preview de 11/12): afirma-se a estrutura, a
-        // ordem, a barrinha presente e o toque.
+    fun editorTrilho_mostraSeisFerramentasSemMistura() {
+        // Sem a Mistura (13/12): o trilho tem 6 itens de largura
+        // igual — Predefinições, Cortar, Editar, Texto, Remover,
+        // Histórico — sem buraco onde ela estava. Afirma-se a
+        // ausência dela, a ordem pelos centros, a barrinha do
+        // selecionado e o toque selecionando cada ferramenta.
         var selecionada = EditorTool.ADJUST
         composeRule.setContent {
             LumeTheme {
@@ -1051,32 +991,42 @@ class LumePanelsUiTest {
         }
         composeRule.onNodeWithTag("editor_tool_rail").assertIsDisplayed()
         composeRule.onNodeWithTag("editor_rail_indicator").assertExists()
+        composeRule.onNodeWithTag("editor_tool_BLEND").assertDoesNotExist()
+        composeRule.onNodeWithText("Mistura").assertDoesNotExist()
         // "Predefinições" é largo para o emulador de 320px: existe e
         // está na ordem (abaixo), mas pode cortar nas bordas.
         composeRule.onNodeWithText("Predefinições").assertExists()
         composeRule.onNodeWithText("Cortar").assertIsDisplayed()
         composeRule.onNodeWithText("Editar").assertIsDisplayed()
         composeRule.onNodeWithText("Texto").assertIsDisplayed()
-        composeRule.onNodeWithText("Mistura").assertIsDisplayed()
+        composeRule.onNodeWithText("Remover").assertIsDisplayed()
         composeRule.onNodeWithText("Histórico").assertIsDisplayed()
         // Ordem da esquerda para a direita, pelos centros dos itens.
-        val centros = listOf(
-            "editor_tool_FILTER", "editor_tool_CROP", "editor_tool_ADJUST",
-            "editor_tool_TEXT", "editor_tool_BLEND", "editor_tool_HISTORY"
-        ).map {
-            composeRule.onNodeWithTag(it)
+        val ordem = listOf(
+            "editor_tool_FILTER" to EditorTool.FILTER,
+            "editor_tool_CROP" to EditorTool.CROP,
+            "editor_tool_ADJUST" to EditorTool.ADJUST,
+            "editor_tool_TEXT" to EditorTool.TEXT,
+            "editor_tool_REMOVE_BG" to EditorTool.REMOVE_BG,
+            "editor_tool_HISTORY" to EditorTool.HISTORY
+        )
+        val centros = ordem.map { (tag, _) ->
+            composeRule.onNodeWithTag(tag)
                 .fetchSemanticsNode().boundsInRoot.center.x
         }
         Assert.assertTrue(
             "o trilho deveria estar na ordem aprovada: $centros",
             centros.zipWithNext().all { (a, b) -> a < b }
         )
-        composeRule.onNodeWithText("Texto").performClick()
-        Assert.assertEquals(
-            "o toque deveria selecionar a ferramenta",
-            EditorTool.TEXT,
-            selecionada
-        )
+        // Cada item abre a sua ferramenta pelo toque.
+        for ((tag, tool) in ordem) {
+            composeRule.onNodeWithTag(tag).performClick()
+            Assert.assertEquals(
+                "o toque em $tag deveria selecionar $tool",
+                tool,
+                selecionada
+            )
+        }
     }
 
     @Test

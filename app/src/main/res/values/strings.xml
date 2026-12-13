@@ -33,8 +33,6 @@
     <string name="paywall_feature_blur_skin_desc">Desfoque de fundo e pele suave.</string>
     <string name="paywall_feature_effects_title">Efeitos artísticos</string>
     <string name="paywall_feature_effects_desc">10 efeitos com intensidade.</string>
-    <string name="paywall_feature_blend_title">Mistura</string>
-    <string name="paywall_feature_blend_desc">Segunda foto com 8 modos.</string>
     <string name="paywall_hide_all_features">Esconder todos os recursos</string>
     <string name="paywall_show_all_features">Ver todos os recursos</string>
     <string name="paywall_test_options">Opções de teste</string>
@@ -152,12 +150,7 @@
     <string name="editor_green">Verde</string>
     <string name="editor_blue">Azul</string>
     <string name="editor_pro_channel">Canal Pro</string>
-    <string name="editor_blend_intro">Uma segunda foto sobre a primeira. Escolha a foto, o modo e a opacidade.</string>
-    <string name="editor_blend_change_photo">Trocar segunda foto</string>
-    <string name="editor_blend_choose_photo">Escolher segunda foto</string>
-    <string name="editor_blend_none">Sem mistura</string>
     <string name="editor_opacity">Opacidade</string>
-    <string name="editor_blend_no_photo_hint">Sem a segunda foto, o modo não aparece na foto — escolha uma foto para ver a mistura.</string>
     <string name="editor_geometry">Geometria</string>
     <string name="editor_history_clear_all">Limpar tudo</string>
     <string name="editor_history_empty">Nenhuma edição ainda. Mexa num controle ou aplique um preset — cada passo aparece aqui para remover um só.</string>
@@ -358,7 +351,6 @@
     <string name="editor_adjust_rgb_red">Vermelho</string>
     <string name="editor_adjust_luminance">Luminância</string>
     <string name="editor_hsl_channel_label">%1$s · %2$s</string>
-    <string name="editor_tool_blend_mode">Mistura · %1$s</string>
     <string name="editor_tool_crop_straighten">Cortar · Corrigir</string>
     <string name="editor_tool_crop_rotate">Cortar · Girar</string>
     <string name="editor_no_photo_open">Nenhuma foto aberta</string>

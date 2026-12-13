@@ -41,8 +41,6 @@
     <string name="paywall_feature_blur_skin_desc">背景のボケと滑らかな肌。</string>
     <string name="paywall_feature_effects_title">芸術的効果</string>
     <string name="paywall_feature_effects_desc">強さ調整付きのエフェクト10種類。</string>
-    <string name="paywall_feature_blend_title">ブレンド</string>
-    <string name="paywall_feature_blend_desc">2枚目の写真を8つのモードで合成。</string>
     <string name="paywall_hide_all_features">すべての機能を非表示にする</string>
     <string name="paywall_show_all_features">すべての機能を表示する</string>
     <string name="paywall_test_options">テスト用オプション</string>
@@ -173,12 +171,7 @@
     <string name="editor_blue">青</string>
     <!-- TODO(i18n): Proチャンネル; confirmar. -->
     <string name="editor_pro_channel">Proチャンネル</string>
-    <string name="editor_blend_intro">最初の写真の上に2枚目の写真を重ねます。写真、モード、不透明度を選択してください。</string>
-    <string name="editor_blend_change_photo">2枚目の写真を変更する</string>
-    <string name="editor_blend_choose_photo">2枚目の写真を選ぶ</string>
-    <string name="editor_blend_none">ブレンドなし</string>
     <string name="editor_opacity">不透明度</string>
-    <string name="editor_blend_no_photo_hint">2枚目の写真がないと、そのモードは写真に表示されません。写真を1枚選んで、合成された様子をご覧ください。</string>
     <string name="editor_geometry">ジオメトリ</string>
     <string name="editor_history_clear_all">すべてクリア</string>
     <string name="editor_history_empty">まだ編集は行っていません。コントロールを調整するか、プリセットを適用してください。各ステップは、1つずつ削除するためにここに表示されます。</string>
@@ -402,7 +395,6 @@
     <string name="editor_adjust_rgb_red">赤</string>
     <string name="editor_adjust_luminance">輝度</string>
     <string name="editor_hsl_channel_label">%1$s・%2$s</string>
-    <string name="editor_tool_blend_mode">ブレンド・%1$s</string>
     <string name="editor_tool_crop_straighten">切り抜き・補正</string>
     <string name="editor_tool_crop_rotate">切り抜き・回転</string>
     <string name="editor_no_photo_open">開いている写真はありません</string>

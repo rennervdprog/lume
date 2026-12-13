@@ -17,15 +17,14 @@ account, and never shows ads or watermarks.
 Open a photo and edit: light, color, tone curves, HSL, levels, white
 balance, haze, gamma, clarity, vignette, grain and blur. Crop to any
 aspect ratio, straighten, rotate and flip. Add text with fonts, styles,
-colors, outline, shadow and curves. Blend a second photo over the first
-with 8 modes. Everything you do is saved in an edit history, so you can
+colors, outline, shadow and curves. Everything you do is saved in an edit history, so you can
 remove a single step without losing the rest.
 
 FREE, FOREVER
 - 36 built-in presets, plus collections in the app
 - Full light and color tools, tone curves (Master + RGB) and 4 HSL channels
 - Import your own LUTs (.cube) from any photographer or pack
-- Text layers, crop, geometry and double exposure
+- Text layers, crop and geometry
 - High-resolution export (JPEG, quality 92) to the Solarize folder in your gallery — your original photo is never changed
 - Edit history on the device, camera with live presets, and 12 sample photos to try everything
 - No account, no ads, no watermark — your photos never leave your device

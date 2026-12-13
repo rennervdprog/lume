@@ -34,8 +34,6 @@
     <string name="paywall_feature_blur_skin_desc">Background blur and smooth skin.</string>
     <string name="paywall_feature_effects_title">Artistic effects</string>
     <string name="paywall_feature_effects_desc">10 effects with intensity.</string>
-    <string name="paywall_feature_blend_title">Blend</string>
-    <string name="paywall_feature_blend_desc">A second photo with 8 modes.</string>
     <string name="paywall_hide_all_features">Hide all features</string>
     <string name="paywall_show_all_features">See all features</string>
     <string name="paywall_test_options">Test options</string>
@@ -153,12 +151,7 @@
     <string name="editor_green">Green</string>
     <string name="editor_blue">Blue</string>
     <string name="editor_pro_channel">Pro channel</string>
-    <string name="editor_blend_intro">A second photo over the first. Pick the photo, the mode, and the opacity.</string>
-    <string name="editor_blend_change_photo">Change second photo</string>
-    <string name="editor_blend_choose_photo">Choose second photo</string>
-    <string name="editor_blend_none">No blend</string>
     <string name="editor_opacity">Opacity</string>
-    <string name="editor_blend_no_photo_hint">Without a second photo, the mode won\'t show — choose a photo to see the blend.</string>
     <string name="editor_geometry">Geometry</string>
     <string name="editor_history_clear_all">Clear all</string>
     <string name="editor_history_empty">No edits yet. Move a control or apply a preset — each step shows up here so you can remove just one.</string>
@@ -359,7 +352,6 @@
     <string name="editor_adjust_rgb_red">Red</string>
     <string name="editor_adjust_luminance">Luminance</string>
     <string name="editor_hsl_channel_label">%1$s · %2$s</string>
-    <string name="editor_tool_blend_mode">Blend · %1$s</string>
     <string name="editor_tool_crop_straighten">Crop · Straighten</string>
     <string name="editor_tool_crop_rotate">Crop · Rotate</string>
     <string name="editor_no_photo_open">No photo open</string>

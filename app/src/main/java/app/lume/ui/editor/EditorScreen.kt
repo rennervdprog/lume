@@ -141,7 +141,6 @@ import app.lume.core.RetouchZoom
 import app.lume.core.TextFont
 import app.lume.core.TextOverlay
 import app.lume.imaging.TextOverlayDraw
-import app.lume.imaging.BlendMode
 import app.lume.imaging.PresetQr
 import app.lume.imaging.ShareHelper
 import app.lume.ui.components.ShowMessageAsSnackbar
@@ -534,7 +533,7 @@ fun EditorScreen(
             selectedTextIndex = 0
         }
     }
-    // O dividido só vive em Ajustar/Filtro/Mistura/Histórico: ao
+    // O dividido só vive em Ajustar/Filtro/Remover/Histórico: ao
     // trocar para Cortar ou Texto (trilho, arrastar no trilho ou
     // deep-link da Home), ele desliga sozinho — a top bar dessas
     // ferramentas é o modo "confirmar" e a moldura de corte é dona
@@ -580,15 +579,6 @@ fun EditorScreen(
     ) { uri ->
         if (uri != null) {
             viewModel.importLut(uri)
-        }
-    }
-
-    // Segunda foto da Mistura: só imagem; a decodificação é do ViewModel.
-    val blendPhotoLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent()
-    ) { uri ->
-        if (uri != null) {
-            viewModel.pickBlendPhoto(uri)
         }
     }
 
@@ -748,9 +738,6 @@ fun EditorScreen(
         }
         EditorTool.FILTER -> stringResource(R.string.editor_tool_filter)
         EditorTool.TEXT -> stringResource(R.string.editor_tool_text)
-        EditorTool.BLEND -> BlendMode.fromId(state.recipe.blendMode)?.let {
-            stringResource(R.string.editor_tool_blend_mode, it.label)
-        } ?: stringResource(R.string.editor_tool_blend)
         EditorTool.REMOVE_BG -> if (retouchOpen) {
             stringResource(R.string.editor_retouch_title)
         } else {
@@ -2547,19 +2534,6 @@ fun EditorScreen(
                             scrollToPresetName = shuffleTargetName,
                             shuffleNonce = shuffleNonce
                         )
-                        EditorTool.BLEND -> BlendPanel(
-                            recipe = state.recipe,
-                            isPro = state.isPro,
-                            hasBlendPhoto = state.hasBlendPhoto,
-                            onPickBlendPhoto = { blendPhotoLauncher.launch("image/*") },
-                            onClearBlendPhoto = { viewModel.clearBlendPhoto() },
-                            onApplyBlendMode = { viewModel.applyBlendMode(it) },
-                            onBlendOpacityChange = { viewModel.updateBlendOpacity(it) },
-                            onBlendOpacityFinished = { viewModel.commitBlendOpacity() },
-                            onRequestPaywall = { viewModel.requestPaywall() },
-                            preview = state.preview,
-                            blendPreview = state.blendPreview
-                        )
                         EditorTool.REMOVE_BG -> if (retouchOpen) {
                             BackgroundRetouchPanel(
                                 mode = RetouchMode.valueOf(
@@ -3002,7 +2976,7 @@ fun EditorScreen(
  * atrás, e a API é 31+). Acima da foto, some na foto cheia. Com o
  * painel de uma ferramenta MODAL aberto (Cortar/Texto): X à esquerda,
  * título no meio, ✓ à direita. Com o painel de uma ferramenta AO VIVO
- * (Ajustar/Filtro/Mistura/Histórico) ou com o painel fechado: Voltar,
+ * (Ajustar/Filtro/Remover/Histórico) ou com o painel fechado: Voltar,
  * título centralizado (só com o painel aberto), desfazer/refazer e
  * Exportar — sempre visíveis. Os gestos são os mesmos dos botões
  * flutuantes que ela substitui: o X pede segurar 0,5s quando a
@@ -3015,7 +2989,7 @@ fun EditorScreen(
  * título · ✓ quando o painel de uma ferramenta modal (Cortar/Texto)
  * está aberto e Voltar/título/desfazer/refazer/Exportar nos demais
  * casos — `panelLive` marca as ferramentas ao vivo (Ajustar/Filtro/
- * Mistura/Histórico), que aplicam na hora e não têm ✕/✓. `internal`
+ * Remover/Histórico), que aplicam na hora e não têm ✕/✓. `internal`
  * para o teste de UI ([LumePanelsUiTest]) renderizá-la isolada — o
  * EditorScreen inteiro exige foto + ViewModel + GL, que o teste não
  * tem.

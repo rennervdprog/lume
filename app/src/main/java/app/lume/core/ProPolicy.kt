@@ -55,9 +55,7 @@ enum class Feature {
     /** Desfoque gaussiano + suavizar pele (0.14.0). */
     BLUR_SKIN,
     /** Os 10 efeitos artísticos (0.14.0). */
-    ARTISTIC_EFFECTS,
-    /** Mistura / dupla exposição (0.14.0). */
-    BLEND_MODES
+    ARTISTIC_EFFECTS
 }
 
 object ProPolicy {
@@ -152,7 +150,6 @@ object ProPolicy {
         PaywallRow("Ajustar Pro", "—", "Níveis, balanço, névoa, gama e giro de cor"),
         PaywallRow("Desfoque e pele", "—", "Desfoque e suavizar pele"),
         PaywallRow("Efeitos artísticos", "—", "10 efeitos"),
-        PaywallRow("Mistura", "—", "Dupla exposição"),
         PaywallRow("Efeitos e detalhe", "Total", "Total"),
         PaywallRow("Cortar e proporções", "Total", "Total"),
         PaywallRow("Geometria", "Básico", "Completa + correção de lente"),
