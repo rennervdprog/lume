@@ -1025,8 +1025,8 @@ object FaceAutoMath {
                     // (lumDrop grande) — fica; e o anel de pele
                     // em volta dela não passa, porque a
                     // vermelhidão absoluta dele é a da pele.
-                    if (score > 48f && redExcess > 22 &&
-                        redness > 70 && lumDrop < 26f
+                    if (score > 48f && redExcess > 14 &&
+                        redness > 70 && lumDrop < 45f
                     ) {
                         candidates.add(Candidate(x, y, score))
                     }
