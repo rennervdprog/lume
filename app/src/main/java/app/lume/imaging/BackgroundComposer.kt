@@ -113,7 +113,7 @@ object BackgroundComposer {
      * o xadrez do preview (calculado por célula no laço) ou o
      * transparente do arquivo (o alfa sai no blend).
      */
-    private fun backgroundPixels(
+    internal fun backgroundPixels(
         source: Bitmap,
         settings: BackgroundRemoval,
         checkerboard: Boolean
@@ -226,12 +226,12 @@ object BackgroundComposer {
         return AlphaMask(bitmap.width, bitmap.height, alpha)
     }
 
-    private fun checkerColor(x: Int, y: Int, cell: Int): Int {
+    internal fun checkerColor(x: Int, y: Int, cell: Int): Int {
         val dark = ((x / cell) + (y / cell)) % 2 == 0
         return if (dark) 0xFF3A3A40.toInt() else 0xFFC9C9CF.toInt()
     }
 
-    private fun blendOver(
+    internal fun blendOver(
         subject: Int,
         background: Int,
         alpha: Float,
@@ -254,5 +254,260 @@ object BackgroundComposer {
         val b = ((subject and 0xFF) * alpha +
             (background and 0xFF) * inverse).roundToInt()
         return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+    }
+}
+
+/** Retângulo de pixels inclusivo ([left]..[right], [top]..[bottom]). */
+data class PixelRect(
+    val left: Int,
+    val top: Int,
+    val right: Int,
+    val bottom: Int
+) {
+    val isEmpty: Boolean get() = right < left || bottom < top
+
+    fun expanded(margin: Int, width: Int, height: Int): PixelRect =
+        PixelRect(
+            left = (left - margin).coerceIn(0, width - 1),
+            top = (top - margin).coerceIn(0, height - 1),
+            right = (right + margin).coerceIn(0, width - 1),
+            bottom = (bottom + margin).coerceIn(0, height - 1)
+        )
+
+    fun union(other: PixelRect): PixelRect = if (isEmpty) {
+        other
+    } else if (other.isEmpty) {
+        this
+    } else {
+        PixelRect(
+            left = minOf(left, other.left),
+            top = minOf(top, other.top),
+            right = maxOf(right, other.right),
+            bottom = maxOf(bottom, other.bottom)
+        )
+    }
+
+    companion object {
+        val EMPTY: PixelRect = PixelRect(0, 0, -1, -1)
+    }
+}
+
+/**
+ * Compositor ao vivo do Retocar recorte: mantém a foto já com
+ * cor+geometria, o fundo e a saída compostos, e a cada movimento
+ * do dedo recompõe SÓ o retângulo sujo do traço (expandido pelo
+ * espalhamento do feather) em vez do preview inteiro de até
+ * 2048px. A matemática é a mesma do [BackgroundComposer.compose]
+ * (aperto → feather → bilinear → blend, xadrez no transparente):
+ * o feather de região é exato
+ * ([BackgroundMaskMath.featherTightenedRegion]) e o resultado
+ * pixel a pixel é idêntico ao render completo — o ✓, o
+ * Histórico e a exportação não mudam.
+ *
+ * Três bitmaps de saída em rodízio: o que está na tela nunca é o
+ * que está sendo escrito (a tela pode estar desenhando o
+ * anterior numa recomposição em voo). Bitmaps da sessão não são
+ * reciclados ao descartar — só perdem a referência, para nunca
+ * reciclar o que ainda está exibido.
+ *
+ * Confinado à thread do laço de prévia do ViewModel.
+ */
+class RetouchLiveComposer(
+    private val source: Bitmap,
+    private val settings: BackgroundRemoval
+) {
+    val width: Int = source.width
+    val height: Int = source.height
+
+    private val sourcePixels = IntArray(width * height).also {
+        source.getPixels(it, 0, width, 0, 0, width, height)
+    }
+    private val blurPixels: IntArray? =
+        if (settings.kind == BackgroundKind.BLUR) {
+            BackgroundComposer.backgroundPixels(
+                source, settings, checkerboard = true
+            )
+        } else {
+            null
+        }
+    private val solidBackground: Int? = when (settings.kind) {
+        BackgroundKind.WHITE -> 0xFFFFFFFF.toInt()
+        BackgroundKind.BLACK -> 0xFF000000.toInt()
+        BackgroundKind.COLOR ->
+            settings.colorArgb or 0xFF000000.toInt()
+        else -> null
+    }
+    private val checkerCell = maxOf(8, minOf(width, height) / 48)
+    private val outputPixels = IntArray(width * height)
+    private val outputs = Array(3) {
+        Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    }
+    private var publishIndex = 0
+    private var recentDirty: List<PixelRect> = emptyList()
+    private var composed = false
+
+    /** Último bitmap publicado (conteúdo atual da saída). */
+    fun currentBitmap(): Bitmap = outputs[publishIndex]
+
+    /**
+     * Composição completa pelo caminho oficial do
+     * [BackgroundComposer.compose] (entrar no retoque, desfazer,
+     * cancelar traço no 2º dedo): sincroniza os três bitmaps.
+     */
+    fun composeFull(mask: AlphaMask): Bitmap {
+        val full = BackgroundComposer.compose(
+            source, mask, settings, checkerboard = true
+        )
+        full.getPixels(outputPixels, 0, width, 0, 0, width, height)
+        if (full !== source) full.recycle()
+        for (bitmap in outputs) {
+            bitmap.setPixels(
+                outputPixels, 0, width, 0, 0, width, height
+            )
+        }
+        recentDirty = listOf(
+            PixelRect(0, 0, width - 1, height - 1)
+        )
+        composed = true
+        return outputs[publishIndex]
+    }
+
+    /**
+     * Recompõe só a vizinhança de [changedMaskRect] (região da
+     * máscara transformada onde o alfa mudou) e publica o próximo
+     * bitmap do rodízio. Sem composição completa prévia, cai para
+     * [composeFull].
+     */
+    fun composeDirty(
+        mask: AlphaMask,
+        changedMaskRect: PixelRect
+    ): Bitmap {
+        if (!composed || changedMaskRect.isEmpty) {
+            return composeFull(mask)
+        }
+        val maskWidth = mask.width
+        val maskHeight = mask.height
+        val radius = BackgroundMaskMath.featherRadiusPx(
+            settings.feather, maskWidth, maskHeight
+        )
+        // Região da máscara cujo feather pode ter mudado:
+        // espalhamento do blur + 1 da amostragem bilinear.
+        val spread = BackgroundMaskMath.featherSpreadPx(radius)
+        val maskRect = changedMaskRect.expanded(
+            spread + 2, maskWidth, maskHeight
+        )
+        // Retângulo de saída que amostra essa região da máscara.
+        val outRect = PixelRect(
+            left = maskToOutput(maskRect.left, maskWidth, width) - 2,
+            top = maskToOutput(maskRect.top, maskHeight, height) - 2,
+            right = maskToOutput(maskRect.right, maskWidth, width) + 2,
+            bottom = maskToOutput(
+                maskRect.bottom, maskHeight, height
+            ) + 2
+        ).expanded(0, width, height)
+        // Amostras da máscara que o retângulo de saída lê.
+        val sampleRect = PixelRect(
+            left = outputToMask(outRect.left, width, maskWidth) - 1,
+            top = outputToMask(outRect.top, height, maskHeight) - 1,
+            right = outputToMask(outRect.right, width, maskWidth) + 1,
+            bottom = outputToMask(
+                outRect.bottom, height, maskHeight
+            ) + 1
+        ).expanded(0, maskWidth, maskHeight)
+        val alpha = BackgroundMaskMath.featherTightenedRegion(
+            mask.alpha, maskWidth, maskHeight, radius,
+            sampleRect.left, sampleRect.top,
+            sampleRect.right, sampleRect.bottom
+        )
+        val regionWidth = sampleRect.right - sampleRect.left + 1
+        val x0Map = IntArray(width)
+        val x1Map = IntArray(width)
+        val fxMap = FloatArray(width)
+        for (x in outRect.left..outRect.right) {
+            val maskX = if (width <= 1) {
+                0f
+            } else {
+                x.toFloat() / (width - 1) * (maskWidth - 1)
+            }
+            val x0 = maskX.toInt().coerceIn(0, maskWidth - 1)
+            x0Map[x] = x0 - sampleRect.left
+            x1Map[x] = minOf(x0 + 1, maskWidth - 1) - sampleRect.left
+            fxMap[x] = maskX - x0
+        }
+        for (y in outRect.top..outRect.bottom) {
+            val maskY = if (height <= 1) {
+                0f
+            } else {
+                y.toFloat() / (height - 1) * (maskHeight - 1)
+            }
+            val y0 = maskY.toInt().coerceIn(0, maskHeight - 1)
+            val y1 = minOf(y0 + 1, maskHeight - 1)
+            val fy = maskY - y0
+            val rowTop = (y0 - sampleRect.top) * regionWidth
+            val rowBottom = (y1 - sampleRect.top) * regionWidth
+            val row = y * width
+            for (x in outRect.left..outRect.right) {
+                val fx = fxMap[x]
+                val top = alpha[rowTop + x0Map[x]] * (1f - fx) +
+                    alpha[rowTop + x1Map[x]] * fx
+                val bottom = alpha[rowBottom + x0Map[x]] * (1f - fx) +
+                    alpha[rowBottom + x1Map[x]] * fx
+                val a = (top * (1f - fy) + bottom * fy)
+                    .coerceIn(0f, 1f)
+                val index = row + x
+                val bg = blurPixels?.get(index)
+                    ?: solidBackground
+                    ?: BackgroundComposer.checkerColor(
+                        x, y, checkerCell
+                    )
+                outputPixels[index] = BackgroundComposer.blendOver(
+                    sourcePixels[index], bg, a, transparent = false
+                )
+            }
+        }
+        // Publica no próximo bitmap do rodízio, sincronizando
+        // também as regiões sujas recentes (ele está até duas
+        // publicações atrás).
+        publishIndex = (publishIndex + 1) % outputs.size
+        var syncRect = outRect
+        for (rect in recentDirty) syncRect = syncRect.union(rect)
+        writeRect(outputs[publishIndex], syncRect)
+        recentDirty = (listOf(outRect) + recentDirty).take(2)
+        return outputs[publishIndex]
+    }
+
+    private fun writeRect(bitmap: Bitmap, rect: PixelRect) {
+        if (rect.isEmpty) return
+        val rectWidth = rect.right - rect.left + 1
+        for (y in rect.top..rect.bottom) {
+            bitmap.setPixels(
+                outputPixels, y * width + rect.left, width,
+                rect.left, y, rectWidth, 1
+            )
+        }
+    }
+
+    /** Coordenada da máscara → coordenada de saída (mesma escala do compose). */
+    private fun maskToOutput(
+        maskCoord: Int,
+        maskSize: Int,
+        outputSize: Int
+    ): Int = if (maskSize <= 1) {
+        0
+    } else {
+        (maskCoord.toFloat() / (maskSize - 1) * (outputSize - 1))
+            .roundToInt()
+    }
+
+    /** Coordenada de saída → coordenada da máscara amostrada. */
+    private fun outputToMask(
+        outputCoord: Int,
+        outputSize: Int,
+        maskSize: Int
+    ): Int = if (outputSize <= 1) {
+        0
+    } else {
+        (outputCoord.toFloat() / (outputSize - 1) * (maskSize - 1))
+            .roundToInt()
     }
 }
