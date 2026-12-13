@@ -935,7 +935,7 @@ object FaceAutoMath {
                 skinDetail += detail * sw
             }
             val tw = teethMask[i].toDouble() *
-                FaceRetouchMath.teethColorGate(pixels[i])
+                teethMeasureGate(pixels[i])
             if (tw > 0.05) {
                 teethWeight += tw
                 teethBright += luminance(pixels[i]) * tw
@@ -1018,10 +1018,15 @@ object FaceAutoMath {
                                 FaceRetouchMath.green(l))
                     val lumDrop = luminance(l) - luminance(p)
                     val score = redExcess + rednessExcess * 1.4f
-                    // Espinha: vermelha e levantada. Pinta/sarda:
-                    // escura (lumDrop grande) — fica.
-                    if (score > 42f && redExcess > 16 &&
-                        lumDrop < 26f
+                    val redness = FaceRetouchMath.red(p) -
+                        FaceRetouchMath.green(p)
+                    // Espinha: vermelha de verdade no próprio
+                    // pixel e levantada. Pinta/sarda: escura
+                    // (lumDrop grande) — fica; e o anel de pele
+                    // em volta dela não passa, porque a
+                    // vermelhidão absoluta dele é a da pele.
+                    if (score > 48f && redExcess > 22 &&
+                        redness > 70 && lumDrop < 26f
                     ) {
                         candidates.add(Candidate(x, y, score))
                     }
@@ -1053,6 +1058,26 @@ object FaceAutoMath {
             )
         }
         return chosen
+    }
+
+    /**
+     * Portão de MEDIÇÃO do dente (dose do Auto): mais largo que
+     * o portão de clarear — dente amarelado/escuro precisa
+     * entrar na medição para a dose subir; lábio/gengiva
+     * (saturação alta) e sombra da boca ficam fora.
+     */
+    private fun teethMeasureGate(pixel: Int): Float {
+        val r = FaceRetouchMath.red(pixel)
+        val g = FaceRetouchMath.green(pixel)
+        val b = FaceRetouchMath.blue(pixel)
+        val maxC = max(r, max(g, b)).toFloat()
+        val minC = min(r, min(g, b)).toFloat()
+        val saturation = if (maxC <= 0f) 0f else (maxC - minC) / maxC
+        val bright = FaceRetouchMath.smoothstep(55f, 115f, maxC)
+        val pale = 1f - FaceRetouchMath.smoothstep(
+            0.45f, 0.65f, saturation
+        )
+        return bright * pale
     }
 
     private fun luminance(pixel: Int): Float =
