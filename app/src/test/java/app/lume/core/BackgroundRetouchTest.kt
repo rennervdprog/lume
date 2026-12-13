@@ -1,6 +1,7 @@
 package app.lume.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
@@ -317,5 +318,213 @@ class BackgroundRetouchTest {
         history.cancelPreview()
         assertEquals(0f, history.current.exposure, 0.001f)
         assertTrue(!history.canUndo)
+    }
+
+    // ---- Pincel ao vivo (13/12): o efeito tem que aparecer
+    // DURANTE o arrasto, não só ao soltar o dedo. ----
+
+    @Test
+    fun filaAoVivo_publicaIntermediarioSemCancelarEmVoo() {
+        // Simula o arrasto: prévias chegam enquanto um render
+        // roda. O render em voo termina e publica o estado
+        // intermediário; só a prévia mais recente fica pendente.
+        val queue = LatestOnlyQueue<Int>()
+        val owner = queue.submit(1)
+        assertTrue(owner != null)
+        // Arrasto continua: 2, 3, 4 chegam com o render 1 em voo.
+        assertNull(queue.submit(2))
+        assertNull(queue.submit(3))
+        assertNull(queue.submit(4))
+        // Render 1 publica (intermediário, antes do fim do
+        // toque) e o próximo é o mais recente — 2 e 3, que o
+        // dedo já passou, são descartados sem travar a fila.
+        assertEquals(4, queue.next(owner!!))
+        // Render 4 publica e a fila fica livre para o próximo
+        // traço começar um laço novo.
+        assertNull(queue.next(owner))
+        assertTrue(queue.submit(5) != null)
+    }
+
+    @Test
+    fun filaAoVivo_renderCompletoDescartaPendente() {
+        val queue = LatestOnlyQueue<Int>()
+        val owner = queue.submit(1)!!
+        assertNull(queue.submit(2))
+        // Confirmar/cancelar/slider: render completo assume e o
+        // pendente do pincel não roda depois por cima dele.
+        queue.clearPending()
+        assertNull(queue.next(owner))
+    }
+
+    @Test
+    fun filaAoVivo_lacoVelhoNaoConsomePendenteAposReset() {
+        val queue = LatestOnlyQueue<Int>()
+        val oldOwner = queue.submit(1)!!
+        // Troca de foto no meio do render.
+        queue.reset()
+        val newOwner = queue.submit(2)!!
+        assertNull(queue.submit(3))
+        // O laço velho termina: não consome o 3 nem libera a fila.
+        assertNull(queue.next(oldOwner))
+        assertEquals(3, queue.next(newOwner))
+        assertNull(queue.next(newOwner))
+    }
+
+    @Test
+    fun extensao_arrastoGanhandoPontosEIncremental() {
+        val applied = listOf(
+            stroke(RetouchMode.ERASE, 0.2f to 0.5f, 0.3f to 0.5f)
+        )
+        val next = listOf(
+            stroke(
+                RetouchMode.ERASE,
+                0.2f to 0.5f, 0.3f to 0.5f, 0.45f to 0.55f
+            )
+        )
+        val extension = BackgroundRetouchMath.extensionOf(
+            applied, next
+        )
+        assertEquals(2, extension?.fromPoint)
+        assertEquals(next.last(), extension?.stroke)
+        // Região suja inclui o ponto anterior ao pedaço novo.
+        assertEquals(2, extension?.dirtyPoints?.size)
+    }
+
+    @Test
+    fun extensao_tracoNovoDeApagarERestaurarEIncremental() {
+        val applied = listOf(
+            stroke(RetouchMode.ERASE, 0.2f to 0.5f)
+        )
+        val next = applied + stroke(
+            RetouchMode.RESTORE, 0.6f to 0.5f, 0.7f to 0.5f
+        )
+        val extension = BackgroundRetouchMath.extensionOf(
+            applied, next
+        )
+        assertEquals(0, extension?.fromPoint)
+        assertEquals(next.last(), extension?.stroke)
+    }
+
+    @Test
+    fun extensao_desfazerCancelarECorParecidaNaoSaoIncrementais() {
+        val one = listOf(stroke(RetouchMode.ERASE, 0.2f to 0.5f))
+        val two = one + stroke(RetouchMode.ERASE, 0.6f to 0.5f)
+        // Desfazer / 2º dedo cancelando: lista encolhe.
+        assertNull(BackgroundRetouchMath.extensionOf(two, one))
+        assertNull(
+            BackgroundRetouchMath.extensionOf(one, emptyList())
+        )
+        // Cor parecida é flood fill, não carimbo.
+        assertNull(
+            BackgroundRetouchMath.extensionOf(
+                one,
+                one + stroke(RetouchMode.SIMILAR_COLOR, 0.6f to 0.5f)
+            )
+        )
+        // Mesmo tamanho sem ganhar ponto, ou raio trocado no meio.
+        assertNull(BackgroundRetouchMath.extensionOf(one, one))
+        assertNull(
+            BackgroundRetouchMath.extensionOf(
+                one,
+                listOf(
+                    stroke(
+                        RetouchMode.ERASE,
+                        0.2f to 0.5f, 0.3f to 0.5f,
+                        radius = 0.09f
+                    )
+                )
+            )
+        )
+    }
+
+    @Test
+    fun carimboIncremental_identicoAoTracoInteiro() {
+        // Pintar em lotes durante o arrasto (ponto a ponto, como
+        // as prévias chegam) tem que dar o MESMO alfa que aplicar
+        // o traço final de uma vez — senão o que se vê ao vivo
+        // mudaria ao confirmar.
+        val w = 160
+        val h = 120
+        val points = listOf(
+            0.1f to 0.2f, 0.25f to 0.35f, 0.4f to 0.3f,
+            0.55f to 0.55f, 0.7f to 0.5f, 0.85f to 0.75f
+        )
+        val full = stroke(RetouchMode.ERASE, *points.toTypedArray())
+        val expected = BackgroundRetouchMath.applyStrokes(
+            FloatArray(w * h) { 1f }, w, h, listOf(full), null
+        )
+        val live = FloatArray(w * h) { 1f }
+        var applied = emptyList<RetouchStroke>()
+        for (count in 1..points.size) {
+            val next = listOf(
+                stroke(
+                    RetouchMode.ERASE,
+                    *points.subList(0, count).toTypedArray()
+                )
+            )
+            val extension = BackgroundRetouchMath.extensionOf(
+                applied, next
+            )!!
+            BackgroundRetouchMath.stampStrokeFrom(
+                live, w, h, extension.stroke,
+                target = 0f, fromPoint = extension.fromPoint
+            )
+            applied = next
+            // Intermediário já apagou até o ponto atual: o efeito
+            // existe antes do fim do toque.
+            val point = points[count - 1]
+            val cx = (point.first * (w - 1)).toInt()
+            val cy = (point.second * (h - 1)).toInt()
+            assertEquals(0f, live[cy * w + cx], 0.001f)
+        }
+        for (index in expected.indices) {
+            assertEquals(expected[index], live[index], 0.0001f)
+        }
+    }
+
+    @Test
+    fun carimboIncremental_restaurarSobreApagadoIdentico() {
+        val w = 120
+        val h = 90
+        val erase = stroke(
+            RetouchMode.ERASE, 0.1f to 0.5f, 0.9f to 0.5f,
+            radius = 0.08f
+        )
+        val restorePoints = listOf(
+            0.3f to 0.5f, 0.5f to 0.45f, 0.7f to 0.5f
+        )
+        val restore = stroke(
+            RetouchMode.RESTORE, *restorePoints.toTypedArray(),
+            radius = 0.05f
+        )
+        val expected = BackgroundRetouchMath.applyStrokes(
+            FloatArray(w * h) { 1f }, w, h,
+            listOf(erase, restore), null
+        )
+        val live = BackgroundRetouchMath.applyStrokes(
+            FloatArray(w * h) { 1f }, w, h, listOf(erase), null
+        )
+        var applied = listOf(erase)
+        for (count in 1..restorePoints.size) {
+            val next = listOf(
+                erase,
+                stroke(
+                    RetouchMode.RESTORE,
+                    *restorePoints.subList(0, count).toTypedArray(),
+                    radius = 0.05f
+                )
+            )
+            val extension = BackgroundRetouchMath.extensionOf(
+                applied, next
+            )!!
+            BackgroundRetouchMath.stampStrokeFrom(
+                live, w, h, extension.stroke,
+                target = 1f, fromPoint = extension.fromPoint
+            )
+            applied = next
+        }
+        for (index in expected.indices) {
+            assertEquals(expected[index], live[index], 0.0001f)
+        }
     }
 }

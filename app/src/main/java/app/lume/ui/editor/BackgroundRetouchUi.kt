@@ -392,7 +392,6 @@ internal fun BackgroundRetouchOverlay(
                         latestOnPreview(
                             latestStrokes + listOfNotNull(activeStroke)
                         )
-                        var lastPreviewAt = down.uptimeMillis
                         var lastPoint = brushCenter
                         // Regra do Renner: 2º dedo trava o pincel
                         // até TODOS os dedos saírem da tela.
@@ -492,18 +491,16 @@ internal fun BackgroundRetouchOverlay(
                                             toOriginal(center)
                                     )
                                     activeStroke = updated
-                                    // Prévia com throttle: o
-                                    // render da máscara é o custo,
-                                    // o cursor anda imediato.
-                                    if (change.uptimeMillis -
-                                        lastPreviewAt >= 40L
-                                    ) {
-                                        lastPreviewAt =
-                                            change.uptimeMillis
-                                        latestOnPreview(
-                                            latestStrokes + updated
-                                        )
-                                    }
+                                    // Prévia a cada ponto novo, sem
+                                    // throttle: quem limita é a fila
+                                    // coalescente do ViewModel (só o
+                                    // mais recente pendente, render
+                                    // em voo nunca cancelado) — com
+                                    // throttle + cancelamento o
+                                    // efeito só aparecia ao soltar.
+                                    latestOnPreview(
+                                        latestStrokes + updated
+                                    )
                                 }
                             }
                             change.consume()

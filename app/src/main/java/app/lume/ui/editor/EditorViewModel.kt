@@ -25,6 +25,11 @@ import app.lume.core.Preset
 import app.lume.core.PresetCatalog
 import app.lume.data.PresetLimitReached
 import app.lume.core.Recipe
+import app.lume.core.BackgroundRetouchMath
+import app.lume.core.LatestOnlyQueue
+import app.lume.core.RetouchGeometry
+import app.lume.core.RetouchMode
+import app.lume.core.RetouchPoint
 import app.lume.core.RetouchStroke
 import app.lume.core.argbToHex
 import app.lume.core.TextOverlay
@@ -46,6 +51,8 @@ import app.lume.imaging.Histogram
 import app.lume.imaging.LutGrid
 import app.lume.imaging.LutGrids
 import app.lume.imaging.PhotoExporter
+import app.lume.imaging.PixelRect
+import app.lume.imaging.RetouchLiveComposer
 import app.lume.imaging.SubjectSegmentationEngine
 import app.lume.imaging.SubjectSegmentationOutcome
 import java.security.MessageDigest
@@ -61,6 +68,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.ceil
+import kotlin.math.floor
 
 data class EditorUiState(
     val photoUri: Uri? = null,
@@ -206,6 +215,48 @@ class EditorViewModel(
      * na confirmação final do Remover fundo.
      */
     private var retouchBaseline: BackgroundRemoval? = null
+
+    /**
+     * Pincel ao vivo do Retocar recorte (conserto 13/12): sessão
+     * com foto/fundo/saída compostos em cache e fila coalescente
+     * que nunca cancela o render em voo — o desenho antigo
+     * cancelava o render anterior a cada prévia do arrasto e,
+     * como o render completo leva bem mais que o intervalo entre
+     * prévias, nenhum intermediário publicava: o efeito só
+     * aparecia ao soltar o dedo. Ver [LatestOnlyQueue] e
+     * [RetouchLiveComposer].
+     */
+    private var retouchLiveSession: RetouchLiveSession? = null
+    private val retouchPreviewQueue =
+        LatestOnlyQueue<RetouchPreviewRequest>()
+    private var retouchPreviewJob: Job? = null
+
+    /** Pedido de prévia do retoque: traços + receita do momento. */
+    private data class RetouchPreviewRequest(
+        val strokes: List<RetouchStroke>,
+        val recipe: Recipe,
+        /** Geração do render na submissão: só publica se ela seguir atual. */
+        val generation: Int = 0
+    )
+
+    /**
+     * Cache do pincel ao vivo. A chave é tudo que NÃO muda
+     * durante o arrasto (foto, máscara, receita sem os traços,
+     * geometria): mudou qualquer um, a sessão reconstrói com uma
+     * composição completa. [retouchedAlpha] é a máscara crua com
+     * os traços já carimbados, mutada só com o pedaço novo de
+     * cada movimento.
+     */
+    private class RetouchLiveSession(
+        val bitmap: Bitmap,
+        val mask: AlphaMask,
+        val recipeSansRetouch: Recipe,
+        val geometry: Geometry,
+        val composer: RetouchLiveComposer,
+        var appliedStrokes: List<RetouchStroke>,
+        var retouchedAlpha: FloatArray,
+        var similarPixels: IntArray? = null
+    )
 
     /**
      * Receita de prévia (hold-peek de preset/LUT e comparar com escopo
@@ -1073,16 +1124,35 @@ class EditorViewModel(
 
     // ---- Retoque do recorte (borracha) ----
 
-    /** Entrou no retoque: guarda a escolha atual para o X. */
+    /**
+     * Entrou no retoque: guarda a escolha atual para o X e aquece
+     * a sessão do pincel ao vivo (a composição completa de cache
+     * roda agora, fora do gesto, para o primeiro toque já pintar
+     * só a região suja).
+     */
     fun beginRetouchSession() {
         retouchBaseline = history.current.background
+        if (subjectMask != null && compareOverride == null &&
+            history.current.background.applied
+        ) {
+            submitRetouchPreview(
+                RetouchPreviewRequest(
+                    strokes = history.current.background.retouch,
+                    recipe = history.current
+                )
+            )
+        }
     }
 
     /**
      * Traços em andamento viram prévia da receita (sem histórico
-     * nem rascunho): a tela manda a lista inteira a cada traço,
-     * com throttle no gesto. O render reaplica os traços na
-     * máscara — o que se vê pintando é o que o ✓ confirma.
+     * nem rascunho): a tela manda a lista inteira a cada ponto
+     * novo do arrasto. O render é o caminho ao vivo
+     * ([submitRetouchPreview]): fila coalescente sem cancelar o
+     * render em voo + composição só da região suja — o efeito
+     * acompanha o dedo, e o que se vê pintando é pixel a pixel o
+     * que o ✓ confirma. Sem máscara ainda (segmentando), cai no
+     * render completo, que dispara a segmentação.
      */
     fun previewRetouchStrokes(strokes: List<RetouchStroke>) {
         val base = retouchBaseline ?: history.current.background
@@ -1091,7 +1161,331 @@ class EditorViewModel(
         )
         history.preview(recipe)
         _uiState.update { it.copy(recipe = history.current) }
-        refreshRender()
+        if (subjectMask == null || compareOverride != null) {
+            refreshRender()
+            return
+        }
+        // Traços canônicos: os da receita já limitada (clamped) —
+        // é essa lista que o ✓, o rascunho e a exportação usam.
+        submitRetouchPreview(
+            RetouchPreviewRequest(
+                strokes = history.current.background.retouch,
+                recipe = history.current
+            )
+        )
+    }
+
+    /**
+     * Entrega a prévia à fila coalescente. Se o laço já roda, só
+     * o pedido mais recente fica pendente; o render em voo
+     * termina e publica o intermediário antes de pegar o
+     * pendente — nunca é cancelado pela prévia seguinte (era
+     * esse cancelamento que escondia o efeito até soltar o
+     * dedo). Render completo ([refreshRender]) limpa o pendente
+     * e invalida a publicação pela geração, sem matar o laço.
+     */
+    private fun submitRetouchPreview(rawRequest: RetouchPreviewRequest) {
+        val request = rawRequest.copy(generation = renderGeneration)
+        val owner = retouchPreviewQueue.submit(request) ?: return
+        retouchPreviewJob = viewModelScope.launch(Dispatchers.Default) {
+            var current: RetouchPreviewRequest? = request
+            while (current != null) {
+                val generation = current.generation
+                val published = try {
+                    renderRetouchLive(current)
+                } catch (e: Exception) {
+                    // Foto trocada no meio (bitmap reciclado): o
+                    // próximo pedido reconstrói a sessão. Nunca
+                    // estoura para o usuário.
+                    null
+                }
+                if (published != null &&
+                    generation == renderGeneration
+                ) {
+                    _uiState.update {
+                        it.copy(editedPreview = published.asImageBitmap())
+                    }
+                }
+                current = retouchPreviewQueue.next(owner)
+            }
+        }
+    }
+
+    /**
+     * Um passo do pincel ao vivo, na thread do laço: reconstrói
+     * a sessão se a chave mudou (composição completa), carimba
+     * só o pedaço novo do traço e recompõe só a região suja, ou
+     * reaplica tudo quando a mudança não é extensão (desfazer,
+     * 2º dedo cancelando, cor parecida). Devolve o bitmap para
+     * publicar — intermediário ou final, sempre o estado do
+     * pedido processado.
+     */
+    private fun renderRetouchLive(
+        request: RetouchPreviewRequest
+    ): Bitmap? {
+        val bitmap = previewBitmap ?: return null
+        if (bitmap.isRecycled) return null
+        val mask = subjectMask ?: return null
+        val recipe = request.recipe
+        val effectiveGeometry = if (cropPreviewMode) {
+            currentGeometry.withoutCrop()
+        } else {
+            currentGeometry
+        }
+        val recipeSansRetouch = recipe.copy(
+            background = recipe.background.copy(retouch = emptyList())
+        )
+        val cached = retouchLiveSession
+        if (cached == null || cached.bitmap !== bitmap ||
+            cached.mask !== mask ||
+            cached.recipeSansRetouch != recipeSansRetouch ||
+            cached.geometry != effectiveGeometry
+        ) {
+            val built = buildRetouchLiveSession(
+                bitmap, mask, recipe, recipeSansRetouch,
+                effectiveGeometry
+            )
+            retouchLiveSession = built
+            val transformed = transformMaskAlpha(
+                built.retouchedAlpha, mask, effectiveGeometry
+            )
+            built.appliedStrokes = request.strokes
+            return built.composer.composeFull(transformed)
+        }
+        val session = cached
+        if (request.strokes == session.appliedStrokes) {
+            return session.composer.currentBitmap()
+        }
+        val extension = BackgroundRetouchMath.extensionOf(
+            session.appliedStrokes, request.strokes
+        )
+        if (extension == null) {
+            // Desfazer/refazer de cor parecida/cancelar no 2º
+            // dedo: reaplica os traços na máscara crua e recompõe
+            // tudo a partir do cache (sem motor de cor, sem
+            // histograma, sem reescalar a foto).
+            session.retouchedAlpha = applyStrokesToMask(
+                session, mask, bitmap, request.strokes
+            )
+            val transformed = transformMaskAlpha(
+                session.retouchedAlpha, mask, effectiveGeometry
+            )
+            session.appliedStrokes = request.strokes
+            return session.composer.composeFull(transformed)
+        }
+        // Arrasto em andamento: carimba só os pontos novos sobre
+        // o alfa mantido (mesma sequência de carimbos do traço
+        // inteiro) e recompõe só a região suja.
+        BackgroundRetouchMath.stampStrokeFrom(
+            session.retouchedAlpha, mask.width, mask.height,
+            extension.stroke,
+            target = if (extension.stroke.mode ==
+                RetouchMode.RESTORE
+            ) {
+                1f
+            } else {
+                0f
+            },
+            fromPoint = extension.fromPoint
+        )
+        val transformed = transformMaskAlpha(
+            session.retouchedAlpha, mask, effectiveGeometry
+        )
+        val changedRect = changedMaskRect(
+            extension.dirtyPoints, extension.stroke,
+            bitmap, mask, transformed, effectiveGeometry
+        )
+        session.appliedStrokes = request.strokes
+        return session.composer.composeDirty(transformed, changedRect)
+    }
+
+    /**
+     * Monta a sessão ao vivo: foto com cor+geometria (uma vez),
+     * compositor com fundo/saída em cache e máscara com os
+     * traços do pedido já aplicados.
+     */
+    private fun buildRetouchLiveSession(
+        bitmap: Bitmap,
+        mask: AlphaMask,
+        recipe: Recipe,
+        recipeSansRetouch: Recipe,
+        effectiveGeometry: Geometry
+    ): RetouchLiveSession {
+        val colorIdentity = recipe.copy(
+            background = BackgroundRemoval.IDENTITY
+        ).isIdentity()
+        val base = if (colorIdentity) {
+            bitmap
+        } else {
+            PhotoExporter.renderWithEngine(
+                bitmap, recipe, lutGridFor(recipe),
+                blendBitmapFor(recipe)
+            )
+        }
+        val geometryApplied =
+            GeometryTransform.apply(base, effectiveGeometry)
+        if (geometryApplied !== base && base !== bitmap) {
+            base.recycle()
+        }
+        // geometryApplied vira a fonte da sessão e NÃO é
+        // reciclado ao descartá-la (pode ser o próprio preview):
+        // só perde a referência junto com a sessão.
+        val session = RetouchLiveSession(
+            bitmap = bitmap,
+            mask = mask,
+            recipeSansRetouch = recipeSansRetouch,
+            geometry = effectiveGeometry,
+            composer = RetouchLiveComposer(
+                geometryApplied, recipe.background
+            ),
+            appliedStrokes = emptyList(),
+            retouchedAlpha = mask.alpha.copyOf()
+        )
+        session.retouchedAlpha = applyStrokesToMask(
+            session, mask, bitmap,
+            recipe.background.retouch
+        )
+        return session
+    }
+
+    /**
+     * Máscara crua com [strokes] aplicados em ordem. Os pixels
+     * da foto original reduzidos à máscara (só o cor parecida
+     * lê) são calculados uma vez por sessão — antes eram
+     * reescalados a cada prévia do arrasto.
+     */
+    private fun applyStrokesToMask(
+        session: RetouchLiveSession,
+        mask: AlphaMask,
+        bitmap: Bitmap,
+        strokes: List<RetouchStroke>
+    ): FloatArray {
+        if (strokes.isEmpty()) return mask.alpha.copyOf()
+        val needsSimilar = strokes.any {
+            it.mode == RetouchMode.SIMILAR_COLOR
+        }
+        val similarPixels = if (needsSimilar) {
+            session.similarPixels ?: run {
+                val scaled = if (bitmap.width == mask.width &&
+                    bitmap.height == mask.height
+                ) {
+                    bitmap
+                } else {
+                    Bitmap.createScaledBitmap(
+                        bitmap, mask.width, mask.height, true
+                    )
+                }
+                val pixels = IntArray(mask.width * mask.height)
+                scaled.getPixels(
+                    pixels, 0, mask.width, 0, 0,
+                    mask.width, mask.height
+                )
+                if (scaled !== bitmap) scaled.recycle()
+                session.similarPixels = pixels
+                pixels
+            }
+        } else {
+            null
+        }
+        return BackgroundRetouchMath.applyStrokes(
+            mask.alpha, mask.width, mask.height,
+            strokes, similarPixels
+        )
+    }
+
+    /**
+     * Máscara retocada com a geometria aplicada — mesma ordem do
+     * render completo e da exportação (traços na máscara crua,
+     * depois geometria, feather só na composição).
+     */
+    private fun transformMaskAlpha(
+        alpha: FloatArray,
+        mask: AlphaMask,
+        geometry: Geometry
+    ): AlphaMask {
+        if (geometry.isIdentity()) {
+            return AlphaMask(mask.width, mask.height, alpha)
+        }
+        val maskBitmap = BackgroundComposer.maskBitmap(
+            AlphaMask(mask.width, mask.height, alpha)
+        )
+        val transformed = GeometryTransform.apply(maskBitmap, geometry)
+        val result = BackgroundComposer.alphaMaskFrom(transformed)
+        if (transformed !== maskBitmap) transformed.recycle()
+        maskBitmap.recycle()
+        return result
+    }
+
+    /**
+     * Retângulo da máscara transformada onde o pedaço novo do
+     * traço pode ter mudado o alfa: caixa dos pontos sujos
+     * expandida pelo raio do pincel. Sem geometria, direto no
+     * espaço da máscara; com geometria, os cantos da caixa são
+     * mapeados para a foto exibida (a transformação é afim, a
+     * caixa mapeada contém o disco mapeado) com margem extra
+     * para a reamostragem bilinear da máscara.
+     */
+    private fun changedMaskRect(
+        dirtyPoints: List<RetouchPoint>,
+        stroke: RetouchStroke,
+        bitmap: Bitmap,
+        mask: AlphaMask,
+        transformed: AlphaMask,
+        geometry: Geometry
+    ): PixelRect {
+        if (dirtyPoints.isEmpty()) return PixelRect.EMPTY
+        val radiusFraction = stroke.radiusFraction.coerceIn(
+            RetouchStroke.MIN_RADIUS_FRACTION,
+            RetouchStroke.MAX_RADIUS_FRACTION
+        )
+        // Raio em fração normalizada de cada eixo da foto
+        // original (o raio é fração do lado maior).
+        val longest = maxOf(bitmap.width, bitmap.height).toFloat()
+        val radiusU = radiusFraction * longest / bitmap.width
+        val radiusV = radiusFraction * longest / bitmap.height
+        var minU = Float.MAX_VALUE
+        var maxU = -Float.MAX_VALUE
+        var minV = Float.MAX_VALUE
+        var maxV = -Float.MAX_VALUE
+        for (point in dirtyPoints) {
+            minU = minOf(minU, point.x - radiusU)
+            maxU = maxOf(maxU, point.x + radiusU)
+            minV = minOf(minV, point.y - radiusV)
+            maxV = maxOf(maxV, point.y + radiusV)
+        }
+        if (geometry.isIdentity()) {
+            return PixelRect(
+                left = floor(minU * (mask.width - 1)).toInt(),
+                top = floor(minV * (mask.height - 1)).toInt(),
+                right = ceil(maxU * (mask.width - 1)).toInt(),
+                bottom = ceil(maxV * (mask.height - 1)).toInt()
+            ).expanded(2, mask.width, mask.height)
+        }
+        var minX = Float.MAX_VALUE
+        var maxX = -Float.MAX_VALUE
+        var minY = Float.MAX_VALUE
+        var maxY = -Float.MAX_VALUE
+        val corners = listOf(
+            minU to minV, maxU to minV, minU to maxV, maxU to maxV,
+            (minU + maxU) / 2f to minV, (minU + maxU) / 2f to maxV,
+            minU to (minV + maxV) / 2f, maxU to (minV + maxV) / 2f
+        )
+        for ((u, v) in corners) {
+            val displayed = RetouchGeometry.originalToDisplayed(
+                RetouchPoint(u, v), geometry,
+                bitmap.width, bitmap.height
+            )
+            minX = minOf(minX, displayed.x)
+            maxX = maxOf(maxX, displayed.x)
+            minY = minOf(minY, displayed.y)
+            maxY = maxOf(maxY, displayed.y)
+        }
+        return PixelRect(
+            left = floor(minX * (transformed.width - 1)).toInt(),
+            top = floor(minY * (transformed.height - 1)).toInt(),
+            right = ceil(maxX * (transformed.width - 1)).toInt(),
+            bottom = ceil(maxY * (transformed.height - 1)).toInt()
+        ).expanded(3, transformed.width, transformed.height)
     }
 
     /**
@@ -1104,6 +1498,7 @@ class EditorViewModel(
         previewRetouchStrokes(strokes)
         history.commit(history.current)
         retouchBaseline = null
+        retouchLiveSession = null
         persistDraft()
         _uiState.update {
             it.copy(
@@ -1119,6 +1514,7 @@ class EditorViewModel(
     fun cancelRetouchSession() {
         if (retouchBaseline == null) return
         retouchBaseline = null
+        retouchLiveSession = null
         history.cancelPreview()
         _uiState.update { it.copy(recipe = history.current) }
         refreshRender()
@@ -1648,6 +2044,11 @@ class EditorViewModel(
             background = BackgroundRemoval.IDENTITY
         ).isIdentity()
         renderJob?.cancel()
+        // Render completo assume a tela: o pendente do pincel ao
+        // vivo é descartado e a geração nova invalida a
+        // publicação do render ao vivo em voo (ele termina sem
+        // pousar por cima deste). O laço em si não é cancelado.
+        retouchPreviewQueue.clearPending()
         val generation = ++renderGeneration
         if (colorIdentity && effectiveGeometry.isIdentity() &&
             !recipe.background.applied
@@ -1765,6 +2166,16 @@ class EditorViewModel(
     }
 
     private fun recyclePreview() {
+        // Sessão do pincel ao vivo é da foto anterior: derruba a
+        // fila (o laço velho vira estranho e não publica) e
+        // invalida qualquer publicação em voo pela geração. Os
+        // bitmaps da sessão não são reciclados — podem estar na
+        // tela até a foto nova publicar.
+        retouchPreviewJob?.cancel()
+        retouchPreviewJob = null
+        retouchPreviewQueue.reset()
+        retouchLiveSession = null
+        renderGeneration++
         maskJob?.cancel()
         maskJob = null
         subjectMask = null
@@ -1780,6 +2191,7 @@ class EditorViewModel(
 
     override fun onCleared() {
         renderJob?.cancel()
+        retouchPreviewJob?.cancel()
         recyclePreview()
         GlEngine.release()
         super.onCleared()

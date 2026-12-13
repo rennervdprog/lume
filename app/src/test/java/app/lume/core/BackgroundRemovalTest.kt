@@ -211,4 +211,59 @@ class BackgroundRemovalTest {
         )
         assertEquals(3, ProPolicy.FREE_AI_TRIAL_USES)
     }
+
+    @Test
+    fun featherTightenedRegion_identicoAoRecorteDoCompleto() {
+        // O pincel ao vivo recompõe só a região suja: o feather
+        // de região tem que ser pixel a pixel o recorte do
+        // aperto+feather da máscara inteira, inclusive com raio
+        // fracionário e retângulo encostando na borda.
+        val width = 90
+        val height = 70
+        val alpha = FloatArray(width * height) { index ->
+            val x = index % width
+            val y = index / width
+            // Degrau diagonal com ruído determinístico.
+            val base = if (x + y > 80) 1f else 0.15f
+            (base + ((x * 31 + y * 17) % 13) / 40f)
+                .coerceIn(0f, 1f)
+        }
+        for (radius in listOf(0f, 0.4f, 2f, 5.3f, 11.7f)) {
+            val full = BackgroundMaskMath.feather(
+                BackgroundMaskMath.tighten(alpha),
+                width, height, radius
+            )
+            val rects = listOf(
+                intArrayOf(30, 20, 55, 45),
+                intArrayOf(0, 0, 25, 18),
+                intArrayOf(70, 50, 89, 69),
+                intArrayOf(44, 34, 44, 34)
+            )
+            for (rect in rects) {
+                val region =
+                    BackgroundMaskMath.featherTightenedRegion(
+                        alpha, width, height, radius,
+                        rect[0], rect[1], rect[2], rect[3]
+                    )
+                val regionWidth = rect[2] - rect[0] + 1
+                assertEquals(
+                    regionWidth * (rect[3] - rect[1] + 1),
+                    region.size
+                )
+                for (y in rect[1]..rect[3]) {
+                    for (x in rect[0]..rect[2]) {
+                        assertEquals(
+                            "raio=$radius x=$x y=$y",
+                            full[y * width + x],
+                            region[
+                                (y - rect[1]) * regionWidth +
+                                    (x - rect[0])
+                            ],
+                            0.0001f
+                        )
+                    }
+                }
+            }
+        }
+    }
 }

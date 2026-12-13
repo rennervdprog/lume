@@ -232,6 +232,76 @@ object BackgroundMaskMath {
         return result
     }
 
+    /**
+     * Até onde (em pixels da máscara) o feather de [radiusPx]
+     * espalha a influência de um pixel: duas passadas de caixa
+     * por eixo, raio fracionário mistura o raio vizinho maior.
+     * Quem compõe só a região suja do pincel expande o retângulo
+     * por isto para não cortar a transição.
+     */
+    fun featherSpreadPx(radiusPx: Float): Int {
+        if (radiusPx <= 0f) return 0
+        return 2 * (floor(radiusPx).toInt() + 1)
+    }
+
+    /**
+     * Aperto + feather só num retângulo da máscara, com resultado
+     * IDÊNTICO ao recorte correspondente de
+     * `feather(tighten(alpha), ...)`: recorta com margem maior
+     * que o espalhamento do blur, então a borda do recorte nunca
+     * alcança o retângulo pedido (nas bordas da foto o recorte
+     * encosta na borda real e o clamp é o mesmo). É o que deixa
+     * o pincel ao vivo recompor só a região do traço em vez da
+     * máscara inteira a cada movimento do dedo.
+     *
+     * Retângulo inclusivo ([left]..[right], [top]..[bottom]),
+     * já dentro da máscara; devolve (right-left+1)×(bottom-top+1)
+     * valores em ordem de linha.
+     */
+    fun featherTightenedRegion(
+        alpha: FloatArray,
+        width: Int,
+        height: Int,
+        radiusPx: Float,
+        left: Int,
+        top: Int,
+        right: Int,
+        bottom: Int
+    ): FloatArray {
+        val regionWidth = right - left + 1
+        val regionHeight = bottom - top + 1
+        if (regionWidth <= 0 || regionHeight <= 0) return FloatArray(0)
+        val margin = featherSpreadPx(radiusPx) + 1
+        val cropLeft = maxOf(0, left - margin)
+        val cropTop = maxOf(0, top - margin)
+        val cropRight = minOf(width - 1, right + margin)
+        val cropBottom = minOf(height - 1, bottom + margin)
+        val cropWidth = cropRight - cropLeft + 1
+        val cropHeight = cropBottom - cropTop + 1
+        val crop = FloatArray(cropWidth * cropHeight)
+        for (y in 0 until cropHeight) {
+            val sourceRow = (cropTop + y) * width + cropLeft
+            val cropRow = y * cropWidth
+            for (x in 0 until cropWidth) {
+                crop[cropRow + x] = alpha[sourceRow + x]
+            }
+        }
+        val feathered = feather(
+            tighten(crop), cropWidth, cropHeight, radiusPx
+        )
+        val result = FloatArray(regionWidth * regionHeight)
+        val offsetX = left - cropLeft
+        val offsetY = top - cropTop
+        for (y in 0 until regionHeight) {
+            val sourceRow = (offsetY + y) * cropWidth + offsetX
+            val resultRow = y * regionWidth
+            for (x in 0 until regionWidth) {
+                result[resultRow + x] = feathered[sourceRow + x]
+            }
+        }
+        return result
+    }
+
     /** Amostra bilinear da máscara em coordenadas normalizadas 0..1. */
     fun sampleBilinear(
         alpha: FloatArray,

@@ -141,18 +141,41 @@ object BackgroundRetouchMath {
         stroke: RetouchStroke,
         target: Float
     ) {
+        stampStrokeFrom(alpha, width, height, stroke, target, 0)
+    }
+
+    /**
+     * Carimba só os pontos de [stroke] a partir de [fromPoint]
+     * sobre [alpha] (mutado no lugar), continuando do ponto
+     * anterior. É a MESMA sequência de carimbos do traço inteiro:
+     * aplicar os pontos em lotes durante o arrasto produz alfa
+     * idêntico a [applyStrokes] com o traço final — é isso que
+     * permite o pincel ao vivo sem mudar o resultado confirmado.
+     * [fromPoint] 0 carimba também o primeiro ponto.
+     */
+    fun stampStrokeFrom(
+        alpha: FloatArray,
+        width: Int,
+        height: Int,
+        stroke: RetouchStroke,
+        target: Float,
+        fromPoint: Int
+    ) {
         val points = stroke.points
-        if (points.isEmpty()) return
-        val radius = (
-            stroke.radiusFraction.coerceIn(
-                RetouchStroke.MIN_RADIUS_FRACTION,
-                RetouchStroke.MAX_RADIUS_FRACTION
-            ) * maxOf(width, height)
-            ).coerceAtLeast(1f)
+        if (points.isEmpty() || fromPoint >= points.size) return
+        val radius = brushRadiusPx(stroke, width, height)
         val step = (radius / 3f).coerceAtLeast(1f)
-        var previous = points.first()
-        stamp(alpha, width, height, previous, radius, target)
-        for (index in 1 until points.size) {
+        var previous: RetouchPoint
+        var startIndex: Int
+        if (fromPoint <= 0) {
+            previous = points.first()
+            stamp(alpha, width, height, previous, radius, target)
+            startIndex = 1
+        } else {
+            previous = points[fromPoint - 1]
+            startIndex = fromPoint
+        }
+        for (index in startIndex until points.size) {
             val point = points[index]
             val dx = (point.x - previous.x) * (width - 1)
             val dy = (point.y - previous.y) * (height - 1)
@@ -171,6 +194,62 @@ object BackgroundRetouchMath {
             }
             previous = point
         }
+    }
+
+    /** Raio do pincel em pixels de uma máscara [width]×[height]. */
+    fun brushRadiusPx(
+        stroke: RetouchStroke,
+        width: Int,
+        height: Int
+    ): Float = (
+        stroke.radiusFraction.coerceIn(
+            RetouchStroke.MIN_RADIUS_FRACTION,
+            RetouchStroke.MAX_RADIUS_FRACTION
+        ) * maxOf(width, height)
+        ).coerceAtLeast(1f)
+
+    /**
+     * Extensão incremental entre a lista de traços já aplicada na
+     * máscara ao vivo e a lista nova da prévia: ou o último traço
+     * ganhou pontos (arrasto em andamento), ou um traço novo de
+     * apagar/restaurar entrou no fim. Qualquer outra mudança
+     * (desfazer, cancelar no 2º dedo, cor parecida, traço
+     * alterado) devolve null e o chamador reaplica tudo.
+     */
+    fun extensionOf(
+        applied: List<RetouchStroke>,
+        next: List<RetouchStroke>
+    ): RetouchExtension? {
+        if (next.size == applied.size && next.isNotEmpty()) {
+            if (next.dropLast(1) != applied.dropLast(1)) return null
+            val before = applied.last()
+            val after = next.last()
+            if (after.mode == RetouchMode.SIMILAR_COLOR) return null
+            if (before.mode != after.mode ||
+                before.radiusFraction != after.radiusFraction ||
+                before.tolerance != after.tolerance
+            ) {
+                return null
+            }
+            if (after.points.size <= before.points.size) return null
+            if (after.points.subList(0, before.points.size) !=
+                before.points
+            ) {
+                return null
+            }
+            return RetouchExtension(
+                stroke = after,
+                fromPoint = before.points.size
+            )
+        }
+        if (next.size == applied.size + 1) {
+            if (next.dropLast(1) != applied) return null
+            val added = next.last()
+            if (added.mode == RetouchMode.SIMILAR_COLOR) return null
+            if (added.points.isEmpty()) return null
+            return RetouchExtension(stroke = added, fromPoint = 0)
+        }
+        return null
     }
 
     private fun stamp(
@@ -486,5 +565,103 @@ data class RetouchZoom(
     companion object {
         const val MAX_SCALE: Float = 4f
         val IDENTITY: RetouchZoom = RetouchZoom()
+    }
+}
+
+/**
+ * Pedaço novo de traço para aplicar na máscara ao vivo: carimbar
+ * [stroke] a partir do ponto [fromPoint] (ver
+ * [BackgroundRetouchMath.extensionOf]).
+ */
+data class RetouchExtension(
+    val stroke: RetouchStroke,
+    val fromPoint: Int
+) {
+    /**
+     * Pontos que delimitam a região alterada (inclui o ponto
+     * anterior ao pedaço novo, porque o segmento até ele também
+     * pinta) — base do retângulo sujo da composição ao vivo.
+     */
+    val dirtyPoints: List<RetouchPoint>
+        get() = stroke.points.subList(
+            maxOf(0, fromPoint - 1), stroke.points.size
+        )
+}
+
+/**
+ * Fila coalescente "só o mais recente" do pincel ao vivo.
+ *
+ * O bug (vídeo 13/12): cada prévia do arrasto CANCELAVA o render
+ * anterior; como um render completo leva bem mais que o intervalo
+ * entre prévias, nenhum intermediário terminava e o efeito só
+ * aparecia ao soltar o dedo. Aqui o render em voo NUNCA é
+ * cancelado: ele termina e publica; enquanto roda, só a prévia
+ * mais recente fica guardada como pendente (as do meio são
+ * descartadas, o dedo já passou por elas) e roda em seguida.
+ * Resultado: intermediários publicam na velocidade do render, e
+ * o último estado sempre pousa.
+ *
+ * O dono (owner) identifica o laço que está rodando: depois de
+ * [reset] (troca de foto), o laço velho não pode consumir o
+ * pendente nem marcar a fila como livre por cima do laço novo.
+ */
+class LatestOnlyQueue<T> {
+
+    private var running = false
+    private var owner = 0
+    private var nextOwner = 0
+    private var pending: T? = null
+    private var hasPending = false
+
+    /**
+     * Entrega um valor. Devolve o id do dono quando quem chamou
+     * deve iniciar o laço de processamento (fila livre); null
+     * quando o valor ficou como pendente do laço em andamento.
+     */
+    @Synchronized
+    fun submit(value: T): Int? {
+        if (running) {
+            pending = value
+            hasPending = true
+            return null
+        }
+        running = true
+        owner = ++nextOwner
+        return owner
+    }
+
+    /**
+     * O laço [owner] terminou um item: devolve o pendente mais
+     * recente para processar em seguida, ou null marcando a fila
+     * livre. Laço velho (dono diferente) não mexe no estado.
+     */
+    @Synchronized
+    fun next(owner: Int): T? {
+        if (owner != this.owner) return null
+        if (hasPending) {
+            val value = pending
+            pending = null
+            hasPending = false
+            return value
+        }
+        running = false
+        this.owner = 0
+        return null
+    }
+
+    /** Descarta o pendente (render completo assumiu a tela). */
+    @Synchronized
+    fun clearPending() {
+        pending = null
+        hasPending = false
+    }
+
+    /** Zera a fila (troca de foto): o laço velho vira estranho. */
+    @Synchronized
+    fun reset() {
+        running = false
+        owner = 0
+        pending = null
+        hasPending = false
     }
 }
