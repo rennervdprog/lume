@@ -248,11 +248,6 @@ fun PaywallScreen(
                         title = stringResource(R.string.paywall_feature_effects_title),
                         description = stringResource(R.string.paywall_feature_effects_desc)
                     )
-                    ProFeatureRow(
-                        icon = SolarizeIcons.Blend,
-                        title = stringResource(R.string.paywall_feature_blend_title),
-                        description = stringResource(R.string.paywall_feature_blend_desc)
-                    )
                 }
             }
 

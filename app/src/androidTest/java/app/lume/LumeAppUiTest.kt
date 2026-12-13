@@ -159,14 +159,15 @@ class LumeAppUiTest {
             "As ferramentas de quem edita todo dia — sem tirar nada " +
                 "de quem edita de vez em quando."
         ).assertExists()
-        // Só as 4 ferramentas reais do Pro, com ícone e descrição.
-        // A última fileira pode nascer abaixo da dobra no emulador:
-        // rola a lista até ela ser composta (as de cima vêm junto).
-        awaitText("Mistura", "paywall_list")
+        // Só as 3 ferramentas reais do Pro, com ícone e descrição
+        // (a Mistura saiu em 13/12). A última fileira pode nascer
+        // abaixo da dobra no emulador: rola a lista até ela ser
+        // composta (as de cima vêm junto).
+        awaitText("Efeitos artísticos", "paywall_list")
         composeRule.onNodeWithText("Ajustar Pro").assertExists()
         composeRule.onNodeWithText("Desfoque e pele").assertExists()
         composeRule.onNodeWithText("Efeitos artísticos").assertExists()
-        composeRule.onNodeWithText("Mistura").assertExists()
+        composeRule.onNodeWithText("Mistura").assertDoesNotExist()
         // CTA fixo no rodapé (fora da lista) + "Continuar grátis".
         composeRule.onNodeWithTag("paywall_cta").assertExists()
         composeRule.onNodeWithText("Assinar o Pro").assertExists()

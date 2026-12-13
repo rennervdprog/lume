@@ -85,12 +85,11 @@ class ProPolicyTest {
     }
 
     @Test
-    fun ajustarPro_blurSkin_artistic_blend_requirePro() {
+    fun ajustarPro_blurSkin_artistic_requirePro() {
         for (feature in listOf(
             Feature.ADJUST_PRO,
             Feature.BLUR_SKIN,
-            Feature.ARTISTIC_EFFECTS,
-            Feature.BLEND_MODES
+            Feature.ARTISTIC_EFFECTS
         )) {
             assertFalse("$feature é grátis", ProPolicy.isUnlocked(feature, isPro = false))
             assertTrue("$feature libera com Pro", ProPolicy.isUnlocked(feature, isPro = true))
@@ -112,6 +111,6 @@ class ProPolicyTest {
         assertTrue(labels.contains("Ajustar Pro"))
         assertTrue(labels.contains("Desfoque e pele"))
         assertTrue(labels.contains("Efeitos artísticos"))
-        assertTrue(labels.contains("Mistura"))
+        assertFalse(labels.contains("Mistura"))
     }
 }

@@ -204,7 +204,7 @@ private fun adjustGroupLabel(group: String): String = when (group) {
 }
 
 enum class EditorTool {
-    CROP, FILTER, ADJUST, TEXT, BLEND, REMOVE_BG, HISTORY
+    CROP, FILTER, ADJUST, TEXT, REMOVE_BG, HISTORY
 }
 
 /** Um item do trilho/sub-aba do redesenho: ícone desenhado que
@@ -451,7 +451,8 @@ private fun SolarizeRail(
 /**
  * Trilho principal do editor (redesenho passo 1, 11/12): barra de
  * 64dp na ordem aprovada no preview — Predefinições, Cortar,
- * Editar, Texto, Mistura, Histórico — com os ícones desenhados do
+ * Editar, Texto, Remover, Histórico (a Mistura saiu em 13/12) —
+ * com os ícones desenhados do
  * redesenho e o destaque de barrinha laranja (ver [SolarizeRail]).
  * [selected] nulo = nenhum destaque (editor recém-aberto, só foto
  * e trilho). Deslizar o dedo sobre o trilho troca de ferramenta
@@ -470,7 +471,6 @@ internal fun EditorToolRail(
         EditorTool.CROP to stringResource(R.string.editor_tool_crop),
         EditorTool.ADJUST to stringResource(R.string.editor_tool_adjust),
         EditorTool.TEXT to stringResource(R.string.editor_tool_text),
-        EditorTool.BLEND to stringResource(R.string.editor_tool_blend),
         EditorTool.REMOVE_BG to stringResource(R.string.editor_tool_remove_bg),
         EditorTool.HISTORY to stringResource(R.string.editor_tool_history)
     )
@@ -479,7 +479,6 @@ internal fun EditorToolRail(
         SolarizeIcons::crop,
         SolarizeIcons::edit,
         SolarizeIcons::text,
-        SolarizeIcons::blend,
         SolarizeIcons::removeBackground,
         SolarizeIcons::history
     )
@@ -1628,44 +1627,6 @@ internal fun HslSection(
     }
 }
 
-/**
- * Ferramenta Mistura (0.14.0; cartão grande desde 0.15.6): dupla
- * exposição — uma segunda foto sobre a primeira, com 8 modos e
- * opacidade. Recurso Pro: no plano grátis tudo fica visível com o
- * selo ★ e o toque abre o paywall (o gesto do Lightroom). A segunda
- * foto vive só na sessão: o rascunho guarda o modo e a opacidade,
- * não a foto. Cada modo mostra a mistura de verdade numa miniatura
- * ao vivo; sem a segunda foto, os modos ficam desativados.
- */
-@Composable
-private fun rememberBlendThumb(
-    source: ImageBitmap?,
-    blend: ImageBitmap?,
-    modeId: String
-): ImageBitmap? {
-    var thumb by remember(source, blend, modeId) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(source, blend, modeId) {
-        thumb = null
-        val src = source?.asAndroidBitmap() ?: return@LaunchedEffect
-        val blendBitmap = blend?.asAndroidBitmap() ?: return@LaunchedEffect
-        val rendered = withContext(Dispatchers.Default) {
-            GlEngine.render(
-                src,
-                Recipe(blendMode = modeId, blendOpacity = 1f),
-                null,
-                blendBitmap = blendBitmap
-            )
-        }
-        val base = rendered ?: src
-        val scaled = downscaleThumb(base, 144)
-        if (rendered != null && scaled !== rendered) {
-            rendered.recycle()
-        }
-        thumb = scaled.asImageBitmap()
-    }
-    return thumb
-}
-
 /** Rótulo do tipo de fundo (painel e histórico). */
 @Composable
 private fun backgroundKindLabel(kind: BackgroundKind): String =
@@ -2021,180 +1982,6 @@ private fun BackgroundOptionThumb(kind: BackgroundKind, colorArgb: Int) {
                     )
                 )
         )
-    }
-}
-
-@Composable
-internal fun BlendPanel(
-    recipe: Recipe,
-    isPro: Boolean,
-    hasBlendPhoto: Boolean,
-    onPickBlendPhoto: () -> Unit,
-    onClearBlendPhoto: () -> Unit,
-    onApplyBlendMode: (String?) -> Unit,
-    onBlendOpacityChange: (Float) -> Unit,
-    onBlendOpacityFinished: () -> Unit,
-    onRequestPaywall: () -> Unit,
-    preview: ImageBitmap? = null,
-    blendPreview: ImageBitmap? = null,
-    modifier: Modifier = Modifier
-) {
-    val locked = !ProPolicy.isUnlocked(Feature.BLEND_MODES, isPro)
-    val pulseScale = remember { Animatable(1f) }
-    if (!hasBlendPhoto) {
-        LaunchedEffect(Unit) {
-            pulseScale.animateTo(1.05f, animationSpec = tween(durationMillis = 300))
-            pulseScale.animateTo(1f, animationSpec = tween(durationMillis = 300))
-        }
-    }
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = LumeSpacing.md),
-        verticalArrangement = Arrangement.spacedBy(LumeSpacing.xs)
-    ) {
-        Text(
-            text = stringResource(R.string.editor_blend_intro),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        // Cartão da segunda foto: o conteúdo é o botão. Sem foto,
-        // pulsa uma vez ao abrir para apontar o próximo passo.
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(96.dp)
-                .graphicsLayer {
-                    scaleX = pulseScale.value
-                    scaleY = pulseScale.value
-                }
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                .clickable { if (locked) onRequestPaywall() else onPickBlendPhoto() }
-        ) {
-            if (blendPreview != null) {
-                Image(
-                    bitmap = blendPreview,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.35f))
-                ) {
-                    Text(
-                        text = stringResource(R.string.editor_blend_change_photo),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = Color.White
-                    )
-                }
-            } else {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(LumeSpacing.xs),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (locked) {
-                        Icon(
-                            imageVector = SolarizeIcons.ProSparkle,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                    Text(
-                        text = stringResource(R.string.editor_blend_choose_photo),
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                }
-            }
-        }
-        if (hasBlendPhoto) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
-            ) {
-                TextButton(onClick = onClearBlendPhoto) {
-                    Text(stringResource(R.string.common_remove))
-                }
-            }
-        }
-        // Modos: cada um mostra a mistura de verdade numa miniatura
-        // ao vivo; sem a segunda foto, ficam desativados — nunca um
-        // toque morto.
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(LumeSpacing.sm),
-            contentPadding = PaddingValues(vertical = 2.dp)
-        ) {
-            item {
-                LutThumbSquare(
-                    label = stringResource(R.string.editor_blend_none),
-                    selected = recipe.blendMode == null,
-                    enabled = hasBlendPhoto,
-                    onClick = { onApplyBlendMode(null) }
-                ) {
-                    if (preview != null) {
-                        Image(
-                            bitmap = preview,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                }
-            }
-            items(items = BlendMode.entries, key = { it.id }) { mode ->
-                val thumb = rememberBlendThumb(preview, blendPreview, mode.id)
-                LutThumbSquare(
-                    label = mode.label,
-                    selected = recipe.blendMode == mode.id,
-                    sealed = locked,
-                    enabled = hasBlendPhoto,
-                    onClick = {
-                        if (locked) {
-                            onRequestPaywall()
-                        } else {
-                            onApplyBlendMode(mode.id)
-                        }
-                    }
-                ) {
-                    val shown = thumb ?: preview
-                    if (shown != null) {
-                        Image(
-                            bitmap = shown,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                }
-            }
-        }
-        // Opacidade sempre visível; desativada sem modo aplicado.
-        SlimSliderRow(
-            caption = stringResource(R.string.editor_opacity),
-            value = if (recipe.blendMode != null) recipe.blendOpacity * 100f else 100f,
-            valueRange = 0f..100f,
-            onValueChange = { onBlendOpacityChange(it / 100f) },
-            onValueChangeFinished = onBlendOpacityFinished,
-            formatValue = { "${it.roundToInt()}%" },
-            enabled = recipe.blendMode != null,
-            defaultValue = 100f,
-            onDoubleTap = {
-                onBlendOpacityChange(1f)
-                onBlendOpacityFinished()
-            }
-        )
-        if (!hasBlendPhoto) {
-            Text(
-                text = stringResource(R.string.editor_blend_no_photo_hint),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
     }
 }
 
