@@ -204,7 +204,7 @@ private fun adjustGroupLabel(group: String): String = when (group) {
 }
 
 enum class EditorTool {
-    CROP, FILTER, ADJUST, TEXT, REMOVE_BG, HISTORY
+    CROP, FILTER, ADJUST, TEXT, FACE, REMOVE_BG, HISTORY
 }
 
 /** Um item do trilho/sub-aba do redesenho: ícone desenhado que
@@ -451,7 +451,8 @@ private fun SolarizeRail(
 /**
  * Trilho principal do editor (redesenho passo 1, 11/12): barra de
  * 64dp na ordem aprovada no preview — Predefinições, Cortar,
- * Editar, Texto, Remover, Histórico (a Mistura saiu em 13/12) —
+ * Editar, Texto, Retoque, Remover, Histórico (a Mistura saiu
+ * em 13/12 e o Retoque de rosto ocupou o lugar dela) —
  * com os ícones desenhados do
  * redesenho e o destaque de barrinha laranja (ver [SolarizeRail]).
  * [selected] nulo = nenhum destaque (editor recém-aberto, só foto
@@ -471,6 +472,7 @@ internal fun EditorToolRail(
         EditorTool.CROP to stringResource(R.string.editor_tool_crop),
         EditorTool.ADJUST to stringResource(R.string.editor_tool_adjust),
         EditorTool.TEXT to stringResource(R.string.editor_tool_text),
+        EditorTool.FACE to stringResource(R.string.editor_tool_face),
         EditorTool.REMOVE_BG to stringResource(R.string.editor_tool_remove_bg),
         EditorTool.HISTORY to stringResource(R.string.editor_tool_history)
     )
@@ -479,6 +481,7 @@ internal fun EditorToolRail(
         SolarizeIcons::crop,
         SolarizeIcons::edit,
         SolarizeIcons::text,
+        SolarizeIcons::faceRetouch,
         SolarizeIcons::removeBackground,
         SolarizeIcons::history
     )
@@ -2260,6 +2263,49 @@ internal fun HistoryPanel(
                     recipe.copy(
                         background = recipe.background.copy(
                             retouch = emptyList()
+                        )
+                    )
+                )
+            )
+        }
+        if (recipe.face.skin > 0f) {
+            add(
+                Triple(
+                    stringResource(R.string.editor_face_history_skin),
+                    "${recipe.face.skin.roundToInt()}",
+                    recipe.copy(face = recipe.face.copy(skin = 0f))
+                )
+            )
+        }
+        if (recipe.face.teeth > 0f) {
+            add(
+                Triple(
+                    stringResource(R.string.editor_face_history_teeth),
+                    "${recipe.face.teeth.roundToInt()}",
+                    recipe.copy(face = recipe.face.copy(teeth = 0f))
+                )
+            )
+        }
+        if (recipe.face.eyes > 0f) {
+            add(
+                Triple(
+                    stringResource(R.string.editor_face_history_eyes),
+                    "${recipe.face.eyes.roundToInt()}",
+                    recipe.copy(face = recipe.face.copy(eyes = 0f))
+                )
+            )
+        }
+        if (recipe.face.corrections.isNotEmpty()) {
+            add(
+                Triple(
+                    stringResource(
+                        R.string.editor_face_history_corrections,
+                        recipe.face.corrections.size
+                    ),
+                    "${recipe.face.corrections.size}",
+                    recipe.copy(
+                        face = recipe.face.copy(
+                            corrections = emptyList()
                         )
                     )
                 )

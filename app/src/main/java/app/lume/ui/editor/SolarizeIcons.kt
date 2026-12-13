@@ -720,6 +720,19 @@ object SolarizeIcons {
             traco("M6.8 19.2c.7-2.9 2.7-4.4 5.2-4.4s4.5 1.5 5.2 4.4", color)
         }
 
+    /**
+     * Retoque de rosto: rosto (oval + olhos + boca) com a
+     * faísca do Auto no canto — mesmo traço dos outros itens.
+     */
+    fun faceRetouch(color: Color, background: Color): ImageVector =
+        redesenhoIcon("FaceRetouch") {
+            traco("M12 3.4c3.9 0 6.4 3 6.4 7.2 0 5-2.9 9.6-6.4 9.6s-6.4-4.6-6.4-9.6c0-4.2 2.5-7.2 6.4-7.2Z", color)
+            cheio("M8.9,10.2 a1.05,1.05 0 1,0 2.1,0 a1.05,1.05 0 1,0 -2.1,0 Z", color)
+            cheio("M13,10.2 a1.05,1.05 0 1,0 2.1,0 a1.05,1.05 0 1,0 -2.1,0 Z", color)
+            traco("M9.2 15.2c.8.9 1.7 1.3 2.8 1.3s2-.4 2.8-1.3", color)
+            traco("M19.4 3.2l.55 1.45 1.45.55-1.45.55-.55 1.45-.55-1.45-1.45-.55 1.45-.55Z", color)
+        }
+
     /** Histórico: seta circular com relógio. */
     fun history(color: Color, background: Color): ImageVector =
         redesenhoIcon("HistoryTool") {

@@ -36,6 +36,8 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.lume.core.BuiltInPresets
+import app.lume.core.FaceRetouch
+import app.lume.core.FaceToolStatus
 import app.lume.core.Geometry
 import app.lume.core.Recipe
 import app.lume.core.RetouchMode
@@ -47,6 +49,8 @@ import app.lume.ui.editor.CropPanel
 import app.lume.ui.editor.CropTab
 import app.lume.ui.editor.EditorTool
 import app.lume.ui.editor.EditorToolRail
+import app.lume.ui.editor.FaceRetouchPanel
+import app.lume.ui.editor.FaceSubTool
 import app.lume.ui.editor.EditorTopBar
 import app.lume.ui.editor.FilterPanel
 import app.lume.ui.editor.HistoryPanel
@@ -974,10 +978,11 @@ class LumePanelsUiTest {
     }
 
     @Test
-    fun editorTrilho_mostraSeisFerramentasSemMistura() {
-        // Sem a Mistura (13/12): o trilho tem 6 itens de largura
-        // igual — Predefinições, Cortar, Editar, Texto, Remover,
-        // Histórico — sem buraco onde ela estava. Afirma-se a
+    fun editorTrilho_mostraSeteFerramentasComRetoque() {
+        // Sem a Mistura (13/12) e com o Retoque de rosto no
+        // lugar dela: o trilho tem 7 itens de largura igual —
+        // Predefinições, Cortar, Editar, Texto, Retoque,
+        // Remover, Histórico. Afirma-se a
         // ausência dela, a ordem pelos centros, a barrinha do
         // selecionado e o toque selecionando cada ferramenta.
         var selecionada = EditorTool.ADJUST
@@ -999,6 +1004,7 @@ class LumePanelsUiTest {
         composeRule.onNodeWithText("Cortar").assertIsDisplayed()
         composeRule.onNodeWithText("Editar").assertIsDisplayed()
         composeRule.onNodeWithText("Texto").assertIsDisplayed()
+        composeRule.onNodeWithText("Retoque").assertIsDisplayed()
         composeRule.onNodeWithText("Remover").assertIsDisplayed()
         composeRule.onNodeWithText("Histórico").assertIsDisplayed()
         // Ordem da esquerda para a direita, pelos centros dos itens.
@@ -1007,6 +1013,7 @@ class LumePanelsUiTest {
             "editor_tool_CROP" to EditorTool.CROP,
             "editor_tool_ADJUST" to EditorTool.ADJUST,
             "editor_tool_TEXT" to EditorTool.TEXT,
+            "editor_tool_FACE" to EditorTool.FACE,
             "editor_tool_REMOVE_BG" to EditorTool.REMOVE_BG,
             "editor_tool_HISTORY" to EditorTool.HISTORY
         )
@@ -1288,5 +1295,79 @@ class LumePanelsUiTest {
         composeRule.onNodeWithText("Deslocar cursor")
             .assertIsDisplayed()
         uitestShot("28_retoque_recorte")
+    }
+
+    @Test
+    fun painelRetoque_mostraAutoEFerramentasETroca() {
+        // Retoque de rosto: Auto em destaque, Pele/Dentes/Olhos/
+        // Corretor visíveis, troca de ferramenta muda o slider e
+        // o corretor mostra tamanho + desfazer com contador.
+        var subTool by mutableStateOf(FaceSubTool.SKIN)
+        var settings by mutableStateOf(
+            FaceRetouch(skin = 55f, teeth = 50f, eyes = 45f)
+        )
+        var autoTocado = false
+        composeRule.setContent {
+            LumeTheme {
+                Column(
+                    modifier = Modifier.verticalScroll(
+                        rememberScrollState()
+                    )
+                ) {
+                    FaceRetouchPanel(
+                        settings = settings,
+                        status = FaceToolStatus.READY,
+                        isPro = false,
+                        trialRemaining = 3,
+                        subTool = subTool,
+                        onSubToolChange = { subTool = it },
+                        autoActive = false,
+                        analyzing = false,
+                        onAuto = { autoTocado = true },
+                        onUndoAuto = {},
+                        onSettingsDraft = { settings = it },
+                        onSettingsFinished = {},
+                        brushSize = 30f,
+                        onBrushSizeChange = {},
+                        correctionCount = 2,
+                        redoCount = 0,
+                        onUndoCorrection = {},
+                        onRedoCorrection = {},
+                        onRetry = {},
+                        onRequestPaywall = {}
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithTag("face_panel").assertIsDisplayed()
+        composeRule.onNodeWithTag("face_auto").assertIsDisplayed()
+        composeRule.onNodeWithText("Auto").assertIsDisplayed()
+        composeRule.onNodeWithText("3 usos grátis restantes")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Pele").assertIsDisplayed()
+        composeRule.onNodeWithText("Dentes").assertIsDisplayed()
+        composeRule.onNodeWithText("Olhos").assertIsDisplayed()
+        composeRule.onNodeWithText("Corretor").assertIsDisplayed()
+        // Pele aberta: slider Suavizar pele com o valor do Auto.
+        composeRule.onNodeWithText("Suavizar pele").assertIsDisplayed()
+        composeRule.onNodeWithText("55").assertIsDisplayed()
+        // Auto responde ao toque.
+        composeRule.onNodeWithTag("face_auto").performClick()
+        Assert.assertTrue("Auto deveria disparar", autoTocado)
+        // Troca para Dentes: slider Clarear dentes com 50.
+        composeRule.onNodeWithTag("face_tool_TEETH").performClick()
+        composeRule.onNodeWithText("Clarear dentes").assertIsDisplayed()
+        composeRule.onNodeWithText("50").assertIsDisplayed()
+        // Troca para Olhos.
+        composeRule.onNodeWithTag("face_tool_EYES").performClick()
+        composeRule.onNodeWithTag("face_slider_eyes").assertIsDisplayed()
+        // Corretor: tamanho do pincel + contador de correções.
+        composeRule.onNodeWithTag("face_tool_CORRECTOR").performClick()
+        composeRule.onNodeWithText("Tamanho do pincel")
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("face_correction_count")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("2").assertIsDisplayed()
+        uitestShot("13_retoque_rosto")
     }
 }

@@ -93,13 +93,46 @@ object PhotoExporter {
             } else {
                 null
             }
+            // Retoque de rosto: detecta na foto ORIGINAL (reduzida
+            // por dentro do motor; geometria normalizada) e aplica
+            // depois da cor, antes da geometria — mesma ordem do
+            // preview. Sem rosto/modelo, a exportação falha com
+            // mensagem acionável em vez de entregar sem retoque
+            // fingindo que aplicou.
+            val faceGeometries = if (recipe.face.isApplied) {
+                when (val outcome =
+                    FaceDetectionEngine.detect(context, source)) {
+                    is FaceDetectionOutcome.Ready -> outcome.faces
+                    else -> {
+                        source.recycle()
+                        return@withContext Result.failure(
+                            IllegalStateException(
+                                context.getString(
+                                    R.string.export_face_failed
+                                )
+                            )
+                        )
+                    }
+                }
+            } else {
+                null
+            }
             val rendered = renderWithEngine(source, recipe, lutGrid, blendBitmap)
             if (rendered !== source) {
                 source.recycle()
             }
-            val geometryApplied = GeometryTransform.apply(rendered, geometry)
-            if (geometryApplied !== rendered) {
+            val faced = if (faceGeometries != null) {
+                val applied = FaceRetouchRenderer.apply(
+                    rendered, recipe.face, faceGeometries
+                )
                 rendered.recycle()
+                applied
+            } else {
+                rendered
+            }
+            val geometryApplied = GeometryTransform.apply(faced, geometry)
+            if (geometryApplied !== faced) {
+                faced.recycle()
             }
             // Fundo removido/trocado: mesma composição do preview
             // (sem o xadrez — aqui o transparente é alfa de verdade).

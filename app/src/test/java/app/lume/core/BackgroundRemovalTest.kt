@@ -175,7 +175,7 @@ class BackgroundRemovalTest {
             )
         )
         val decoded = RecipeJson.decodeRecipe(RecipeJson.encodeRecipe(recipe))
-        assertEquals(7, Recipe.CURRENT_VERSION)
+        assertEquals(8, Recipe.CURRENT_VERSION)
         assertEquals(recipe.background, decoded?.background)
     }
 
@@ -184,7 +184,7 @@ class BackgroundRemovalTest {
         val oldJson = """{"version":5,"exposure":0.5}"""
         val decoded = RecipeJson.decodeRecipe(oldJson)
         assertEquals(BackgroundRemoval.IDENTITY, decoded?.background)
-        assertEquals(7, decoded?.version)
+        assertEquals(8, decoded?.version)
     }
 
     @Test
