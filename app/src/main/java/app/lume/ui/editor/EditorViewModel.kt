@@ -14,6 +14,9 @@ import app.lume.R
 import app.lume.core.AutoAdjust
 import app.lume.core.BackgroundRemoval
 import app.lume.core.BackgroundToolStatus
+import app.lume.core.FaceGeometry
+import app.lume.core.FaceRetouch
+import app.lume.core.FaceToolStatus
 import app.lume.core.ProPolicy
 import app.lume.core.CopiedEditStore
 import app.lume.core.CropRatio
@@ -44,6 +47,9 @@ import app.lume.data.local.appDataStore
 import app.lume.data.pro.EntitlementRepository
 import app.lume.imaging.AlphaMask
 import app.lume.imaging.BackgroundComposer
+import app.lume.imaging.FaceDetectionEngine
+import app.lume.imaging.FaceDetectionOutcome
+import app.lume.imaging.FaceRetouchRenderer
 import app.lume.imaging.BitmapLoader
 import app.lume.imaging.GeometryTransform
 import app.lume.imaging.GlEngine
@@ -124,7 +130,15 @@ data class EditorUiState(
     /** Estado do Remover fundo (segmentação assíncrona). */
     val backgroundStatus: BackgroundToolStatus = BackgroundToolStatus.IDLE,
     /** Usos de prova restantes do Remover fundo (Pro = ilimitado). */
-    val backgroundTrialRemaining: Int = ProPolicy.FREE_AI_TRIAL_USES
+    val backgroundTrialRemaining: Int = ProPolicy.FREE_AI_TRIAL_USES,
+    /** Estado do Retoque de rosto (detecção assíncrona). */
+    val faceStatus: FaceToolStatus = FaceToolStatus.IDLE,
+    /** Usos de prova restantes do Retoque (contador próprio). */
+    val faceTrialRemaining: Int = ProPolicy.FREE_AI_TRIAL_USES,
+    /** Auto do Retoque aplicado e ainda valendo (Desfazer visível). */
+    val faceAutoActive: Boolean = false,
+    /** Auto analisando o rosto (estado breve no painel). */
+    val faceAnalyzing: Boolean = false
 )
 
 class EditorViewModel(
@@ -194,6 +208,35 @@ class EditorViewModel(
     private var transformedMaskCache: Triple<Geometry, List<RetouchStroke>, AlphaMask>? = null
     private var maskJob: Job? = null
     private var backgroundPanelOpen: Boolean = false
+
+    /**
+     * Rostos detectados da foto atual (sessão; recalculados ao
+     * reabrir — nunca vão ao rascunho, igual à máscara de fundo).
+     */
+    private var faceGeometries: List<FaceGeometry>? = null
+    private var faceGeometriesUri: String? = null
+    private var faceJob: Job? = null
+    private var facePanelOpen: Boolean = false
+
+    /** Retoque de antes do Auto, para o Desfazer do Auto. */
+    private var faceAutoBaseline: FaceRetouch? = null
+
+    /**
+     * Slider/corretor do Retoque ao vivo: fila coalescente que
+     * nunca cancela o render em voo (lição do pincel ao vivo) —
+     * o intermediário publica e só o pedido mais recente fica
+     * pendente. [faceBaseCache] guarda a foto já com a cor
+     * aplicada (antes do retoque/geometria/fundo) para o
+     * arrasto não re-rodar o motor de cor a cada movimento.
+     */
+    private val facePreviewQueue = LatestOnlyQueue<FacePreviewRequest>()
+    private var facePreviewJob: Job? = null
+    private var faceBaseCache: Pair<Recipe, Bitmap>? = null
+
+    private data class FacePreviewRequest(
+        val recipe: Recipe,
+        val generation: Int = 0
+    )
 
     /**
      * Escolha do fundo ao entrar no retoque do recorte: o X volta
@@ -323,6 +366,19 @@ class EditorViewModel(
                     _uiState.update {
                         it.copy(
                             backgroundTrialRemaining =
+                                (ProPolicy.FREE_AI_TRIAL_USES - used)
+                                    .coerceAtLeast(0)
+                        )
+                    }
+                }
+        }
+        viewModelScope.launch {
+            appContext.appDataStore.data
+                .map { prefs -> prefs[PreferenceKeys.FACE_TRIAL_USED] ?: 0 }
+                .collect { used ->
+                    _uiState.update {
+                        it.copy(
+                            faceTrialRemaining =
                                 (ProPolicy.FREE_AI_TRIAL_USES - used)
                                     .coerceAtLeast(0)
                         )
@@ -616,6 +672,14 @@ class EditorViewModel(
         subjectMaskUri = null
         transformedMaskCache = null
         backgroundPanelOpen = false
+        faceJob?.cancel()
+        faceJob = null
+        faceGeometries = null
+        faceGeometriesUri = null
+        facePanelOpen = false
+        faceAutoBaseline = null
+        faceBaseCache = null
+        facePreviewQueue.reset()
         clearCompareOverride()
         _uiState.update {
             it.copy(
@@ -632,7 +696,10 @@ class EditorViewModel(
                 appliedPresetName = null,
                 presetIntensity = 1f,
                 paletteColors = emptyList(),
-                backgroundStatus = BackgroundToolStatus.IDLE
+                backgroundStatus = BackgroundToolStatus.IDLE,
+                faceStatus = FaceToolStatus.IDLE,
+                faceAutoActive = false,
+                faceAnalyzing = false
             )
         }
         viewModelScope.launch {
@@ -714,6 +781,11 @@ class EditorViewModel(
             // rascunho, recalcula agora (estado no painel se falhar).
             if (startRecipe.background.applied) {
                 ensureSubjectMask()
+            }
+            // Rascunho com retoque: rosto/máscaras recalculam
+            // agora (estado no painel se não achar rosto).
+            if (startRecipe.face.isApplied) {
+                ensureFaces()
             }
             refreshRender()
         }
@@ -839,6 +911,9 @@ class EditorViewModel(
     fun undo() {
         val recipe = history.undo() ?: return
         if (recipe.background.applied) ensureSubjectMask()
+        if (recipe.face.isApplied) ensureFaces()
+        faceAutoBaseline = null
+        _uiState.update { it.copy(faceAutoActive = false) }
         clearAutoTracking()
         clearAppliedPresetTracking()
         clearCompareOverride()
@@ -856,6 +931,9 @@ class EditorViewModel(
     fun redo() {
         val recipe = history.redo() ?: return
         if (recipe.background.applied) ensureSubjectMask()
+        if (recipe.face.isApplied) ensureFaces()
+        faceAutoBaseline = null
+        _uiState.update { it.copy(faceAutoActive = false) }
         clearAutoTracking()
         clearAppliedPresetTracking()
         clearCompareOverride()
@@ -872,6 +950,8 @@ class EditorViewModel(
 
     fun resetAdjustments() {
         history.commit(Recipe.IDENTITY)
+        faceAutoBaseline = null
+        _uiState.update { it.copy(faceAutoActive = false) }
         clearAutoTracking()
         clearAppliedPresetTracking()
         clearCompareOverride()
@@ -1013,6 +1093,391 @@ class EditorViewModel(
             it.copy(canUndo = history.canUndo, canRedo = history.canRedo)
         }
         refreshRender()
+    }
+
+
+    // ---- Retoque de rosto (ML Kit no aparelho) ----
+
+    /**
+     * Painel do Retoque abriu: detecta os rostos (se ainda não
+     * tem). Nada é aplicado no escuro: sem rosto, o painel
+     * avisa e os controles não mexem na foto. O uso de prova
+     * só desconta ao confirmar (✓ ou sair da ferramenta),
+     * nunca aqui; o X descarta sem descontar.
+     */
+    fun onFacePanelOpened() {
+        facePanelOpen = true
+        if (canUseFaceRetouch()) ensureFaces()
+    }
+
+    fun onFacePanelClosed() {
+        facePanelOpen = false
+    }
+
+    /** Tentar de novo depois de baixar o modelo / falhar. */
+    fun retryFaceDetection() {
+        if (!canUseFaceRetouch()) return
+        _uiState.update { it.copy(faceStatus = FaceToolStatus.IDLE) }
+        ensureFaces()
+    }
+
+    private fun canUseFaceRetouch(): Boolean =
+        _uiState.value.isPro ||
+            _uiState.value.faceTrialRemaining > 0 ||
+            history.current.face.isApplied
+
+    /**
+     * Muda o retoque. Arrasto de slider/corretor vai como draft
+     * pela fila ao vivo (sem histórico); [commit] = fim do gesto
+     * ou toque discreto, entra no histórico e no rascunho.
+     * Mexer na mão aposenta o estado Auto (os valores viram do
+     * usuário), sem restaurar nada.
+     */
+    fun updateFace(settings: FaceRetouch, commit: Boolean) {
+        if (_uiState.value.faceAutoActive) {
+            faceAutoBaseline = null
+            _uiState.update { it.copy(faceAutoActive = false) }
+        }
+        val recipe = history.current.copy(face = settings.clamped())
+        if (commit) {
+            history.commit(recipe)
+            persistDraft()
+            _uiState.update {
+                it.copy(
+                    recipe = history.current,
+                    canUndo = history.canUndo,
+                    canRedo = history.canRedo
+                )
+            }
+            if (settings.isApplied) ensureFaces()
+            refreshRender()
+        } else {
+            history.preview(recipe)
+            _uiState.update { it.copy(recipe = history.current) }
+            if (settings.isApplied && faceGeometries == null) {
+                ensureFaces()
+                refreshRender()
+            } else {
+                submitFacePreview(recipe)
+            }
+        }
+    }
+
+    /** Fim do gesto do slider/corretor: confirma no histórico. */
+    fun commitFace() {
+        history.commit(history.current)
+        persistDraft()
+        _uiState.update {
+            it.copy(canUndo = history.canUndo, canRedo = history.canRedo)
+        }
+        refreshRender()
+    }
+
+    /**
+     * Auto de um toque: analisa o rosto (dose medida da foto +
+     * correções conservadoras) e aplica num passo do histórico.
+     * Tocar de novo recalcula a partir da base de antes do
+     * Auto — nunca empilha dose nem correção. O Desfazer do
+     * Auto ([undoFaceAuto]) volta à base, correções incluídas.
+     * Dentro do mesmo uso Pro: sem desconto separado.
+     */
+    fun applyFaceAuto() {
+        if (!canUseFaceRetouch()) return
+        val bitmap = previewBitmap ?: return
+        if (_uiState.value.faceAnalyzing) return
+        val geometries = faceGeometries
+        if (geometries.isNullOrEmpty()) {
+            ensureFaces()
+            return
+        }
+        // Base: se o Auto já vale, recalcula dela (não empilha).
+        val base = faceAutoBaseline ?: history.current.face
+        _uiState.update { it.copy(faceAnalyzing = true) }
+        viewModelScope.launch {
+            val analysis = withContext(Dispatchers.Default) {
+                if (bitmap.isRecycled || previewBitmap !== bitmap) {
+                    null
+                } else {
+                    try {
+                        FaceRetouchRenderer.analyzeAuto(bitmap, geometries)
+                    } catch (e: Exception) {
+                        null
+                    }
+                }
+            }
+            _uiState.update { it.copy(faceAnalyzing = false) }
+            if (analysis == null || previewBitmap !== bitmap) {
+                return@launch
+            }
+            val (dose, autoCorrections) = analysis
+            // Correções manuais da base ficam; as automáticas
+            // antigas saem e entram as novas (sem duplicar perto
+            // de uma manual).
+            val manual = base.corrections.filter { !it.auto }
+            val fresh = autoCorrections.filter { candidate ->
+                manual.none { existing ->
+                    val dx = existing.x - candidate.x
+                    val dy = existing.y - candidate.y
+                    dx * dx + dy * dy < 0.0016f
+                }
+            }
+            val settings = FaceRetouch(
+                skin = dose.skin,
+                teeth = dose.teeth,
+                eyes = dose.eyes,
+                corrections = manual + fresh
+            ).clamped()
+            faceAutoBaseline = base
+            val recipe = history.current.copy(face = settings)
+            history.commit(recipe)
+            persistDraft()
+            _uiState.update {
+                it.copy(
+                    recipe = history.current,
+                    canUndo = history.canUndo,
+                    canRedo = history.canRedo,
+                    faceAutoActive = true
+                )
+            }
+            refreshRender()
+        }
+    }
+
+    /** Desfazer do Auto: volta ao retoque de antes dele. */
+    fun undoFaceAuto() {
+        val base = faceAutoBaseline ?: return
+        faceAutoBaseline = null
+        val recipe = history.current.copy(face = base)
+        history.commit(recipe)
+        persistDraft()
+        _uiState.update {
+            it.copy(
+                recipe = history.current,
+                canUndo = history.canUndo,
+                canRedo = history.canRedo,
+                faceAutoActive = false
+            )
+        }
+        refreshRender()
+    }
+
+    /**
+     * Desconta um uso de prova do Retoque se esta sessão da
+     * ferramenta aplicou o retoque pela primeira vez (base sem
+     * retoque → atual com retoque), fora do Pro. Chamado no ✓
+     * e ao sair da ferramenta pelo trilho. Idempotente: depois
+     * de descontar, a base passa a ser o estado atual. Já
+     * aplicado continua ajustável/exportável sem prova.
+     */
+    fun settleFaceTrial() {
+        val baseline = panelBaseline ?: return
+        if (baseline.first.face.isApplied) return
+        if (!history.current.face.isApplied) return
+        if (_uiState.value.isPro) return
+        if (_uiState.value.faceTrialRemaining <= 0) return
+        panelBaseline = history.current to currentGeometry
+        _uiState.update {
+            it.copy(
+                faceTrialRemaining =
+                    (it.faceTrialRemaining - 1).coerceAtLeast(0)
+            )
+        }
+        viewModelScope.launch {
+            try {
+                appContext.appDataStore.edit { prefs ->
+                    val used = prefs[PreferenceKeys.FACE_TRIAL_USED] ?: 0
+                    prefs[PreferenceKeys.FACE_TRIAL_USED] =
+                        (used + 1).coerceAtMost(ProPolicy.FREE_AI_TRIAL_USES)
+                }
+            } catch (e: Exception) {
+                // Contador é conveniência de cobrança de prova:
+                // falhar aqui não pode quebrar a edição.
+            }
+        }
+    }
+
+    /**
+     * Garante os rostos da foto atual: detecta fora da thread
+     * de UI sobre o bitmap de preview. Resultado de foto
+     * trocada no meio é descartado pelo URI capturado.
+     */
+    private fun ensureFaces() {
+        val uri = _uiState.value.photoUri ?: return
+        if (faceGeometries != null &&
+            faceGeometriesUri == uri.toString()
+        ) {
+            if (_uiState.value.faceStatus != FaceToolStatus.READY) {
+                _uiState.update {
+                    it.copy(faceStatus = FaceToolStatus.READY)
+                }
+            }
+            return
+        }
+        if (faceJob?.isActive == true) return
+        val bitmap = previewBitmap ?: return
+        if (bitmap.isRecycled) return
+        val status = _uiState.value.faceStatus
+        if (status == FaceToolStatus.NO_FACE ||
+            status == FaceToolStatus.FAILED ||
+            status == FaceToolStatus.DOWNLOADING_MODEL
+        ) {
+            return
+        }
+        _uiState.update { it.copy(faceStatus = FaceToolStatus.WORKING) }
+        faceJob = viewModelScope.launch(Dispatchers.Default) {
+            val outcome = FaceDetectionEngine.detect(appContext, bitmap)
+            if (_uiState.value.photoUri?.toString() != uri.toString()) {
+                return@launch
+            }
+            when (outcome) {
+                is FaceDetectionOutcome.Ready -> {
+                    faceGeometries = outcome.faces
+                    faceGeometriesUri = uri.toString()
+                    _uiState.update {
+                        it.copy(faceStatus = FaceToolStatus.READY)
+                    }
+                    refreshRender()
+                }
+                FaceDetectionOutcome.NoFace -> {
+                    _uiState.update {
+                        it.copy(faceStatus = FaceToolStatus.NO_FACE)
+                    }
+                }
+                FaceDetectionOutcome.ModelDownloading -> {
+                    _uiState.update {
+                        it.copy(
+                            faceStatus =
+                                FaceToolStatus.DOWNLOADING_MODEL
+                        )
+                    }
+                }
+                FaceDetectionOutcome.Failed -> {
+                    _uiState.update {
+                        it.copy(faceStatus = FaceToolStatus.FAILED)
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Entrega a prévia do retoque à fila coalescente (mesma
+     * lição do pincel ao vivo: render em voo nunca é cancelado
+     * pelo movimento seguinte — o intermediário publica).
+     */
+    private fun submitFacePreview(recipe: Recipe) {
+        val request = FacePreviewRequest(recipe, renderGeneration)
+        val owner = facePreviewQueue.submit(request) ?: return
+        facePreviewJob = viewModelScope.launch(Dispatchers.Default) {
+            var current: FacePreviewRequest? = request
+            while (current != null) {
+                val active = current
+                val published = try {
+                    renderFaceLive(active.recipe)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    null
+                }
+                if (published != null &&
+                    active.generation == renderGeneration
+                ) {
+                    val (bitmap, histogram, histogramRgb) = published
+                    synchronized(renderedRing) {
+                        if (active.generation == renderGeneration) {
+                            if (bitmap !== previewBitmap) {
+                                renderedRing.addLast(bitmap)
+                                while (renderedRing.size > 3) {
+                                    renderedRing.removeFirst().recycle()
+                                }
+                            }
+                            _uiState.update {
+                                it.copy(
+                                    editedPreview = bitmap.asImageBitmap(),
+                                    histogram = histogram,
+                                    histogramRgb = histogramRgb
+                                )
+                            }
+                        } else if (bitmap !== previewBitmap) {
+                            bitmap.recycle()
+                        }
+                    }
+                }
+                current = facePreviewQueue.next(owner)
+            }
+        }
+    }
+
+    /**
+     * Um passo do retoque ao vivo: foto com cor em cache (só
+     * reconstrói se a receita sem retoque/fundo mudou), retoque
+     * aplicado, geometria e fundo na mesma ordem do render
+     * completo e da exportação.
+     */
+    private suspend fun renderFaceLive(
+        recipe: Recipe
+    ): Triple<Bitmap, List<Float>, List<List<Float>>>? {
+        val bitmap = previewBitmap ?: return null
+        if (bitmap.isRecycled) return null
+        val geometries = faceGeometries ?: return null
+        val effectiveGeometry = if (cropPreviewMode) {
+            currentGeometry.withoutCrop()
+        } else {
+            currentGeometry
+        }
+        val colorKey = recipe.copy(
+            background = BackgroundRemoval.IDENTITY,
+            face = FaceRetouch.IDENTITY
+        )
+        val cached = faceBaseCache
+        val base = if (cached != null && cached.first == colorKey &&
+            !cached.second.isRecycled
+        ) {
+            cached.second
+        } else {
+            val built = if (colorKey.isIdentity()) {
+                bitmap
+            } else {
+                PhotoExporter.renderWithEngine(
+                    bitmap, recipe, lutGridFor(recipe)
+                )
+            }
+            if (cached != null && cached.second !== bitmap &&
+                cached.second !== built
+            ) {
+                cached.second.recycle()
+            }
+            faceBaseCache = colorKey to built
+            built
+        }
+        val faced = FaceRetouchRenderer.apply(
+            base, recipe.face, geometries
+        )
+        val geometryApplied =
+            GeometryTransform.apply(faced, effectiveGeometry)
+        if (geometryApplied !== faced) faced.recycle()
+        val histogram = Histogram.compute(geometryApplied)
+        val histogramRgb = Histogram.computeRgb(geometryApplied)
+        val mask = if (recipe.background.applied) {
+            transformedMask(effectiveGeometry, recipe.background.retouch)
+        } else {
+            null
+        }
+        val final = if (mask != null) {
+            val composed = BackgroundComposer.compose(
+                geometryApplied, mask, recipe.background,
+                checkerboard = true
+            )
+            if (composed !== geometryApplied &&
+                geometryApplied !== bitmap
+            ) {
+                geometryApplied.recycle()
+            }
+            composed
+        } else {
+            geometryApplied
+        }
+        return Triple(final, histogram, histogramRgb)
     }
 
     // ---- Retoque do recorte (borracha) ----
@@ -1207,14 +1672,29 @@ class EditorViewModel(
         effectiveGeometry: Geometry
     ): RetouchLiveSession {
         val colorIdentity = recipe.copy(
-            background = BackgroundRemoval.IDENTITY
+            background = BackgroundRemoval.IDENTITY,
+            face = FaceRetouch.IDENTITY
         ).isIdentity()
-        val base = if (colorIdentity) {
+        val colored = if (colorIdentity) {
             bitmap
         } else {
             PhotoExporter.renderWithEngine(
                 bitmap, recipe, lutGridFor(recipe),
             )
+        }
+        // O retoque de rosto já aplicado continua valendo
+        // durante a borracha do recorte.
+        val geometries = faceGeometries
+        val base = if (recipe.face.isApplied &&
+            !geometries.isNullOrEmpty()
+        ) {
+            val faced = FaceRetouchRenderer.apply(
+                colored, recipe.face, geometries
+            )
+            if (colored !== bitmap) colored.recycle()
+            faced
+        } else {
+            colored
         }
         val geometryApplied =
             GeometryTransform.apply(base, effectiveGeometry)
@@ -1650,6 +2130,12 @@ class EditorViewModel(
             history.commit(baselineRecipe)
             clearAppliedPresetTracking()
             clearCompareOverride()
+            // X cancela a sessão do Retoque junto: o Auto dela
+            // não vale mais (sem descontar prova).
+            faceAutoBaseline = null
+            _uiState.update {
+                it.copy(faceAutoActive = false, faceAnalyzing = false)
+            }
         }
         if (recipeChanged || geometryChanged) persistDraftNow()
         currentGeometry = baselineGeometry
@@ -1666,6 +2152,7 @@ class EditorViewModel(
 
     /** ✓ — confirma: desconta a prova (se aplicou) e a base vira o atual. */
     fun confirmPanelSession() {
+        settleFaceTrial()
         settleBackgroundTrial()
         panelBaseline = history.current to currentGeometry
         persistDraftNow()
@@ -1931,10 +2418,14 @@ class EditorViewModel(
         if (recipe.background.applied && subjectMask == null) {
             ensureSubjectMask()
         }
-        // Cor identidade = receita sem ajustes de cor; o fundo
-        // removido sozinho não precisa passar pelo motor GL.
+        if (recipe.face.isApplied && faceGeometries == null) {
+            ensureFaces()
+        }
+        // Cor identidade = receita sem ajustes de cor; fundo
+        // removido e retoque sozinhos não passam pelo motor GL.
         val colorIdentity = recipe.copy(
-            background = BackgroundRemoval.IDENTITY
+            background = BackgroundRemoval.IDENTITY,
+            face = FaceRetouch.IDENTITY
         ).isIdentity()
         renderJob?.cancel()
         // Render completo assume a tela: o pendente do pincel ao
@@ -1942,9 +2433,10 @@ class EditorViewModel(
         // publicação do render ao vivo em voo (ele termina sem
         // pousar por cima deste). O laço em si não é cancelado.
         retouchPreviewQueue.clearPending()
+        facePreviewQueue.clearPending()
         val generation = ++renderGeneration
         if (colorIdentity && effectiveGeometry.isIdentity() &&
-            !recipe.background.applied
+            !recipe.background.applied && !recipe.face.isApplied
         ) {
             _uiState.update { it.copy(editedPreview = bitmap.asImageBitmap()) }
             renderJob = viewModelScope.launch(Dispatchers.Default) {
@@ -1970,11 +2462,29 @@ class EditorViewModel(
                         bitmap, recipe, lutGridFor(recipe)
                     )
                 }
-                val geometryApplied =
-                    GeometryTransform.apply(base, effectiveGeometry)
-                if (geometryApplied !== base && base !== bitmap) {
-                    // Intermediário do motor: o final já o substitui.
+                // Retoque de rosto no espaço da foto original,
+                // depois da cor e antes da geometria — mesma
+                // ordem da exportação. Sem rostos ainda
+                // (detectando/sem rosto), mostra sem retoque e o
+                // painel explica o estado.
+                val geometries = faceGeometries
+                val faced = if (recipe.face.isApplied &&
+                    !geometries.isNullOrEmpty()
+                ) {
+                    FaceRetouchRenderer.apply(
+                        base, recipe.face, geometries
+                    )
+                } else {
+                    base
+                }
+                if (faced !== base && base !== bitmap) {
                     base.recycle()
+                }
+                val geometryApplied =
+                    GeometryTransform.apply(faced, effectiveGeometry)
+                if (geometryApplied !== faced && faced !== bitmap) {
+                    // Intermediário: o final já o substitui.
+                    faced.recycle()
                 }
                 // Histograma é da foto, não do xadrez do transparente.
                 val values = Histogram.compute(geometryApplied)
@@ -2056,6 +2566,19 @@ class EditorViewModel(
         retouchPreviewJob = null
         retouchPreviewQueue.reset()
         retouchLiveSession = null
+        facePreviewJob?.cancel()
+        facePreviewJob = null
+        facePreviewQueue.reset()
+        faceBaseCache?.let { (_, cached) ->
+            if (cached !== previewBitmap && !cached.isRecycled) {
+                cached.recycle()
+            }
+        }
+        faceBaseCache = null
+        faceJob?.cancel()
+        faceJob = null
+        faceGeometries = null
+        faceGeometriesUri = null
         renderGeneration++
         maskJob?.cancel()
         maskJob = null
@@ -2072,6 +2595,7 @@ class EditorViewModel(
     override fun onCleared() {
         renderJob?.cancel()
         retouchPreviewJob?.cancel()
+        facePreviewJob?.cancel()
         recyclePreview()
         GlEngine.release()
         super.onCleared()

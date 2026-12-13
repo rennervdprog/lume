@@ -16,7 +16,7 @@ android {
         applicationId = "app.solarize"
         minSdk = 24
         targetSdk = 36
-        versionCode = 45
+        versionCode = 46
         versionName = "0.15.16"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -70,6 +70,10 @@ dependencies {
     // Remover fundo no aparelho (ML Kit): modelo baixado pelo Play
     // services, ~200 KB no APK, grátis e sem chave.
     implementation(libs.mlkit.subject.segmentation)
+    // Retoque de rosto (ML Kit Face Detection): modelo baixado
+    // pelo Play services (unbundled, ~0,6 MB no APK), grátis e
+    // sem chave. Face Mesh é beta e só bundled (+~6,4 MB).
+    implementation(libs.mlkit.face.detection)
     testImplementation(libs.junit)
     // O BOM declarado só em `implementation` não alcança o classpath
     // do androidTest: sem esta linha o Gradle não resolve a versão do

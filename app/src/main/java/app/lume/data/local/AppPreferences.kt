@@ -46,4 +46,11 @@ object PreferenceKeys {
      */
     val BACKGROUND_TRIAL_USED: Preferences.Key<Int> =
         intPreferencesKey("background_trial_used")
+    /**
+     * Usos de prova do Retoque de rosto já consumidos (contador
+     * PRÓPRIO, separado do Remover fundo: 3 usos; desconta ao
+     * confirmar a aplicação, nunca ao abrir o painel).
+     */
+    val FACE_TRIAL_USED: Preferences.Key<Int> =
+        intPreferencesKey("face_trial_used")
 }

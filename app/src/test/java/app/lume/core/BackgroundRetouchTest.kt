@@ -297,7 +297,7 @@ class BackgroundRetouchTest {
             )
         )
         val restored = RecipeJson.decodeRecipe(RecipeJson.encodeRecipe(recipe))
-        assertEquals(7, restored?.version)
+        assertEquals(8, restored?.version)
         assertEquals(
             recipe.background.retouch,
             restored?.background?.retouch

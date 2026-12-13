@@ -116,7 +116,13 @@ data class Recipe(
      * A máscara vive só na sessão e é recalculada ao reabrir —
      * ver [BackgroundRemoval].
      */
-    val background: BackgroundRemoval = BackgroundRemoval.IDENTITY
+    val background: BackgroundRemoval = BackgroundRemoval.IDENTITY,
+    /**
+     * Retoque de rosto (v8): valores + correções do Corretor/
+     * Auto. Rosto e máscaras vivem só na sessão e são
+     * recalculados ao reabrir — ver [FaceRetouch].
+     */
+    val face: FaceRetouch = FaceRetouch.IDENTITY
 ) {
     fun isIdentity(): Boolean = this == Recipe(version = version)
 
@@ -183,7 +189,10 @@ data class Recipe(
             blendMode = if (f <= 0f || other.blendMode == null) blendMode else other.blendMode,
             blendOpacity = if (other.blendMode == null) blendOpacity else lerp(blendOpacity, other.blendOpacity),
             // Remover fundo não é look de preset: a escolha atual fica.
-            background = background
+            background = background,
+            // Retoque de rosto também não: preset não carrega
+            // correção da foto (o atual fica como está).
+            face = face
         )
     }
 
@@ -229,11 +238,12 @@ data class Recipe(
         artisticIntensity = artisticIntensity.coerceIn(0f, 1f),
         blendMode = blendMode?.ifBlank { null },
         blendOpacity = blendOpacity.coerceIn(0f, 1f),
-        background = background.clamped()
+        background = background.clamped(),
+        face = face.clamped()
     )
 
     companion object {
-        const val CURRENT_VERSION: Int = 7
+        const val CURRENT_VERSION: Int = 8
         val IDENTITY: Recipe = Recipe()
     }
 }

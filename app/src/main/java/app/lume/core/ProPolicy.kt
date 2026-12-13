@@ -55,7 +55,9 @@ enum class Feature {
     /** Desfoque gaussiano + suavizar pele (0.14.0). */
     BLUR_SKIN,
     /** Os 10 efeitos artísticos (0.14.0). */
-    ARTISTIC_EFFECTS
+    ARTISTIC_EFFECTS,
+    /** Retoque de rosto: pele/dentes/olhos/corretor + Auto. */
+    FACE_RETOUCH
 }
 
 object ProPolicy {
@@ -160,6 +162,7 @@ object ProPolicy {
         PaywallRow("Máscara por IA", "3 usos de teste", "Ilimitada no aparelho"),
         PaywallRow("Remover manchas", "Manchas pequenas", "Completo"),
         PaywallRow("Remover fundo", "3 usos de teste", "No aparelho"),
+        PaywallRow("Retoque de rosto", "3 usos de teste", "Pele, dentes, olhos e Auto no aparelho"),
         PaywallRow("RAW e DNG", "DNG do celular", "RAW de câmera"),
         PaywallRow("Edição em lote", "Até 5 fotos", "Ilimitada"),
         PaywallRow("Exportação", "Total, sem marca d'água", "Formatos e automação"),

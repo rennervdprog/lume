@@ -119,6 +119,27 @@
     <string name="editor_retouch_zoom_in">拡大</string>
     <string name="editor_retouch_zoom_fit">合わせる</string>
     <string name="editor_retouch_history">切り抜き修正・%1$dストローク</string>
+    <!-- TODO(i18n): strings do Retoque de rosto aguardando revisão de nativo. -->
+    <string name="editor_tool_face">修正</string>
+    <string name="editor_face_title">顔の修正</string>
+    <string name="editor_face_auto">オート</string>
+    <string name="editor_face_analyzing">顔を解析中…</string>
+    <string name="editor_face_skin">肌</string>
+    <string name="editor_face_teeth">歯</string>
+    <string name="editor_face_teeth_slider">歯を白く</string>
+    <string name="editor_face_eyes">目</string>
+    <string name="editor_face_corrector">スポット修正</string>
+    <string name="editor_face_working">顔を検出中…</string>
+    <string name="editor_face_downloading">モデルをダウンロード中…インターネットに接続して再試行してください。</string>
+    <string name="editor_face_no_face">この写真に顔が見つかりませんでした。</string>
+    <string name="editor_face_failed">今は顔を検出できませんでした。</string>
+    <string name="editor_face_undo_correction">修正を取り消す</string>
+    <string name="editor_face_redo_correction">修正をやり直す</string>
+    <string name="editor_face_history_skin">顔の修正・肌</string>
+    <string name="editor_face_history_teeth">顔の修正・歯</string>
+    <string name="editor_face_history_eyes">顔の修正・目</string>
+    <string name="editor_face_history_corrections">顔の修正・%1$dか所</string>
+    <string name="export_face_failed">修正を適用して書き出すための顔検出ができませんでした。「顔の修正」を開いて再試行してください。</string>
     <string name="editor_export_format_info_png">透明PNG・ギャラリーのSolarizeフォルダ</string>
     <!-- TODO(i18n): ライト (termo do Lightroom JA) vs 光; confirmar. -->
     <string name="editor_group_light">ライト</string>

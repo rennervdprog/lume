@@ -128,6 +128,9 @@ import app.lume.R
 import app.lume.core.BackgroundKind
 import app.lume.core.BuiltInLuts
 import app.lume.core.CropRatio
+import app.lume.core.FaceCorrection
+import app.lume.core.FaceRetouch
+import app.lume.core.FaceToolStatus
 import app.lume.core.Feature
 import app.lume.core.HslChannel
 import app.lume.core.HslChannels
@@ -493,6 +496,17 @@ fun EditorScreen(
     var retouchRedoStrokes by remember {
         mutableStateOf<List<RetouchStroke>>(emptyList())
     }
+    // Retoque de rosto: sub-ferramenta, pincel do corretor e a
+    // pilha de refazer das correções (a lista em si mora na
+    // receita; desfazer tira a última, refazer devolve).
+    var faceSubToolName by rememberSaveable {
+        mutableStateOf(FaceSubTool.SKIN.name)
+    }
+    var faceBrushSize by rememberSaveable { mutableFloatStateOf(30f) }
+    var faceRedoCorrections by remember {
+        mutableStateOf<List<FaceCorrection>>(emptyList())
+    }
+    var faceHoldBefore by remember { mutableStateOf(false) }
     var gestureValue by remember { mutableStateOf<Pair<String, String>?>(null) }
     var shuffleTargetName by remember { mutableStateOf<String?>(null) }
     var shuffleNonce by remember { mutableIntStateOf(0) }
@@ -656,6 +670,26 @@ fun EditorScreen(
         } else {
             viewModel.onBackgroundPanelClosed()
         }
+        // Retoque de rosto: abrir o painel detecta os rostos.
+        if (selectedTool == EditorTool.FACE && panelVisible) {
+            viewModel.onFacePanelOpened()
+        } else {
+            viewModel.onFacePanelClosed()
+        }
+    }
+    // Segurar a foto no Retoque mostra o ANTES do retoque (mesma
+    // foto, mesma cor/corte — só sem pele/dentes/olhos/correções),
+    // via receita de prévia. No Corretor quem avisa é o overlay.
+    LaunchedEffect(showOriginal, faceHoldBefore, selectedTool) {
+        if (selectedTool == EditorTool.FACE &&
+            (showOriginal || faceHoldBefore)
+        ) {
+            viewModel.setCompareOverride(
+                state.recipe.copy(face = FaceRetouch.IDENTITY)
+            )
+        } else if (selectedTool == EditorTool.FACE) {
+            viewModel.setCompareOverride(null)
+        }
     }
 
     // A dica do segurar-pra-ver-original some para sempre depois do
@@ -738,6 +772,7 @@ fun EditorScreen(
         }
         EditorTool.FILTER -> stringResource(R.string.editor_tool_filter)
         EditorTool.TEXT -> stringResource(R.string.editor_tool_text)
+        EditorTool.FACE -> stringResource(R.string.editor_face_title)
         EditorTool.REMOVE_BG -> if (retouchOpen) {
             stringResource(R.string.editor_retouch_title)
         } else {
@@ -995,6 +1030,7 @@ fun EditorScreen(
                         panelOpen = panelVisible,
                         panelLive = selectedTool != EditorTool.CROP &&
                             selectedTool != EditorTool.TEXT &&
+                            selectedTool != EditorTool.FACE &&
                             selectedTool != EditorTool.REMOVE_BG,
                         onDiscard = onDiscardPanel,
                         discardRequireHold = viewModel.hasPanelChanges(),
@@ -1555,7 +1591,13 @@ fun EditorScreen(
                             }
                         } else {
                             Image(
-                                bitmap = if (showOriginal) preview else edited,
+                                bitmap = if (showOriginal &&
+                                    selectedTool != EditorTool.FACE
+                                ) {
+                                    preview
+                                } else {
+                                    edited
+                                },
                                 contentDescription = stringResource(
                                     R.string.editor_photo_hold_desc
                                 ),
@@ -2305,6 +2347,80 @@ fun EditorScreen(
                             finalWidth = finalBitmap.width
                         )
                     }
+                    if (selectedTool == EditorTool.FACE && panelVisible &&
+                        FaceSubTool.valueOf(faceSubToolName) ==
+                        FaceSubTool.CORRECTOR &&
+                        state.faceStatus == FaceToolStatus.READY &&
+                        preview != null &&
+                        (state.isPro || state.faceTrialRemaining > 0 ||
+                            state.recipe.face.isApplied)
+                    ) {
+                        val finalBitmap = edited ?: preview
+                        val fitScale = if (photoAreaSize.width > 0 &&
+                            photoAreaSize.height > 0 &&
+                            finalBitmap.width > 0 &&
+                            finalBitmap.height > 0
+                        ) {
+                            minOf(
+                                photoAreaSize.width /
+                                    finalBitmap.width.toFloat(),
+                                photoAreaSize.height /
+                                    finalBitmap.height.toFloat()
+                            )
+                        } else {
+                            0f
+                        }
+                        val faceDisplayedSize = IntSize(
+                            (finalBitmap.width * fitScale).roundToInt(),
+                            (finalBitmap.height * fitScale).roundToInt()
+                        )
+                        val faceDisplayedOffset = IntOffset(
+                            (photoAreaSize.width - faceDisplayedSize.width) / 2,
+                            (photoAreaSize.height -
+                                faceDisplayedSize.height) / 2
+                        )
+                        FaceCorrectorOverlay(
+                            brushSize = faceBrushSize,
+                            corrections = state.recipe.face.corrections,
+                            onPreviewCorrections = { corrections ->
+                                viewModel.updateFace(
+                                    state.recipe.face.copy(
+                                        corrections = corrections
+                                    ),
+                                    commit = false
+                                )
+                            },
+                            onGestureFinished = { corrections ->
+                                faceRedoCorrections = emptyList()
+                                viewModel.updateFace(
+                                    state.recipe.face.copy(
+                                        corrections = corrections
+                                    ),
+                                    commit = true
+                                )
+                            },
+                            onHoldBefore = { holding ->
+                                faceHoldBefore = holding
+                            },
+                            zoom = RetouchZoom(
+                                scale = zoomScale,
+                                offsetX = zoomOffset.x,
+                                offsetY = zoomOffset.y
+                            ),
+                            onZoomChange = { zoom ->
+                                zoomScale = zoom.scale
+                                zoomOffset = Offset(
+                                    zoom.offsetX, zoom.offsetY
+                                )
+                            },
+                            displayedOffset = faceDisplayedOffset,
+                            displayedSize = faceDisplayedSize,
+                            geometry = state.geometry,
+                            originalWidth = preview.width,
+                            originalHeight = preview.height,
+                            finalWidth = finalBitmap.width
+                        )
+                    }
                     if (state.isExporting) {
                         CircularProgressIndicator()
                     }
@@ -2533,6 +2649,71 @@ fun EditorScreen(
                             },
                             scrollToPresetName = shuffleTargetName,
                             shuffleNonce = shuffleNonce
+                        )
+                        EditorTool.FACE -> FaceRetouchPanel(
+                            settings = state.recipe.face,
+                            status = state.faceStatus,
+                            isPro = state.isPro,
+                            trialRemaining = state.faceTrialRemaining,
+                            subTool = FaceSubTool.valueOf(faceSubToolName),
+                            onSubToolChange = { tool ->
+                                faceSubToolName = tool.name
+                                if (tool == FaceSubTool.CORRECTOR) {
+                                    splitMode = false
+                                    showOriginal = false
+                                }
+                            },
+                            autoActive = state.faceAutoActive,
+                            analyzing = state.faceAnalyzing,
+                            onAuto = { viewModel.applyFaceAuto() },
+                            onUndoAuto = { viewModel.undoFaceAuto() },
+                            onSettingsDraft = { settings ->
+                                viewModel.updateFace(settings, commit = false)
+                            },
+                            onSettingsFinished = {
+                                viewModel.commitFace()
+                            },
+                            brushSize = faceBrushSize,
+                            onBrushSizeChange = { faceBrushSize = it },
+                            correctionCount =
+                                state.recipe.face.corrections.size,
+                            redoCount = faceRedoCorrections.size,
+                            onUndoCorrection = {
+                                val corrections =
+                                    state.recipe.face.corrections
+                                val last = corrections.lastOrNull()
+                                if (last != null) {
+                                    faceRedoCorrections =
+                                        faceRedoCorrections + last
+                                    viewModel.updateFace(
+                                        state.recipe.face.copy(
+                                            corrections =
+                                                corrections.dropLast(1)
+                                        ),
+                                        commit = true
+                                    )
+                                }
+                            },
+                            onRedoCorrection = {
+                                val next =
+                                    faceRedoCorrections.lastOrNull()
+                                if (next != null) {
+                                    faceRedoCorrections =
+                                        faceRedoCorrections.dropLast(1)
+                                    viewModel.updateFace(
+                                        state.recipe.face.copy(
+                                            corrections =
+                                                state.recipe.face
+                                                    .corrections + next
+                                        ),
+                                        commit = true
+                                    )
+                                }
+                            },
+                            onRetry = { viewModel.retryFaceDetection() },
+                            onRequestPaywall = {
+                                viewModel.requestPaywall()
+                            }
                         )
                         EditorTool.REMOVE_BG -> if (retouchOpen) {
                             BackgroundRetouchPanel(
@@ -2867,6 +3048,23 @@ fun EditorScreen(
                             // Base capturada ANTES do auto-aplicar.
                             viewModel.beginPanelSession(tool)
                         }
+                        if (selectedTool == EditorTool.FACE &&
+                            panelVisible
+                        ) {
+                            // Sair pelo trilho também é aplicar:
+                            // desconta a prova do Retoque se foi a
+                            // 1ª aplicação (X não desconta).
+                            if (tool == EditorTool.FACE) {
+                                viewModel.confirmPanelSession()
+                            } else {
+                                viewModel.settleFaceTrial()
+                            }
+                        }
+                        if (tool == EditorTool.FACE &&
+                            selectedTool != EditorTool.FACE
+                        ) {
+                            viewModel.beginPanelSession(tool)
+                        }
                         if (tool == EditorTool.ADJUST) {
                             if (editSubTabVisible) {
                                 // Tocar de novo em Editar volta pra
@@ -2902,6 +3100,16 @@ fun EditorScreen(
                         }
                         if (tool == EditorTool.REMOVE_BG &&
                             selectedTool != EditorTool.REMOVE_BG
+                        ) {
+                            viewModel.beginPanelSession(tool)
+                        }
+                        if (selectedTool == EditorTool.FACE &&
+                            tool != EditorTool.FACE
+                        ) {
+                            viewModel.settleFaceTrial()
+                        }
+                        if (tool == EditorTool.FACE &&
+                            selectedTool != EditorTool.FACE
                         ) {
                             viewModel.beginPanelSession(tool)
                         }
