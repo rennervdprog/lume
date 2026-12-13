@@ -1371,19 +1371,20 @@ class EditorViewModel(
         facePreviewJob = viewModelScope.launch(Dispatchers.Default) {
             var current: FacePreviewRequest? = request
             while (current != null) {
+                val active = current
                 val published = try {
-                    renderFaceLive(current.recipe)
+                    renderFaceLive(active.recipe)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     null
                 }
                 if (published != null &&
-                    current.generation == renderGeneration
+                    active.generation == renderGeneration
                 ) {
                     val (bitmap, histogram, histogramRgb) = published
                     synchronized(renderedRing) {
-                        if (current.generation == renderGeneration) {
+                        if (active.generation == renderGeneration) {
                             if (bitmap !== previewBitmap) {
                                 renderedRing.addLast(bitmap)
                                 while (renderedRing.size > 3) {

@@ -274,7 +274,7 @@ object FaceDetectionEngine {
                     offsetY + point.y / imageHeight * scaleY
                 )
             }
-        val oval = points(FaceContour.FACE_OVAL)
+        val oval = points(FaceContour.FACE)
         if (oval.size < 3) return null
         return FaceGeometry(
             oval = oval,
