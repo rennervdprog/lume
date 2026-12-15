@@ -122,7 +122,13 @@ data class Recipe(
      * Auto. Rosto e máscaras vivem só na sessão e são
      * recalculados ao reabrir — ver [FaceRetouch].
      */
-    val face: FaceRetouch = FaceRetouch.IDENTITY
+    val face: FaceRetouch = FaceRetouch.IDENTITY,
+    /**
+     * Apagar objeto (v9, em teste): apagadas como máscaras
+     * pintadas; o resultado é recalculado no aparelho ao
+     * reabrir/exportar — ver [ObjectErase].
+     */
+    val objectErase: ObjectErase = ObjectErase.IDENTITY
 ) {
     fun isIdentity(): Boolean = this == Recipe(version = version)
 
@@ -192,7 +198,10 @@ data class Recipe(
             background = background,
             // Retoque de rosto também não: preset não carrega
             // correção da foto (o atual fica como está).
-            face = face
+            face = face,
+            // Apagar objeto também não: preset não carrega
+            // apagada da foto (o atual fica como está).
+            objectErase = objectErase
         )
     }
 
@@ -239,11 +248,12 @@ data class Recipe(
         blendMode = blendMode?.ifBlank { null },
         blendOpacity = blendOpacity.coerceIn(0f, 1f),
         background = background.clamped(),
-        face = face.clamped()
+        face = face.clamped(),
+        objectErase = objectErase.clamped()
     )
 
     companion object {
-        const val CURRENT_VERSION: Int = 8
+        const val CURRENT_VERSION: Int = 9
         val IDENTITY: Recipe = Recipe()
     }
 }

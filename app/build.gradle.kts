@@ -16,10 +16,18 @@ android {
         applicationId = "app.solarize"
         minSdk = 24
         targetSdk = 36
-        versionCode = 46
+        versionCode = 47
         versionName = "0.15.16"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Apagar objeto (MI-GAN via ONNX Runtime): o AAR traz
+        // .so por ABI; sem filtro o APK universal carrega todas.
+        // arm64 + arm32 cobrem os celulares; x86_64 é o emulador
+        // dos testes de tela. x86 (32 bits) fica fora.
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        }
     }
 
     buildTypes {
@@ -39,6 +47,16 @@ android {
 
     buildFeatures {
         compose = true
+    }
+
+    packaging {
+        jniLibs {
+            // O .so do ONNX Runtime é grande (12-20 MB por ABI)
+            // e sem isto vai SEM compressão dentro do APK
+            // (79,7 MB medidos no CI). Comprimido, o download
+            // cai ~31 MB; o Android extrai na instalação.
+            useLegacyPackaging = true
+        }
     }
 }
 
@@ -74,6 +92,10 @@ dependencies {
     // pelo Play services (unbundled, ~0,6 MB no APK), grátis e
     // sem chave. Face Mesh é beta e só bundled (+~6,4 MB).
     implementation(libs.mlkit.face.detection)
+    // Apagar objeto (MI-GAN): runtime ONNX no aparelho; o
+    // modelo (~28 MB) baixa na primeira abertura da
+    // ferramenta, não vai no APK (ver imaging/MiganModel).
+    implementation(libs.onnxruntime.android)
     testImplementation(libs.junit)
     // O BOM declarado só em `implementation` não alcança o classpath
     // do androidTest: sem esta linha o Gradle não resolve a versão do

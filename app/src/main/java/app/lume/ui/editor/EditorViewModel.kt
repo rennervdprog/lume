@@ -17,6 +17,11 @@ import app.lume.core.BackgroundToolStatus
 import app.lume.core.FaceGeometry
 import app.lume.core.FaceRetouch
 import app.lume.core.FaceToolStatus
+import app.lume.core.ObjectErase
+import app.lume.core.ObjectEraseMath
+import app.lume.core.ObjectErasure
+import app.lume.core.ObjectPaintStroke
+import app.lume.core.ObjectToolStatus
 import app.lume.core.ProPolicy
 import app.lume.core.CopiedEditStore
 import app.lume.core.CropRatio
@@ -50,6 +55,8 @@ import app.lume.imaging.BackgroundComposer
 import app.lume.imaging.FaceDetectionEngine
 import app.lume.imaging.FaceDetectionOutcome
 import app.lume.imaging.FaceRetouchRenderer
+import app.lume.imaging.MiganModel
+import app.lume.imaging.ObjectEraseEngine
 import app.lume.imaging.BitmapLoader
 import app.lume.imaging.GeometryTransform
 import app.lume.imaging.GlEngine
@@ -138,7 +145,13 @@ data class EditorUiState(
     /** Auto do Retoque aplicado e ainda valendo (Desfazer visível). */
     val faceAutoActive: Boolean = false,
     /** Auto analisando o rosto (estado breve no painel). */
-    val faceAnalyzing: Boolean = false
+    val faceAnalyzing: Boolean = false,
+    /** Estado do Apagar objeto (download/inferência assíncronos). */
+    val objectStatus: ObjectToolStatus = ObjectToolStatus.IDLE,
+    /** Progresso do download do modelo MI-GAN (0..1). */
+    val objectDownloadProgress: Float = 0f,
+    /** Usos de prova restantes do Apagar objeto (próprio). */
+    val objectTrialRemaining: Int = ProPolicy.FREE_AI_TRIAL_USES
 )
 
 class EditorViewModel(
@@ -217,6 +230,17 @@ class EditorViewModel(
     private var faceGeometriesUri: String? = null
     private var faceJob: Job? = null
     private var facePanelOpen: Boolean = false
+
+    /**
+     * Resultado do Apagar objeto da foto atual (sessão; a
+     * receita guarda só as máscaras e o resultado é
+     * recalculado ao reabrir — nunca vai ao rascunho).
+     * [erasedBaseCache] = (URI, apagadas, bitmap apagado).
+     */
+    private var erasedBaseCache:
+        Triple<String, ObjectErase, Bitmap>? = null
+    private var objectJob: Job? = null
+    private var objectPanelOpen: Boolean = false
 
     /** Retoque de antes do Auto, para o Desfazer do Auto. */
     private var faceAutoBaseline: FaceRetouch? = null
@@ -379,6 +403,19 @@ class EditorViewModel(
                     _uiState.update {
                         it.copy(
                             faceTrialRemaining =
+                                (ProPolicy.FREE_AI_TRIAL_USES - used)
+                                    .coerceAtLeast(0)
+                        )
+                    }
+                }
+        }
+        viewModelScope.launch {
+            appContext.appDataStore.data
+                .map { prefs -> prefs[PreferenceKeys.OBJECT_TRIAL_USED] ?: 0 }
+                .collect { used ->
+                    _uiState.update {
+                        it.copy(
+                            objectTrialRemaining =
                                 (ProPolicy.FREE_AI_TRIAL_USES - used)
                                     .coerceAtLeast(0)
                         )
@@ -676,6 +713,14 @@ class EditorViewModel(
         faceJob = null
         faceGeometries = null
         faceGeometriesUri = null
+        objectJob?.cancel()
+        objectJob = null
+        erasedBaseCache?.let { (_, _, cached) ->
+            if (cached !== previewBitmap && !cached.isRecycled) {
+                cached.recycle()
+            }
+        }
+        erasedBaseCache = null
         facePanelOpen = false
         faceAutoBaseline = null
         faceBaseCache = null
@@ -1385,7 +1430,9 @@ class EditorViewModel(
                     val (bitmap, histogram, histogramRgb) = published
                     synchronized(renderedRing) {
                         if (active.generation == renderGeneration) {
-                            if (bitmap !== previewBitmap) {
+                            if (bitmap !== previewBitmap &&
+                                bitmap !== erasedBaseCache?.third
+                            ) {
                                 renderedRing.addLast(bitmap)
                                 while (renderedRing.size > 3) {
                                     renderedRing.removeFirst().recycle()
@@ -1398,7 +1445,9 @@ class EditorViewModel(
                                     histogramRgb = histogramRgb
                                 )
                             }
-                        } else if (bitmap !== previewBitmap) {
+                        } else if (bitmap !== previewBitmap &&
+                            bitmap !== erasedBaseCache?.third
+                        ) {
                             bitmap.recycle()
                         }
                     }
@@ -1425,6 +1474,9 @@ class EditorViewModel(
         } else {
             currentGeometry
         }
+        // Apagar objeto entra antes da cor (ordem única):
+        // a fonte do retoque ao vivo já vem apagada.
+        val source = erasedBaseOrNull(recipe) ?: bitmap
         val colorKey = recipe.copy(
             background = BackgroundRemoval.IDENTITY,
             face = FaceRetouch.IDENTITY
@@ -1435,14 +1487,18 @@ class EditorViewModel(
         ) {
             cached.second
         } else {
-            val built = if (colorKey.isIdentity()) {
-                bitmap
+            val built = if (colorKey.copy(
+                    objectErase = ObjectErase.IDENTITY
+                ).isIdentity()
+            ) {
+                source
             } else {
                 PhotoExporter.renderWithEngine(
-                    bitmap, recipe, lutGridFor(recipe)
+                    source, recipe, lutGridFor(recipe)
                 )
             }
             if (cached != null && cached.second !== bitmap &&
+                cached.second !== source &&
                 cached.second !== built
             ) {
                 cached.second.recycle()
@@ -1455,7 +1511,9 @@ class EditorViewModel(
         )
         val geometryApplied =
             GeometryTransform.apply(faced, effectiveGeometry)
-        if (geometryApplied !== faced) faced.recycle()
+        if (geometryApplied !== faced && faced !== source) {
+            faced.recycle()
+        }
         val histogram = Histogram.compute(geometryApplied)
         val histogramRgb = Histogram.computeRgb(geometryApplied)
         val mask = if (recipe.background.applied) {
@@ -1469,7 +1527,8 @@ class EditorViewModel(
                 checkerboard = true
             )
             if (composed !== geometryApplied &&
-                geometryApplied !== bitmap
+                geometryApplied !== bitmap &&
+                geometryApplied !== source
             ) {
                 geometryApplied.recycle()
             }
@@ -1478,6 +1537,282 @@ class EditorViewModel(
             geometryApplied
         }
         return Triple(final, histogram, histogramRgb)
+    }
+
+    // ---- Apagar objeto (MI-GAN no aparelho) ----
+
+    /**
+     * Aba Objeto abriu: garante o modelo (baixa ~28 MB na
+     * primeira vez, com progresso; depois é só conferir o
+     * hash). O uso de prova só desconta ao confirmar com
+     * apagada feita, nunca aqui nem no download.
+     */
+    fun onObjectPanelOpened() {
+        objectPanelOpen = true
+        if (canUseObjectErase()) ensureObjectModel()
+    }
+
+    fun onObjectPanelClosed() {
+        objectPanelOpen = false
+    }
+
+    /** Tentar de novo depois de falhar o download/apagada. */
+    fun retryObjectErase() {
+        if (!canUseObjectErase()) return
+        _uiState.update { it.copy(objectStatus = ObjectToolStatus.IDLE) }
+        ensureObjectModel()
+    }
+
+    private fun canUseObjectErase(): Boolean =
+        _uiState.value.isPro ||
+            _uiState.value.objectTrialRemaining > 0 ||
+            history.current.objectErase.isApplied
+
+    private fun ensureObjectModel() {
+        if (_uiState.value.objectStatus == ObjectToolStatus.READY ||
+            _uiState.value.objectStatus ==
+            ObjectToolStatus.DOWNLOADING_MODEL ||
+            _uiState.value.objectStatus == ObjectToolStatus.PROCESSING
+        ) {
+            return
+        }
+        if (objectJob?.isActive == true) return
+        _uiState.update {
+            it.copy(
+                objectStatus = ObjectToolStatus.DOWNLOADING_MODEL,
+                objectDownloadProgress = 0f
+            )
+        }
+        objectJob = viewModelScope.launch(Dispatchers.IO) {
+            val result = MiganModel.ensure(appContext) { progress ->
+                _uiState.update {
+                    it.copy(objectDownloadProgress = progress)
+                }
+            }
+            _uiState.update {
+                it.copy(
+                    objectStatus = when (result) {
+                        is MiganModel.EnsureResult.Ready ->
+                            ObjectToolStatus.READY
+                        MiganModel.EnsureResult.Failed ->
+                            ObjectToolStatus.FAILED
+                    },
+                    objectDownloadProgress = 1f
+                )
+            }
+        }
+    }
+
+    /**
+     * Botão Apagar: roda o MI-GAN sobre a foto com as
+     * apagadas anteriores + esta, e só então a apagada entra
+     * na receita (um passo do histórico). Área grande demais
+     * ou falha do modelo = mensagem e nada aplicado (a
+     * pintura fica na tela para ajustar). Devolve false só
+     * quando nem começou (sem pintura/sem prova).
+     */
+    fun eraseObject(strokes: List<ObjectPaintStroke>): Boolean {
+        if (!canUseObjectErase()) return false
+        val bitmap = previewBitmap ?: return false
+        val uri = _uiState.value.photoUri ?: return false
+        if (strokes.none { it.paint && it.points.isNotEmpty() }) {
+            return false
+        }
+        if (_uiState.value.objectStatus ==
+            ObjectToolStatus.PROCESSING ||
+            _uiState.value.objectStatus ==
+            ObjectToolStatus.DOWNLOADING_MODEL
+        ) {
+            return false
+        }
+        val settings = history.current.objectErase.copy(
+            erasures = history.current.objectErase.erasures +
+                ObjectErasure(strokes)
+        ).clamped()
+        _uiState.update {
+            it.copy(objectStatus = ObjectToolStatus.PROCESSING)
+        }
+        objectJob = viewModelScope.launch(Dispatchers.Default) {
+            // Cobertura antes do modelo: pintar metade da foto
+            // é aviso curto, não resultado lixo.
+            val mask = ObjectEraseMath.rasterize(
+                strokes, bitmap.width, bitmap.height
+            )
+            if (ObjectEraseMath.coverage(mask) >
+                ObjectErase.MAX_COVERAGE
+            ) {
+                _uiState.update {
+                    it.copy(
+                        objectStatus = ObjectToolStatus.READY,
+                        message = appContext.getString(
+                            R.string.editor_object_too_big
+                        )
+                    )
+                }
+                return@launch
+            }
+            val outcome = ObjectEraseEngine.applyAll(
+                appContext, bitmap, settings
+            ) { progress ->
+                _uiState.update {
+                    it.copy(objectDownloadProgress = progress)
+                }
+            }
+            if (_uiState.value.photoUri?.toString() !=
+                uri.toString() || previewBitmap !== bitmap
+            ) {
+                if (outcome is ObjectEraseEngine.Outcome.Ready &&
+                    outcome.bitmap !== bitmap
+                ) {
+                    outcome.bitmap.recycle()
+                }
+                return@launch
+            }
+            when (outcome) {
+                is ObjectEraseEngine.Outcome.Ready -> {
+                    erasedBaseCache = Triple(
+                        uri.toString(), settings, outcome.bitmap
+                    )
+                    val recipe = history.current.copy(
+                        objectErase = settings
+                    )
+                    history.commit(recipe)
+                    persistDraft()
+                    _uiState.update {
+                        it.copy(
+                            recipe = history.current,
+                            canUndo = history.canUndo,
+                            canRedo = history.canRedo,
+                            objectStatus = ObjectToolStatus.READY
+                        )
+                    }
+                    refreshRender()
+                }
+                ObjectEraseEngine.Outcome.TooBig -> {
+                    _uiState.update {
+                        it.copy(
+                            objectStatus = ObjectToolStatus.READY,
+                            message = appContext.getString(
+                                R.string.editor_object_too_big
+                            )
+                        )
+                    }
+                }
+                ObjectEraseEngine.Outcome.Failed -> {
+                    _uiState.update {
+                        it.copy(
+                            objectStatus = ObjectToolStatus.FAILED,
+                            message = appContext.getString(
+                                R.string.editor_object_failed
+                            )
+                        )
+                    }
+                }
+            }
+        }
+        return true
+    }
+
+    /**
+     * Bitmap com as apagadas aplicadas (cache da sessão), ou
+     * null se ainda não calculou — aí dispara o cálculo e o
+     * render mostra a foto como está até ficar pronto
+     * (reabrir rascunho com apagada). Falha vira estado do
+     * painel, sem fingir que apagou.
+     */
+    private fun erasedBaseOrNull(recipe: Recipe): Bitmap? {
+        if (!recipe.objectErase.isApplied) return null
+        val uri = _uiState.value.photoUri?.toString() ?: return null
+        val cached = erasedBaseCache
+        if (cached != null && cached.first == uri &&
+            cached.second == recipe.objectErase &&
+            !cached.third.isRecycled
+        ) {
+            return cached.third
+        }
+        ensureErasedBase(recipe.objectErase)
+        return null
+    }
+
+    private fun ensureErasedBase(settings: ObjectErase) {
+        if (objectJob?.isActive == true) return
+        val bitmap = previewBitmap ?: return
+        val uri = _uiState.value.photoUri ?: return
+        _uiState.update {
+            it.copy(objectStatus = ObjectToolStatus.PROCESSING)
+        }
+        objectJob = viewModelScope.launch(Dispatchers.Default) {
+            val outcome = ObjectEraseEngine.applyAll(
+                appContext, bitmap, settings
+            ) { progress ->
+                _uiState.update {
+                    it.copy(objectDownloadProgress = progress)
+                }
+            }
+            if (_uiState.value.photoUri?.toString() !=
+                uri.toString() || previewBitmap !== bitmap
+            ) {
+                if (outcome is ObjectEraseEngine.Outcome.Ready &&
+                    outcome.bitmap !== bitmap
+                ) {
+                    outcome.bitmap.recycle()
+                }
+                return@launch
+            }
+            when (outcome) {
+                is ObjectEraseEngine.Outcome.Ready -> {
+                    erasedBaseCache = Triple(
+                        uri.toString(), settings, outcome.bitmap
+                    )
+                    _uiState.update {
+                        it.copy(
+                            objectStatus = ObjectToolStatus.READY
+                        )
+                    }
+                    refreshRender()
+                }
+                else -> {
+                    _uiState.update {
+                        it.copy(
+                            objectStatus = ObjectToolStatus.FAILED
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Desconta um uso de prova do Apagar objeto se esta
+     * sessão aplicou a primeira apagada (base sem apagada →
+     * atual com), fora do Pro. Chamado no ✓ e ao sair da
+     * ferramenta. Idempotente, como os outros contadores.
+     */
+    fun settleObjectTrial() {
+        val baseline = panelBaseline ?: return
+        if (baseline.first.objectErase.isApplied) return
+        if (!history.current.objectErase.isApplied) return
+        if (_uiState.value.isPro) return
+        if (_uiState.value.objectTrialRemaining <= 0) return
+        panelBaseline = history.current to currentGeometry
+        _uiState.update {
+            it.copy(
+                objectTrialRemaining =
+                    (it.objectTrialRemaining - 1).coerceAtLeast(0)
+            )
+        }
+        viewModelScope.launch {
+            try {
+                appContext.appDataStore.edit { prefs ->
+                    val used = prefs[PreferenceKeys.OBJECT_TRIAL_USED] ?: 0
+                    prefs[PreferenceKeys.OBJECT_TRIAL_USED] =
+                        (used + 1).coerceAtMost(ProPolicy.FREE_AI_TRIAL_USES)
+                }
+            } catch (e: Exception) {
+                // Contador é conveniência de prova: falhar aqui
+                // não pode quebrar a edição.
+            }
+        }
     }
 
     // ---- Retoque do recorte (borracha) ----
@@ -1671,15 +2006,17 @@ class EditorViewModel(
         recipeSansRetouch: Recipe,
         effectiveGeometry: Geometry
     ): RetouchLiveSession {
+        val source = erasedBaseOrNull(recipe) ?: bitmap
         val colorIdentity = recipe.copy(
             background = BackgroundRemoval.IDENTITY,
-            face = FaceRetouch.IDENTITY
+            face = FaceRetouch.IDENTITY,
+            objectErase = ObjectErase.IDENTITY
         ).isIdentity()
         val colored = if (colorIdentity) {
-            bitmap
+            source
         } else {
             PhotoExporter.renderWithEngine(
-                bitmap, recipe, lutGridFor(recipe),
+                source, recipe, lutGridFor(recipe),
             )
         }
         // O retoque de rosto já aplicado continua valendo
@@ -1691,14 +2028,18 @@ class EditorViewModel(
             val faced = FaceRetouchRenderer.apply(
                 colored, recipe.face, geometries
             )
-            if (colored !== bitmap) colored.recycle()
+            if (colored !== bitmap && colored !== source) {
+                colored.recycle()
+            }
             faced
         } else {
             colored
         }
         val geometryApplied =
             GeometryTransform.apply(base, effectiveGeometry)
-        if (geometryApplied !== base && base !== bitmap) {
+        if (geometryApplied !== base && base !== bitmap &&
+            base !== source
+        ) {
             base.recycle()
         }
         // geometryApplied vira a fonte da sessão e NÃO é
@@ -2154,6 +2495,7 @@ class EditorViewModel(
     fun confirmPanelSession() {
         settleFaceTrial()
         settleBackgroundTrial()
+        settleObjectTrial()
         panelBaseline = history.current to currentGeometry
         persistDraftNow()
     }
@@ -2422,10 +2764,12 @@ class EditorViewModel(
             ensureFaces()
         }
         // Cor identidade = receita sem ajustes de cor; fundo
-        // removido e retoque sozinhos não passam pelo motor GL.
+        // removido, retoque e apagada sozinhos não passam
+        // pelo motor GL.
         val colorIdentity = recipe.copy(
             background = BackgroundRemoval.IDENTITY,
-            face = FaceRetouch.IDENTITY
+            face = FaceRetouch.IDENTITY,
+            objectErase = ObjectErase.IDENTITY
         ).isIdentity()
         renderJob?.cancel()
         // Render completo assume a tela: o pendente do pincel ao
@@ -2436,7 +2780,8 @@ class EditorViewModel(
         facePreviewQueue.clearPending()
         val generation = ++renderGeneration
         if (colorIdentity && effectiveGeometry.isIdentity() &&
-            !recipe.background.applied && !recipe.face.isApplied
+            !recipe.background.applied && !recipe.face.isApplied &&
+            !recipe.objectErase.isApplied
         ) {
             _uiState.update { it.copy(editedPreview = bitmap.asImageBitmap()) }
             renderJob = viewModelScope.launch(Dispatchers.Default) {
@@ -2453,13 +2798,17 @@ class EditorViewModel(
         renderJob = viewModelScope.launch(Dispatchers.Default) {
             try {
                 if (bitmap.isRecycled) return@launch
+                // Apagar objeto primeiro, sobre a foto
+                // original (cache da sessão; sem cache ainda,
+                // mostra como está e o cálculo dispara).
+                val source = erasedBaseOrNull(recipe) ?: bitmap
                 // Receita identidade: a geometria roda sobre o original.
                 // Se não, o motor de cor renderiza primeiro.
                 val base = if (colorIdentity) {
-                    bitmap
+                    source
                 } else {
                     PhotoExporter.renderWithEngine(
-                        bitmap, recipe, lutGridFor(recipe)
+                        source, recipe, lutGridFor(recipe)
                     )
                 }
                 // Retoque de rosto no espaço da foto original,
@@ -2477,12 +2826,16 @@ class EditorViewModel(
                 } else {
                     base
                 }
-                if (faced !== base && base !== bitmap) {
+                if (faced !== base && base !== bitmap &&
+                    base !== source
+                ) {
                     base.recycle()
                 }
                 val geometryApplied =
                     GeometryTransform.apply(faced, effectiveGeometry)
-                if (geometryApplied !== faced && faced !== bitmap) {
+                if (geometryApplied !== faced && faced !== bitmap &&
+                    faced !== source
+                ) {
                     // Intermediário: o final já o substitui.
                     faced.recycle()
                 }
@@ -2505,7 +2858,8 @@ class EditorViewModel(
                         shouldCancel = { generation != renderGeneration }
                     )
                     if (composed !== geometryApplied &&
-                        geometryApplied !== bitmap
+                        geometryApplied !== bitmap &&
+                        geometryApplied !== source
                     ) {
                         geometryApplied.recycle()
                     }
@@ -2519,10 +2873,12 @@ class EditorViewModel(
                 // slider.
                 synchronized(renderedRing) {
                     if (generation != renderGeneration) {
-                        if (final !== bitmap) final.recycle()
+                        if (final !== bitmap && final !== source) {
+                            final.recycle()
+                        }
                         return@launch
                     }
-                    if (final !== bitmap) {
+                    if (final !== bitmap && final !== source) {
                         renderedRing.addLast(final)
                         while (renderedRing.size > 3) {
                             renderedRing.removeFirst().recycle()

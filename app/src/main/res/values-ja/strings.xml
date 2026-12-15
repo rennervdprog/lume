@@ -140,6 +140,22 @@
     <string name="editor_face_history_eyes">顔の修正・目</string>
     <string name="editor_face_history_corrections">顔の修正・%1$dか所</string>
     <string name="export_face_failed">修正を適用して書き出すための顔検出ができませんでした。「顔の修正」を開いて再試行してください。</string>
+    <!-- TODO(i18n): strings do Apagar objeto aguardando revisão de nativo. -->
+    <string name="editor_remove_tab_background">背景</string>
+    <string name="editor_remove_tab_object">オブジェクト</string>
+    <string name="editor_object_title">オブジェクトを消す</string>
+    <string name="editor_object_brush">ブラシ</string>
+    <string name="editor_object_eraser">消しゴム</string>
+    <string name="editor_object_erase">消す</string>
+    <string name="editor_object_brush_size">ブラシの太さ</string>
+    <string name="editor_object_downloading">モデルをダウンロード中… %1$d%%</string>
+    <string name="editor_object_processing">消去中…</string>
+    <string name="editor_object_failed">今は消去できませんでした。インターネットに接続して再試行してください。</string>
+    <string name="editor_object_too_big">範囲が大きすぎます。オブジェクトだけを少しずつ塗ってください。</string>
+    <string name="editor_object_trial">無料あと%1$d回</string>
+    <string name="editor_object_trial_one">無料あと1回</string>
+    <string name="editor_object_history">オブジェクト消去・%1$d</string>
+    <string name="export_object_failed">書き出し用にオブジェクトを消去できませんでした。「削除」のオブジェクトタブを開いて再試行してください。</string>
     <string name="editor_export_format_info_png">透明PNG・ギャラリーのSolarizeフォルダ</string>
     <!-- TODO(i18n): ライト (termo do Lightroom JA) vs 光; confirmar. -->
     <string name="editor_group_light">ライト</string>

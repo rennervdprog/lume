@@ -57,7 +57,13 @@ enum class Feature {
     /** Os 10 efeitos artísticos (0.14.0). */
     ARTISTIC_EFFECTS,
     /** Retoque de rosto: pele/dentes/olhos/corretor + Auto. */
-    FACE_RETOUCH
+    FACE_RETOUCH,
+    /**
+     * Apagar objeto (MI-GAN no aparelho, em teste). Sem linha
+     * no paywall por ora: o modelo foi treinado no Places2
+     * (pesquisa não comercial) — confirmar antes de vender.
+     */
+    OBJECT_ERASE
 }
 
 object ProPolicy {

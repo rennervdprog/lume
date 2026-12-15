@@ -39,6 +39,7 @@ import app.lume.core.BuiltInPresets
 import app.lume.core.FaceRetouch
 import app.lume.core.FaceToolStatus
 import app.lume.core.Geometry
+import app.lume.core.ObjectToolStatus
 import app.lume.core.Recipe
 import app.lume.core.RetouchMode
 import app.lume.core.TextFont
@@ -54,6 +55,9 @@ import app.lume.ui.editor.FaceSubTool
 import app.lume.ui.editor.EditorTopBar
 import app.lume.ui.editor.FilterPanel
 import app.lume.ui.editor.HistoryPanel
+import app.lume.ui.editor.ObjectErasePanel
+import app.lume.ui.editor.RemoveTab
+import app.lume.ui.editor.RemoveTabs
 import app.lume.ui.editor.TextPanel
 import app.lume.ui.theme.LumeTheme
 import org.junit.Assert
@@ -1369,5 +1373,71 @@ class LumePanelsUiTest {
             .assertIsDisplayed()
         composeRule.onNodeWithText("2").assertIsDisplayed()
         uitestShot("13_retoque_rosto")
+    }
+
+    @Test
+    fun painelApagarObjeto_abasFerramentasEApagar() {
+        // Apagar objeto: abas Fundo | Objeto, pincel/borracha,
+        // tamanho, contador e botão Apagar respondendo.
+        var tab by mutableStateOf(RemoveTab.OBJECT)
+        var paintMode by mutableStateOf(true)
+        var erased = false
+        composeRule.setContent {
+            LumeTheme {
+                Column(
+                    modifier = Modifier.verticalScroll(
+                        rememberScrollState()
+                    )
+                ) {
+                    RemoveTabs(
+                        tab = tab,
+                        onTabChange = { tab = it }
+                    )
+                    ObjectErasePanel(
+                        status = ObjectToolStatus.READY,
+                        downloadProgress = 1f,
+                        isPro = false,
+                        trialRemaining = 3,
+                        hasErasures = false,
+                        paintMode = paintMode,
+                        onPaintModeChange = { paintMode = it },
+                        brushSize = 35f,
+                        onBrushSizeChange = {},
+                        strokeCount = 2,
+                        redoCount = 0,
+                        onUndoStroke = {},
+                        onRedoStroke = {},
+                        canErase = true,
+                        onErase = { erased = true },
+                        onRetry = {},
+                        onRequestPaywall = {}
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithTag("remove_tabs").assertIsDisplayed()
+        composeRule.onNodeWithText("Fundo").assertIsDisplayed()
+        composeRule.onNodeWithText("Objeto").assertIsDisplayed()
+        composeRule.onNodeWithTag("object_panel").assertIsDisplayed()
+        composeRule.onNodeWithText("3 usos grátis restantes")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Pincel").assertIsDisplayed()
+        composeRule.onNodeWithText("Borracha").assertIsDisplayed()
+        composeRule.onNodeWithText("Tamanho do pincel")
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("object_stroke_count")
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("object_mode_eraser")
+            .performClick()
+        Assert.assertFalse(paintMode)
+        composeRule.onNodeWithTag("object_erase_button")
+            .performScrollTo()
+        composeRule.onNodeWithTag("object_erase_button")
+            .performClick()
+        Assert.assertTrue("Apagar deveria disparar", erased)
+        composeRule.onNodeWithTag("remove_tab_BACKGROUND")
+            .performClick()
+        Assert.assertEquals(RemoveTab.BACKGROUND, tab)
+        uitestShot("29_apagar_objeto")
     }
 }

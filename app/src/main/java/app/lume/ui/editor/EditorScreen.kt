@@ -134,6 +134,9 @@ import app.lume.core.FaceToolStatus
 import app.lume.core.Feature
 import app.lume.core.HslChannel
 import app.lume.core.HslChannels
+import app.lume.core.ObjectErase
+import app.lume.core.ObjectPaintStroke
+import app.lume.core.ObjectToolStatus
 import app.lume.core.Preset
 import app.lume.core.ProPolicy
 import app.lume.core.Recipe
@@ -507,6 +510,21 @@ fun EditorScreen(
         mutableStateOf<List<FaceCorrection>>(emptyList())
     }
     var faceHoldBefore by remember { mutableStateOf(false) }
+    // Apagar objeto: aba do Remover, modo pincel/borracha e
+    // os traços pintados ainda não apagados (vivem na tela;
+    // só entram na receita quando o Apagar confirma).
+    var removeTabName by rememberSaveable {
+        mutableStateOf(RemoveTab.BACKGROUND.name)
+    }
+    var objectPaintMode by rememberSaveable { mutableStateOf(true) }
+    var objectBrushSize by rememberSaveable { mutableFloatStateOf(35f) }
+    var objectStrokes by remember {
+        mutableStateOf<List<ObjectPaintStroke>>(emptyList())
+    }
+    var objectRedoStrokes by remember {
+        mutableStateOf<List<ObjectPaintStroke>>(emptyList())
+    }
+    var objectHoldBefore by remember { mutableStateOf(false) }
     var gestureValue by remember { mutableStateOf<Pair<String, String>?>(null) }
     var shuffleTargetName by remember { mutableStateOf<String?>(null) }
     var shuffleNonce by remember { mutableIntStateOf(0) }
@@ -664,11 +682,23 @@ fun EditorScreen(
     }
     // Remover fundo: abrir o painel segmenta e já mostra o recorte
     // (o desconto da prova é no ✓/sair da ferramenta, não aqui).
-    LaunchedEffect(selectedTool, panelVisible) {
-        if (selectedTool == EditorTool.REMOVE_BG && panelVisible) {
+    LaunchedEffect(selectedTool, panelVisible, removeTabName) {
+        val removeTab = RemoveTab.valueOf(removeTabName)
+        if (selectedTool == EditorTool.REMOVE_BG && panelVisible &&
+            removeTab == RemoveTab.BACKGROUND
+        ) {
             viewModel.onBackgroundPanelOpened()
         } else {
             viewModel.onBackgroundPanelClosed()
+        }
+        // Apagar objeto: abrir a aba garante o modelo (baixa
+        // na primeira vez, com progresso no painel).
+        if (selectedTool == EditorTool.REMOVE_BG && panelVisible &&
+            removeTab == RemoveTab.OBJECT
+        ) {
+            viewModel.onObjectPanelOpened()
+        } else {
+            viewModel.onObjectPanelClosed()
         }
         // Retoque de rosto: abrir o painel detecta os rostos.
         if (selectedTool == EditorTool.FACE && panelVisible) {
@@ -690,6 +720,35 @@ fun EditorScreen(
         } else if (selectedTool == EditorTool.FACE) {
             viewModel.setCompareOverride(null)
         }
+    }
+
+    // Segurar a foto na aba Objeto mostra o ANTES das
+    // apagadas (mesma cor/corte, só sem apagar).
+    LaunchedEffect(showOriginal, objectHoldBefore, selectedTool, removeTabName) {
+        if (selectedTool == EditorTool.REMOVE_BG &&
+            RemoveTab.valueOf(removeTabName) == RemoveTab.OBJECT &&
+            (showOriginal || objectHoldBefore)
+        ) {
+            viewModel.setCompareOverride(
+                state.recipe.copy(objectErase = ObjectErase.IDENTITY)
+            )
+        } else if (selectedTool == EditorTool.REMOVE_BG &&
+            RemoveTab.valueOf(removeTabName) == RemoveTab.OBJECT
+        ) {
+            viewModel.setCompareOverride(null)
+        }
+    }
+
+    // Apagada confirmada na receita: a pintura da tela sai
+    // (o vermelho some e dá para pintar a próxima coisa).
+    var lastErasureCount by remember { mutableIntStateOf(-1) }
+    LaunchedEffect(state.recipe.objectErase.erasures.size) {
+        val count = state.recipe.objectErase.erasures.size
+        if (lastErasureCount >= 0 && count > lastErasureCount) {
+            objectStrokes = emptyList()
+            objectRedoStrokes = emptyList()
+        }
+        lastErasureCount = count
     }
 
     // A dica do segurar-pra-ver-original some para sempre depois do
@@ -775,6 +834,10 @@ fun EditorScreen(
         EditorTool.FACE -> stringResource(R.string.editor_face_title)
         EditorTool.REMOVE_BG -> if (retouchOpen) {
             stringResource(R.string.editor_retouch_title)
+        } else if (RemoveTab.valueOf(removeTabName) ==
+            RemoveTab.OBJECT
+        ) {
+            stringResource(R.string.editor_object_title)
         } else {
             stringResource(R.string.editor_background_title)
         }
@@ -1076,8 +1139,18 @@ fun EditorScreen(
                         .onSizeChanged { photoAreaSize = it }
                         .pointerInput(
                             splitMode, cropOverlayVisible, textToolActive,
-                            fullscreen, retouchOpen
+                            fullscreen, retouchOpen, selectedTool,
+                            panelVisible, removeTabName
                         ) {
+                            if (selectedTool == EditorTool.REMOVE_BG &&
+                                panelVisible &&
+                                RemoveTab.valueOf(removeTabName) ==
+                                RemoveTab.OBJECT
+                            ) {
+                                // O overlay do Apagar objeto é
+                                // dono dos gestos na foto.
+                                return@pointerInput
+                            }
                             if (retouchOpen) {
                                 // O overlay do retoque é dono dos
                                 // gestos na foto (pincel × pinça).
@@ -2421,6 +2494,70 @@ fun EditorScreen(
                             finalWidth = finalBitmap.width
                         )
                     }
+                    if (selectedTool == EditorTool.REMOVE_BG &&
+                        panelVisible && !retouchOpen &&
+                        RemoveTab.valueOf(removeTabName) ==
+                        RemoveTab.OBJECT &&
+                        preview != null &&
+                        (state.isPro ||
+                            state.objectTrialRemaining > 0 ||
+                            state.recipe.objectErase.isApplied)
+                    ) {
+                        val finalBitmap = edited ?: preview
+                        val fitScale = if (photoAreaSize.width > 0 &&
+                            photoAreaSize.height > 0 &&
+                            finalBitmap.width > 0 &&
+                            finalBitmap.height > 0
+                        ) {
+                            minOf(
+                                photoAreaSize.width /
+                                    finalBitmap.width.toFloat(),
+                                photoAreaSize.height /
+                                    finalBitmap.height.toFloat()
+                            )
+                        } else {
+                            0f
+                        }
+                        val objectDisplayedSize = IntSize(
+                            (finalBitmap.width * fitScale).roundToInt(),
+                            (finalBitmap.height * fitScale).roundToInt()
+                        )
+                        val objectDisplayedOffset = IntOffset(
+                            (photoAreaSize.width -
+                                objectDisplayedSize.width) / 2,
+                            (photoAreaSize.height -
+                                objectDisplayedSize.height) / 2
+                        )
+                        ObjectEraseOverlay(
+                            paintMode = objectPaintMode,
+                            brushSize = objectBrushSize,
+                            strokes = objectStrokes,
+                            onStrokesChange = { strokes ->
+                                objectStrokes = strokes
+                                objectRedoStrokes = emptyList()
+                            },
+                            onHoldBefore = { holding ->
+                                objectHoldBefore = holding
+                            },
+                            zoom = RetouchZoom(
+                                scale = zoomScale,
+                                offsetX = zoomOffset.x,
+                                offsetY = zoomOffset.y
+                            ),
+                            onZoomChange = { zoom ->
+                                zoomScale = zoom.scale
+                                zoomOffset = Offset(
+                                    zoom.offsetX, zoom.offsetY
+                                )
+                            },
+                            displayedOffset = objectDisplayedOffset,
+                            displayedSize = objectDisplayedSize,
+                            geometry = state.geometry,
+                            originalWidth = preview.width,
+                            originalHeight = preview.height,
+                            finalWidth = finalBitmap.width
+                        )
+                    }
                     if (state.isExporting) {
                         CircularProgressIndicator()
                     }
@@ -2785,6 +2922,89 @@ fun EditorScreen(
                                 }
                             )
                         } else {
+                            Column {
+                                RemoveTabs(
+                                    tab = RemoveTab.valueOf(
+                                        removeTabName
+                                    ),
+                                    onTabChange = { tab ->
+                                        removeTabName = tab.name
+                                        splitMode = false
+                                        showOriginal = false
+                                    }
+                                )
+                                if (RemoveTab.valueOf(removeTabName) ==
+                                    RemoveTab.OBJECT
+                                ) {
+                                    ObjectErasePanel(
+                                        status = state.objectStatus,
+                                        downloadProgress =
+                                            state.objectDownloadProgress,
+                                        isPro = state.isPro,
+                                        trialRemaining =
+                                            state.objectTrialRemaining,
+                                        hasErasures = state.recipe
+                                            .objectErase.isApplied,
+                                        paintMode = objectPaintMode,
+                                        onPaintModeChange = {
+                                            objectPaintMode = it
+                                        },
+                                        brushSize = objectBrushSize,
+                                        onBrushSizeChange = {
+                                            objectBrushSize = it
+                                        },
+                                        strokeCount = objectStrokes.size,
+                                        redoCount =
+                                            objectRedoStrokes.size,
+                                        onUndoStroke = {
+                                            val last = objectStrokes
+                                                .lastOrNull()
+                                            if (last != null) {
+                                                objectStrokes =
+                                                    objectStrokes
+                                                        .dropLast(1)
+                                                objectRedoStrokes =
+                                                    objectRedoStrokes +
+                                                        last
+                                            }
+                                        },
+                                        onRedoStroke = {
+                                            val next = objectRedoStrokes
+                                                .lastOrNull()
+                                            if (next != null) {
+                                                objectRedoStrokes =
+                                                    objectRedoStrokes
+                                                        .dropLast(1)
+                                                objectStrokes =
+                                                    objectStrokes + next
+                                            }
+                                        },
+                                        canErase = objectStrokes.any {
+                                            it.paint &&
+                                                it.points.isNotEmpty()
+                                        } && state.objectStatus ==
+                                            ObjectToolStatus.READY,
+                                        onErase = {
+                                            // Não limpa a pintura
+                                            // aqui: se o modelo
+                                            // falhar ou a área for
+                                            // grande demais, o
+                                            // pintado fica p/ ajustar.
+                                            // Limpa quando a apagada
+                                            // entra na receita
+                                            // (efeito abaixo).
+                                            viewModel.eraseObject(
+                                                objectStrokes
+                                            )
+                                        },
+                                        onRetry = {
+                                            viewModel.retryObjectErase()
+                                        },
+                                        onRequestPaywall = {
+                                            viewModel.requestPaywall()
+                                        }
+                                    )
+                                } else {
                             BackgroundPanel(
                                 settings = state.recipe.background,
                                 status = state.backgroundStatus,
@@ -2815,6 +3035,8 @@ fun EditorScreen(
                                     retouchOpen = true
                                 }
                             )
+                                }
+                            }
                         }
                         EditorTool.HISTORY -> HistoryPanel(
                             recipe = state.recipe,
@@ -3040,6 +3262,7 @@ fun EditorScreen(
                                 viewModel.confirmPanelSession()
                             } else {
                                 viewModel.settleBackgroundTrial()
+                                viewModel.settleObjectTrial()
                             }
                         }
                         if (tool == EditorTool.REMOVE_BG &&
@@ -3097,6 +3320,7 @@ fun EditorScreen(
                             tool != EditorTool.REMOVE_BG
                         ) {
                             viewModel.settleBackgroundTrial()
+                            viewModel.settleObjectTrial()
                         }
                         if (tool == EditorTool.REMOVE_BG &&
                             selectedTool != EditorTool.REMOVE_BG

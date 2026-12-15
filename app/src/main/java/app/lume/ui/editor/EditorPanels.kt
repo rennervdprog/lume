@@ -2311,6 +2311,20 @@ internal fun HistoryPanel(
                 )
             )
         }
+        if (recipe.objectErase.isApplied) {
+            add(
+                Triple(
+                    stringResource(
+                        R.string.editor_object_history,
+                        recipe.objectErase.erasures.size
+                    ),
+                    "${recipe.objectErase.erasures.size}",
+                    recipe.copy(
+                        objectErase = app.lume.core.ObjectErase.IDENTITY
+                    )
+                )
+            )
+        }
         if (recipe.exposure != 0f) {
             add(Triple(stringResource(R.string.editor_exposure), formatExposure(recipe.exposure), recipe.copy(exposure = 0f)))
         }
