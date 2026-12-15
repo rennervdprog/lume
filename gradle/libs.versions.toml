@@ -27,6 +27,9 @@ zxing = "3.5.3"
 gpuimage = "2.1.0"
 mlkitSubjectSegmentation = "16.0.0-beta1"
 mlkitFaceDetection = "17.1.0"
+# MI-GAN (Apagar objeto): 1.20.0 é a linha com minSdk 24
+# (as novas pedem 27 e quebram o manifesto do app).
+onnxRuntime = "1.20.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -63,6 +66,7 @@ zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" 
 gpuimage = { group = "jp.co.cyberagent.android", name = "gpuimage", version.ref = "gpuimage" }
 mlkit-subject-segmentation = { group = "com.google.android.gms", name = "play-services-mlkit-subject-segmentation", version.ref = "mlkitSubjectSegmentation" }
 mlkit-face-detection = { group = "com.google.android.gms", name = "play-services-mlkit-face-detection", version.ref = "mlkitFaceDetection" }
+onnxruntime-android = { group = "com.microsoft.onnxruntime", name = "onnxruntime-android", version.ref = "onnxRuntime" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

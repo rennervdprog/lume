@@ -53,4 +53,11 @@ object PreferenceKeys {
      */
     val FACE_TRIAL_USED: Preferences.Key<Int> =
         intPreferencesKey("face_trial_used")
+    /**
+     * Usos de prova do Apagar objeto já consumidos (contador
+     * PRÓPRIO: 3 usos; desconta ao confirmar com apagada
+     * feita, nunca ao abrir o painel nem ao baixar o modelo).
+     */
+    val OBJECT_TRIAL_USED: Preferences.Key<Int> =
+        intPreferencesKey("object_trial_used")
 }

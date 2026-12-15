@@ -117,8 +117,37 @@ object PhotoExporter {
             } else {
                 null
             }
-            val rendered = renderWithEngine(source, recipe, lutGrid, blendBitmap)
-            if (rendered !== source) {
+            // Apagar objeto primeiro, sobre a foto original em
+            // resolução total (recorte com teto por dentro do
+            // motor) — mesma ordem do preview. Sem modelo
+            // (download falhou) ou área grande demais, a
+            // exportação falha com mensagem em vez de entregar
+            // a foto com o objeto fingindo que apagou.
+            val erased = if (recipe.objectErase.isApplied) {
+                when (val outcome = ObjectEraseEngine.applyAll(
+                    context, source, recipe.objectErase
+                )) {
+                    is ObjectEraseEngine.Outcome.Ready ->
+                        outcome.bitmap
+                    else -> {
+                        source.recycle()
+                        return@withContext Result.failure(
+                            IllegalStateException(
+                                context.getString(
+                                    R.string.export_object_failed
+                                )
+                            )
+                        )
+                    }
+                }
+            } else {
+                source
+            }
+            val rendered = renderWithEngine(erased, recipe, lutGrid, blendBitmap)
+            if (rendered !== erased) {
+                erased.recycle()
+            }
+            if (erased !== source) {
                 source.recycle()
             }
             val faced = if (faceGeometries != null) {

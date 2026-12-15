@@ -22,6 +22,12 @@
          e o resto do app continua funcionando. A câmera não é
          obrigatória para instalar o app. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Rede (Apagar objeto): SÓ para baixar o modelo MI-GAN
+         (~28 MB) na primeira abertura da ferramenta, da fonte
+         oficial, com hash conferido. A foto nunca sai do
+         aparelho; sem internet, a ferramenta avisa e o resto
+         do app funciona igual. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-feature
         android:name="android.hardware.camera"
         android:required="false" />
