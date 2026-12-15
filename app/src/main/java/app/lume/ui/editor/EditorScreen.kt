@@ -739,6 +739,18 @@ fun EditorScreen(
         }
     }
 
+    // Apagada confirmada na receita: a pintura da tela sai
+    // (o vermelho some e dá para pintar a próxima coisa).
+    var lastErasureCount by remember { mutableIntStateOf(-1) }
+    LaunchedEffect(state.recipe.objectErase.erasures.size) {
+        val count = state.recipe.objectErase.erasures.size
+        if (lastErasureCount >= 0 && count > lastErasureCount) {
+            objectStrokes = emptyList()
+            objectRedoStrokes = emptyList()
+        }
+        lastErasureCount = count
+    }
+
     // A dica do segurar-pra-ver-original some para sempre depois do
     // primeiro uso real (o gesto marca; o toque na dica também marca).
     LaunchedEffect(showOriginal) {
@@ -2973,15 +2985,17 @@ fun EditorScreen(
                                         } && state.objectStatus ==
                                             ObjectToolStatus.READY,
                                         onErase = {
-                                            if (viewModel.eraseObject(
-                                                    objectStrokes
-                                                )
-                                            ) {
-                                                objectStrokes =
-                                                    emptyList()
-                                                objectRedoStrokes =
-                                                    emptyList()
-                                            }
+                                            // Não limpa a pintura
+                                            // aqui: se o modelo
+                                            // falhar ou a área for
+                                            // grande demais, o
+                                            // pintado fica p/ ajustar.
+                                            // Limpa quando a apagada
+                                            // entra na receita
+                                            // (efeito abaixo).
+                                            viewModel.eraseObject(
+                                                objectStrokes
+                                            )
                                         },
                                         onRetry = {
                                             viewModel.retryObjectErase()
