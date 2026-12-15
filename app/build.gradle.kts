@@ -48,6 +48,16 @@ android {
     buildFeatures {
         compose = true
     }
+
+    packaging {
+        jniLibs {
+            // O .so do ONNX Runtime é grande (12-20 MB por ABI)
+            // e sem isto vai SEM compressão dentro do APK
+            // (79,7 MB medidos no CI). Comprimido, o download
+            // cai ~31 MB; o Android extrai na instalação.
+            useLegacyPackaging = true
+        }
+    }
 }
 
 dependencies {
